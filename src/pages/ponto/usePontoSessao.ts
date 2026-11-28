@@ -1,4 +1,18 @@
+/**
+ * usePontoSessao — hook de sessão do colaborador na estação de ponto.
+ *
+ * Valida o token da estação da URL (rota pública /ponto/estacao — se responder,
+ * a estação é válida e devolve a lista de colaboradores), faz o login com PIN
+ * (rota /ponto/login — o PIN é comparado SOMENTE no servidor) e guarda a sessão
+ * local (token_sessao + vínculo id/nome) via src/lib/pontoSessao.
+ */
 import { useCallback, useEffect, useState } from 'react'
+import {
+  listarFuncionariosEstacao,
+  loginPonto,
+  PontoApiError,
+  type PontoEstacaoInfo,
+} from '@/services/pontoApi'
 import {
   gravarSessao,
   lerTokenSessao,
@@ -6,13 +20,11 @@ import {
   limparSessao,
   type PontoSessaoVinculo,
 } from '@/lib/pontoSessao'
-import { pontoApi, PontoApiError } from '@/services/pontoApi'
-import type { PontoEstacaoInfo } from '@/services/pontoApi'
 
 export interface UsePontoSessaoRetorno {
   token: string | null
   vinculo: PontoSessaoVinculo | null
-  estacao: PontoEstacaoInfo | null
+  funcionarios: PontoEstacaoInfo[]
   carregandoEstacao: boolean
   erroEstacao: string | null
   recarregarEstacao: () => Promise<void>
@@ -20,15 +32,15 @@ export interface UsePontoSessaoRetorno {
   sair: () => void
 }
 
-export function usePontoSessao(estacaoIdRota?: string): UsePontoSessaoRetorno {
-  const [token, setToken] = useState<string | null>(() => lerTokenSessao())
+export function usePontoSessao(tokenEstacao?: string): UsePontoSessaoRetorno {
+  const [token, setToken] = useState<string | null>(() => lerTokenSessao() || null)
   const [vinculo, setVinculo] = useState<PontoSessaoVinculo | null>(() => lerVinculoSessao())
-  const [estacao, setEstacao] = useState<PontoEstacaoInfo | null>(null)
-  const [carregandoEstacao, setCarregandoEstacao] = useState(true)
+  const [funcionarios, setFuncionarios] = useState<PontoEstacaoInfo[]>([])
+  const [carregandoEstacao, setCarregandoEstacao] = useState<boolean>(true)
   const [erroEstacao, setErroEstacao] = useState<string | null>(null)
 
   const recarregarEstacao = useCallback(async () => {
-    if (!estacaoIdRota) {
+    if (!tokenEstacao) {
       setCarregandoEstacao(false)
       setErroEstacao('Estação não informada na URL.')
       return
@@ -36,44 +48,42 @@ export function usePontoSessao(estacaoIdRota?: string): UsePontoSessaoRetorno {
     setCarregandoEstacao(true)
     setErroEstacao(null)
     try {
-      const info = await pontoApi.estacao(estacaoIdRota)
-      setEstacao(info)
+      const lista = await listarFuncionariosEstacao(tokenEstacao)
+      setFuncionarios(lista)
+      // Sessão de outra estação não vale aqui
+      const v = lerVinculoSessao()
+      if (v && v.estacaoId !== tokenEstacao) {
+        limparSessao()
+        setToken(null)
+        setVinculo(null)
+      }
     } catch (err) {
       setErroEstacao(
         err instanceof PontoApiError
           ? err.message
-          : 'Não foi possível carregar a estação. Verifique a conexão e tente novamente.',
+          : 'Não foi possível carregar a estação. Verifique a conexão.',
       )
     } finally {
       setCarregandoEstacao(false)
     }
-  }, [estacaoIdRota])
+  }, [tokenEstacao])
 
   useEffect(() => {
     void recarregarEstacao()
   }, [recarregarEstacao])
 
-  const entrar = useCallback(async (funcionarioId: string, pin: string): Promise<void> => {
-    if (!estacaoIdRota) throw new Error('Estação não informada.')
-    if (!pin) throw new Error('Digite o PIN.')
-    try {
-      const r = await pontoApi.login({ estacaoId: estacaoIdRota, funcionarioId, pin })
-      gravarSessao(r.token_sessao, {
-        funcionarioId,
-        funcionarioNome: r.funcionario.nome,
-        estacaoId: estacaoIdRota,
-      })
-      setToken(r.token_sessao)
-      setVinculo({
-        funcionarioId,
-        funcionarioNome: r.funcionario.nome,
-        estacaoId: estacaoIdRota,
-      })
-    } catch (err) {
-      // PontoApiError (incluindo bloqueio 423) é propagado para a UI tratar
-      throw err
-    }
-  }, [])
+  const entrar = useCallback(
+    async (funcionarioId: string, pin: string): Promise<void> => {
+      if (!tokenEstacao) throw new PontoApiError('Estação não informada na URL.', 0)
+      if (!pin) throw new PontoApiError('Digite o PIN.', 0)
+      const r = await loginPonto({ tokenEstacao, funcionarioId, pin })
+      const nome = funcionarios.find((f) => f.id === funcionarioId)?.nome ?? ''
+      gravarSessao(r.token, { funcionarioId, funcionarioNome: nome, estacaoId: tokenEstacao })
+      setToken(r.token)
+      setVinculo({ funcionarioId, funcionarioNome: nome, estacaoId: tokenEstacao })
+    },
+    [tokenEstacao, funcionarios],
+  )
 
   const sair = useCallback(() => {
     limparSessao()
@@ -84,7 +94,7 @@ export function usePontoSessao(estacaoIdRota?: string): UsePontoSessaoRetorno {
   return {
     token,
     vinculo,
-    estacao,
+    funcionarios,
     carregandoEstacao,
     erroEstacao,
     recarregarEstacao,

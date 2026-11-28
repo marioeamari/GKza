@@ -1,72 +1,72 @@
+/**
+ * Estado dos Badges da tela de Ponto (funcionário) — cores por estado e por
+ * tipo de batida, com pequenos ícones ilustrativos.
+ */
+import { Coffee, LogIn, LogOut, PauseCircle, PlayCircle } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
-import { Coffee, LogOut, PauseCircle, PlayCircle } from 'lucide-react'
-import type { PontoHojeItem } from '@/services/pontoApi'
 
-export type EstadoBatida = 'trabalhando' | 'pausa' | 'fora'
-
-export function derivarEstadoBatida(ultimoRegistro?: PontoHojeItem | null): EstadoBatida {
-  if (!ultimoRegistro) return 'fora'
-  if (ultimoRegistro.tipo === 'entrada' || ultimoRegistro.tipo === 'retomar') return 'trabalhando'
-  if (ultimoRegistro.tipo === 'pausa') return 'pausa'
-  return 'fora'
-}
-
-const CONFIG_ESTADO: Record<
-  EstadoBatida,
-  { label: string; className: string; Icon: typeof LogOut }
-> = {
-  trabalhando: {
-    label: 'Trabalhando',
-    className: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300',
-    Icon: PlayCircle,
-  },
-  pausa: {
-    label: 'Em pausa',
-    className: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
-    Icon: PauseCircle,
-  },
-  fora: {
-    label: 'Fora',
-    className: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
-    Icon: LogOut,
-  },
-}
-
-export function BadgeEstadoBatida({ estado }: { estado: EstadoBatida }) {
-  const { label, className, Icon } = CONFIG_ESTADO[estado]
+export function BadgeEstadoBatida({
+  emTrabalho,
+  emPausa,
+}: {
+  emTrabalho: boolean
+  emPausa: boolean
+}) {
+  if (emPausa) {
+    return (
+      <Badge variant="outline" className="gap-1 border-amber-300 bg-amber-50 text-amber-700">
+        <Coffee className="h-3 w-3" />
+        Em pausa
+      </Badge>
+    )
+  }
+  if (emTrabalho) {
+    return (
+      <Badge variant="outline" className="gap-1 border-emerald-300 bg-emerald-50 text-emerald-700">
+        <PlayCircle className="h-3 w-3" />
+        Trabalhando
+      </Badge>
+    )
+  }
   return (
-    <Badge variant="outline" className={cn('gap-1', className)}>
-      <Icon className="h-3 w-3" />
-      {label}
+    <Badge variant="outline" className="gap-1 border-slate-300 bg-slate-50 text-slate-600">
+      <LogOut className="h-3 w-3" />
+      Fora
     </Badge>
   )
 }
 
-export function BadgePausaAtiva() {
-  return (
-    <Badge
-      variant="outline"
-      className="gap-1 bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
-    >
-      <Coffee className="h-3 w-3" />
-      Pausa
-    </Badge>
-  )
+const CLASSES_TIPO: Record<string, string> = {
+  entrada: 'border-emerald-300 bg-emerald-50 text-emerald-700',
+  saida: 'border-slate-300 bg-slate-50 text-slate-600',
+  pausa: 'border-amber-300 bg-amber-50 text-amber-700',
+  retomar: 'border-sky-300 bg-sky-50 text-sky-700',
 }
 
-const CONFIG_TIPO: Record<string, { label: string; className: string }> = {
-  entrada: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300',
-  saida: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
-  pausa: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
-  retomar: 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300',
+const ICONES_TIPO: Record<string, typeof LogIn> = {
+  entrada: LogIn,
+  saida: LogOut,
+  pausa: Coffee,
+  retomar: PlayCircle,
 }
 
 export function BadgeTipoPonto({ tipo }: { tipo: string }) {
-  const className = CONFIG_TIPO[tipo] ?? ''
-  const label = tipo.charAt(0).toUpperCase() + tipo.slice(1)
+  const Icon = ICONES_TIPO[tipo] ?? LogIn
+  const classes = CLASSES_TIPO[tipo] ?? 'border-slate-300 bg-slate-50 text-slate-600'
+  const label =
+    tipo === 'entrada'
+      ? 'Entrada'
+      : tipo === 'saida'
+        ? 'Saída'
+        : tipo === 'pausa'
+          ? 'Pausa'
+          : tipo === 'retomar'
+            ? 'Retomada'
+            : tipo
   return (
-    <Badge variant="outline" className={className}>
+    <Badge variant="outline" className={cn('gap-1', classes)}>
+      <Icon className="h-3 w-3" />
       {label}
     </Badge>
   )

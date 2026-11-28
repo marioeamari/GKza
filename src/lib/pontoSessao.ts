@@ -1,10 +1,17 @@
 /**
- * Sessão local do colaborador na estação de ponto.
- * O token_sessao vem SEMPRE do servidor (/backend/v1/ponto/login, rota autenticada
- * com X-Ponto-Token); o PIN nunca é comparado nem persistido no navegador.
+ * pontoSessao — sessão local do colaborador na estação de ponto.
+ *
+ * O token_sessao vem SEMPRE do servidor (rota POST /backend/v1/ponto/login,
+ * que compara o PIN no servidor). O PIN nunca é comparado nem persistido no
+ * navegador — só o token e o vínculo (id/nome) ficam guardados aqui.
  */
+import {
+  SESSION_STORAGE_KEY,
+  limparTokenSessao,
+  lerTokenSessao as lerTokenPontoApi,
+  salvarTokenSessao,
+} from '@/services/pontoApi'
 
-const CHAVE_TOKEN = 'gkza_funcionario_session_token'
 const CHAVE_VINCULO = 'gkza_funcionario_session_vinculo'
 
 export interface PontoSessaoVinculo {
@@ -14,11 +21,7 @@ export interface PontoSessaoVinculo {
 }
 
 export function lerTokenSessao(): string | null {
-  try {
-    return localStorage.getItem(CHAVE_TOKEN)
-  } catch {
-    return null
-  }
+  return lerTokenPontoApi() || null
 }
 
 export function lerVinculoSessao(): PontoSessaoVinculo | null {
@@ -38,8 +41,8 @@ export function lerVinculoSessao(): PontoSessaoVinculo | null {
 }
 
 export function gravarSessao(token: string, vinculo: PontoSessaoVinculo): void {
+  salvarTokenSessao(token)
   try {
-    localStorage.setItem(CHAVE_TOKEN, token)
     localStorage.setItem(
       CHAVE_VINCULO,
       JSON.stringify({
@@ -54,8 +57,8 @@ export function gravarSessao(token: string, vinculo: PontoSessaoVinculo): void {
 }
 
 export function limparSessao(): void {
+  limparTokenSessao()
   try {
-    localStorage.removeItem(CHAVE_TOKEN)
     localStorage.removeItem(CHAVE_VINCULO)
   } catch {
     // nada a limpar
