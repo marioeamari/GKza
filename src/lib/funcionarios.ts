@@ -64,6 +64,7 @@
  *        "Aguardando confirmação do colaborador".
  */
 
+import pb from '@/lib/pocketbase/client'
 import { getLocalDateStr, dateOnly } from './format'
 
 export interface PausaPonto {
@@ -248,12 +249,22 @@ export function normalizarDataPonto(dataStr: string | null | undefined): string 
 /**
  * Monta o filtro PocketBase seguro para consultas por data de ponto.
  * Como o PocketBase armazena campos tipo date como ISO string ('YYYY-MM-DD 00:00:00.000Z'),
- * para comparar uma data específica YYYY-MM-DD usamos a faixa do dia completo ou operador ~.
+ * para comparar uma data específica YYYY-MM-DD usamos a faixa do dia completo.
+ *
+ * REGRA (0.0.335): filtros PocketBase NÃO interpolam valores com ${} — a data
+ * vai SEMPRE por pb.filter('data >= {:ini} && data <= {:fim}', { ini, fim }),
+ * com o valor FORA da string de filtro (serializado com JSON.stringify pelo
+ * SDK). O retorno é um FRAGMENTO de filtro já parametrizado/escapado — os
+ * chamadores o combinam com outros fragmentos via join(' && '), nunca
+ * interpolando valores crus.
  */
 export function buildFiltroPontoData(dataYYYYMMDD: string): string {
   const limpa = normalizarDataPonto(dataYYYYMMDD)
   if (!limpa) return ''
-  return `(data >= "${limpa} 00:00:00" && data <= "${limpa} 23:59:59")`
+  return pb.filter('data >= {:ini} && data <= {:fim}', {
+    ini: `${limpa} 00:00:00`,
+    fim: `${limpa} 23:59:59`,
+  })
 }
 
 export interface PontoExistenteSimplificado {

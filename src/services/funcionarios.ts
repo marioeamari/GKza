@@ -1,12 +1,12 @@
 import pb from '@/lib/pocketbase/client'
 import type { PausaPonto } from '@/lib/funcionarios'
 import {
-  normalizarDataPonto,
   buildFiltroPontoData,
   validarPodeRegistrarEntrada,
   validarOrigemPontoPermitida,
   MSG_BLOQUEIO_FORA_DO_LOCAL,
 } from '@/lib/funcionarios'
+import { normalizarDataPonto } from '@/lib/funcionarios'
 import { getLocalDateStr, dateOnly, toPocketBaseDate } from '@/lib/format'
 
 export interface FuncionarioRecord {
@@ -113,6 +113,12 @@ export interface FuncionarioConfirmacaoRecord {
   updated?: string
 }
 
+/**
+ * REGRA (0.0.335): filtros PocketBase NÃO interpolam valores com ${}.
+ * Todo valor de filtro vai por pb.filter('campo = {:v}', { v }), com o valor
+ * FORA da string (serializado com JSON.stringify pelo SDK) — mesmo padrão já
+ * adotado em src/services/produtos.ts.
+ */
 export const funcionariosService = {
   // --- FUNCIONÁRIOS ---
   async listarFuncionarios(somenteAtivos = false): Promise<FuncionarioRecord[]> {
@@ -132,7 +138,7 @@ export const funcionariosService = {
     try {
       return await pb
         .collection('funcionarios')
-        .getFirstListItem<FuncionarioRecord>(`token_sessao = "${token}"`)
+        .getFirstListItem<FuncionarioRecord>(pb.filter('token_sessao = {:token}', { token }))
     } catch (_) {
       return null
     }
@@ -157,7 +163,7 @@ export const funcionariosService = {
 
   // --- DÍVIDAS ---
   async listarDividas(funcionarioId?: string): Promise<FuncionarioDividaRecord[]> {
-    const filter = funcionarioId ? `funcionario = "${funcionarioId}"` : ''
+    const filter = funcionarioId ? pb.filter('funcionario = {:id}', { id: funcionarioId }) : ''
     return await pb.collection('funcionarios_dividas').getFullList<FuncionarioDividaRecord>({
       filter,
       sort: '-created',
@@ -196,7 +202,9 @@ export const funcionariosService = {
       // 1. Busca por token_diario nas estações ativas
       const estacao = await pb
         .collection('funcionarios_estacoes')
-        .getFirstListItem<FuncionarioEstacaoRecord>(`token_diario = "${token}" && ativa = true`)
+        .getFirstListItem<FuncionarioEstacaoRecord>(
+          pb.filter('token_diario = {:token} && ativa = true', { token }),
+        )
 
       if (estacao) {
         // Validação estrita de data: somente aceito se a validade bater com hoje
@@ -218,7 +226,9 @@ export const funcionariosService = {
     try {
       const estacaoLegada = await pb
         .collection('funcionarios_estacoes')
-        .getFirstListItem<FuncionarioEstacaoRecord>(`token = "${token}" && ativa = true`)
+        .getFirstListItem<FuncionarioEstacaoRecord>(
+          pb.filter('token = {:token} && ativa = true', { token }),
+        )
 
       if (estacaoLegada) {
         // Se a estação ainda não possuía token_diario ou está expirada, gera na primeira leitura
@@ -276,14 +286,15 @@ export const funcionariosService = {
     dataFim?: string
   }): Promise<FuncionarioPontoRecord[]> {
     const filters: string[] = []
-    if (params?.funcionarioId) filters.push(`funcionario = "${params.funcionarioId}"`)
+    if (params?.funcionarioId)
+      filters.push(pb.filter('funcionario = {:id}', { id: params.funcionarioId }))
     if (params?.dataInicio) {
       const ini = normalizarDataPonto(params.dataInicio)
-      filters.push(`data >= "${ini} 00:00:00"`)
+      filters.push(pb.filter('data >= {:ini}', { ini: `${ini} 00:00:00` }))
     }
     if (params?.dataFim) {
       const fim = normalizarDataPonto(params.dataFim)
-      filters.push(`data <= "${fim} 23:59:59"`)
+      filters.push(pb.filter('data <= {:fim}', { fim: `${fim} 23:59:59` }))
     }
 
     const registros = await pb
@@ -312,7 +323,7 @@ export const funcionariosService = {
       const records = await pb
         .collection('funcionarios_pontos')
         .getFullList<FuncionarioPontoRecord>({
-          filter: `funcionario = "${funcionarioId}" && ${filtroData}`,
+          filter: pb.filter('funcionario = {:id}', { id: funcionarioId }) + ` && ${filtroData}`,
           sort: '-created',
         })
       return records.map((r) => ({
@@ -485,7 +496,7 @@ export const funcionariosService = {
 
   // --- FOLHAS DE PAGAMENTO ---
   async listarFolhas(funcionarioId?: string): Promise<FuncionarioFolhaRecord[]> {
-    const filter = funcionarioId ? `funcionario = "${funcionarioId}"` : ''
+    const filter = funcionarioId ? pb.filter('funcionario = {:id}', { id: funcionarioId }) : ''
     return await pb.collection('funcionarios_folhas').getFullList<FuncionarioFolhaRecord>({
       filter,
       sort: '-periodo_fim',
@@ -498,7 +509,7 @@ export const funcionariosService = {
       const records = await pb
         .collection('funcionarios_folhas')
         .getFullList<FuncionarioFolhaRecord>({
-          filter: `funcionario = "${funcionarioId}" && quitada = true`,
+          filter: pb.filter('funcionario = {:id} && quitada = true', { id: funcionarioId }),
           sort: '-periodo_fim',
           limit: 1,
         })
@@ -515,14 +526,14 @@ export const funcionariosService = {
     dataFim?: string
   }): Promise<FuncionarioConfirmacaoRecord[]> {
     if (!params.funcionarioId) return []
-    const filters: string[] = [`funcionario = "${params.funcionarioId}"`]
+    const filters: string[] = [pb.filter('funcionario = {:id}', { id: params.funcionarioId })]
     if (params.dataInicio) {
       const ini = normalizarDataPonto(params.dataInicio)
-      filters.push(`data >= "${ini} 00:00:00"`)
+      filters.push(pb.filter('data >= {:ini}', { ini: `${ini} 00:00:00` }))
     }
     if (params.dataFim) {
       const fim = normalizarDataPonto(params.dataFim)
-      filters.push(`data <= "${fim} 23:59:59"`)
+      filters.push(pb.filter('data <= {:fim}', { fim: `${fim} 23:59:59` }))
     }
 
     try {
@@ -550,7 +561,8 @@ export const funcionariosService = {
     if (!funcionarioId || !dataYYYYMMDD) return null
     const diaLimpo = normalizarDataPonto(dataYYYYMMDD)
     try {
-      const filtro = `funcionario = "${funcionarioId}" && ${buildFiltroPontoData(diaLimpo)}`
+      const filtroData = buildFiltroPontoData(diaLimpo)
+      const filtro = pb.filter('funcionario = {:id}', { id: funcionarioId }) + ` && ${filtroData}`
       const rec = await pb
         .collection('funcionarios_confirmacoes')
         .getFirstListItem<FuncionarioConfirmacaoRecord>(filtro)
@@ -715,7 +727,7 @@ export const funcionariosService = {
       const records = await pb
         .collection('funcionarios_folhas')
         .getFullList<FuncionarioFolhaRecord>({
-          filter: `funcionario = "${funcionarioId}" && quitada = true`,
+          filter: pb.filter('funcionario = {:id} && quitada = true', { id: funcionarioId }),
           sort: '-periodo_fim',
           limit: 5,
         })

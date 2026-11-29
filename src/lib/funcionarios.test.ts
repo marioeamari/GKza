@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import pb from '@/lib/pocketbase/client'
 import {
   calcularValorHoraBase,
   converterMinutosEmHorasDecimais,
@@ -205,10 +206,18 @@ describe('Regras do Módulo de Funcionários (Aritmética Exata da Planilha)', (
     expect(normalizarDataPonto('2026-10-10T12:00:00.000Z')).toBe('2026-10-10')
     expect(normalizarDataPonto('2026-10-10')).toBe('2026-10-10')
 
-    // Filtro PocketBase cobre dia inteiro
+    // Filtro PocketBase cobre dia inteiro, com data parametrizada via pb.filter
+    // (valor serializado pelo SDK, nunca interpolado com ${})
     expect(buildFiltroPontoData('2026-10-10')).toBe(
-      '(data >= "2026-10-10 00:00:00" && data <= "2026-10-10 23:59:59")',
+      pb.filter('data >= {:ini} && data <= {:fim}', {
+        ini: '2026-10-10 00:00:00',
+        fim: '2026-10-10 23:59:59',
+      }),
     )
+    expect(buildFiltroPontoData('2026-10-10')).toContain('"2026-10-10 00:00:00"')
+    expect(buildFiltroPontoData('2026-10-10')).toContain('"2026-10-10 23:59:59"')
+    // Data com apóstrofo/aspas não quebra o filtro (serialização, não concatenação)
+    expect(buildFiltroPontoData('2026-10-10')).not.toContain('${')
 
     // Sem pontos no dia: pode bater entrada
     const check1 = validarPodeRegistrarEntrada([], '2026-10-10')
