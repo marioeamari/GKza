@@ -116,18 +116,19 @@ export const produtosBaseService = {
     apenasAtivos?: boolean
     busca?: string
   }): Promise<ProdutoBaseRecord[]> {
+    // Filtros SEMPRE parametrizados via pb.filter (nunca string montada com ${})
     const parts: string[] = []
-    if (filtro?.fornecedorId) parts.push(`fornecedor = "${filtro.fornecedorId}"`)
+    if (filtro?.fornecedorId) parts.push(pb.filter('fornecedor = {:v}', { v: filtro.fornecedorId }))
     if (filtro?.tipoRefId) {
-      parts.push(`tipo_ref = "${filtro.tipoRefId}"`)
+      parts.push(pb.filter('tipo_ref = {:v}', { v: filtro.tipoRefId }))
     } else if (filtro?.tipo) {
-      parts.push(`tipo = "${filtro.tipo}"`)
+      parts.push(pb.filter('tipo = {:v}', { v: filtro.tipo }))
     }
-    if (filtro?.categoriaId) parts.push(`categoria = "${filtro.categoriaId}"`)
+    if (filtro?.categoriaId) parts.push(pb.filter('categoria = {:v}', { v: filtro.categoriaId }))
     if (filtro?.apenasAtivos) parts.push('ativo = true')
     if (filtro?.busca && filtro.busca.trim()) {
       const q = filtro.busca.trim().replace(/"/g, '')
-      parts.push(`(nome ~ "${q}" || sku ~ "${q}" || observacoes ~ "${q}")`)
+      parts.push(pb.filter('(nome ~ {:q} || sku ~ {:q} || observacoes ~ {:q})', { q }))
     }
 
     return withRetry(
@@ -176,12 +177,14 @@ export const produtosCompostosService = {
     classificacao?: ProdutoCompostoClassificacao
     busca?: string
   }): Promise<ProdutoCompostoRecord[]> {
+    // Filtros SEMPRE parametrizados via pb.filter (nunca string montada com ${})
     const parts: string[] = []
-    if (filtro?.classificacao) parts.push(`classificacao = "${filtro.classificacao}"`)
-    if (filtro?.empresaId) parts.push(`empresas ~ "${filtro.empresaId}"`)
+    if (filtro?.classificacao)
+      parts.push(pb.filter('classificacao = {:v}', { v: filtro.classificacao }))
+    if (filtro?.empresaId) parts.push(pb.filter('empresas ~ {:v}', { v: filtro.empresaId }))
     if (filtro?.busca && filtro.busca.trim()) {
       const q = filtro.busca.trim().replace(/"/g, '')
-      parts.push(`(nome ~ "${q}" || sku ~ "${q}")`)
+      parts.push(pb.filter('(nome ~ {:q} || sku ~ {:q})', { q }))
     }
 
     return withRetry(
@@ -254,17 +257,19 @@ export const produtosCompostosService = {
     // para preservar o histórico e links caso seja recriado depois; caso contrário, remove.
     try {
       const precs = await pb.collection('prec_produtos').getList(1, 50, {
-        filter: `origem_id = "${id}"`,
+        filter: pb.filter('origem_id = {:id}', { id }),
       })
       for (const prec of precs.items) {
         let temAprovadosOuVinculos = false
         try {
           const [precsAprovadas, matriz] = await Promise.all([
             pb.collection('prec_precificacoes').getList(1, 1, {
-              filter: `produto = "${prec.id}" && (status = "aprovada" || preco_aprovado > 0)`,
+              filter: pb.filter('produto = {:p} && (status = "aprovada" || preco_aprovado > 0)', {
+                p: prec.id,
+              }),
             }),
             pb.collection('prec_matriz_classificacoes').getList(1, 1, {
-              filter: `produto = "${prec.id}"`,
+              filter: pb.filter('produto = {:p}', { p: prec.id }),
             }),
           ])
           temAprovadosOuVinculos = precsAprovadas.totalItems > 0 || matriz.totalItems > 0
@@ -318,10 +323,12 @@ export const produtosCompostosService = {
         try {
           const [precsAprovadas, matriz] = await Promise.all([
             pb.collection('prec_precificacoes').getList(1, 1, {
-              filter: `produto = "${prec.id}" && (status = "aprovada" || preco_aprovado > 0)`,
+              filter: pb.filter('produto = {:p} && (status = "aprovada" || preco_aprovado > 0)', {
+                p: prec.id,
+              }),
             }),
             pb.collection('prec_matriz_classificacoes').getList(1, 1, {
-              filter: `produto = "${prec.id}"`,
+              filter: pb.filter('produto = {:p}', { p: prec.id }),
             }),
           ])
           temAprovadosOuVinculos = precsAprovadas.totalItems > 0 || matriz.totalItems > 0
@@ -378,7 +385,7 @@ export const produtosCompostosService = {
     try {
       // 1. Busca primária: por origem_id do próprio produto composto
       const porOrigem = await pb.collection('prec_produtos').getList(1, 1, {
-        filter: `origem_id = "${prod.id}"`,
+        filter: pb.filter('origem_id = {:id}', { id: prod.id }),
       })
       if (porOrigem.items.length > 0) {
         precExistente = porOrigem.items[0]
@@ -389,7 +396,9 @@ export const produtosCompostosService = {
       // 2. Busca por base_origem em espelho legado (origem_id = "")
       if (!precExistente && prod.base_origem) {
         const porBase = await pb.collection('prec_produtos').getList(1, 1, {
-          filter: `base_origem = "${prod.base_origem}" && (origem_id = "" || origem_id = null)`,
+          filter: pb.filter('base_origem = {:v} && (origem_id = "" || origem_id = null)', {
+            v: prod.base_origem,
+          }),
         })
         if (porBase.items.length > 0) {
           precExistente = porBase.items[0]
@@ -403,7 +412,9 @@ export const produtosCompostosService = {
         prod.expand.base_origem.origem_id
       ) {
         const porFp = await pb.collection('prec_produtos').getList(1, 1, {
-          filter: `fornecedor_produto = "${prod.expand.base_origem.origem_id}" && (origem_id = "" || origem_id = null)`,
+          filter: pb.filter('fornecedor_produto = {:v} && (origem_id = "" || origem_id = null)', {
+            v: prod.expand.base_origem.origem_id,
+          }),
         })
         if (porFp.items.length > 0) {
           precExistente = porFp.items[0]
@@ -413,7 +424,9 @@ export const produtosCompostosService = {
       // 4. Busca espelho legado pelo SKU desejado
       if (!precExistente) {
         const porSku = await pb.collection('prec_produtos').getList(1, 1, {
-          filter: `sku = "${skuDesejado.replace(/"/g, '\\"')}" && (origem_id = "" || origem_id = null)`,
+          filter: pb.filter('sku = {:v} && (origem_id = "" || origem_id = null)', {
+            v: skuDesejado,
+          }),
         })
         if (porSku.items.length > 0) {
           precExistente = porSku.items[0]
@@ -423,7 +436,9 @@ export const produtosCompostosService = {
       // 5. Busca espelho legado por nome idêntico
       if (!precExistente && prod.nome) {
         const porNome = await pb.collection('prec_produtos').getList(1, 1, {
-          filter: `nome = "${prod.nome.replace(/"/g, '\\"')}" && (origem_id = "" || origem_id = null)`,
+          filter: pb.filter('nome = {:v} && (origem_id = "" || origem_id = null)', {
+            v: prod.nome,
+          }),
         })
         if (porNome.items.length > 0) {
           precExistente = porNome.items[0]
