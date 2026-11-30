@@ -1,4 +1,5 @@
 import pb from '@/lib/pocketbase/client'
+import { invalidarCacheTriagem } from '@/services/triagem'
 import {
   PrecCanalModalidadeRecord,
   PrecCanalRecord,
@@ -76,9 +77,13 @@ export const precificacaoService = {
     if (!(data instanceof FormData) && typeof data.imagem === 'string') {
       const sanitized = { ...data }
       delete sanitized.imagem
-      return pb.collection('prec_produtos').create<PrecProdutoRecord>(sanitized)
+      const criado = await pb.collection('prec_produtos').create<PrecProdutoRecord>(sanitized)
+      invalidarCacheTriagem()
+      return criado
     }
-    return pb.collection('prec_produtos').create<PrecProdutoRecord>(data)
+    const criado = await pb.collection('prec_produtos').create<PrecProdutoRecord>(data)
+    invalidarCacheTriagem()
+    return criado
   },
 
   /**
@@ -128,6 +133,7 @@ export const precificacaoService = {
       payload = sanitized
     }
     const updated = await pb.collection('prec_produtos').update<PrecProdutoRecord>(id, payload)
+    invalidarCacheTriagem()
 
     // Só marca precificações deste produto como desatualizadas se houver alteração
     // em campos que afetam custo ou se for explicitamente solicitado via opcoes.marcarDesatualizada
@@ -197,7 +203,9 @@ export const precificacaoService = {
     }
 
     // 2. Remove o produto em si (seus prec_precificacoes possuem cascadeDelete no PB)
-    return pb.collection('prec_produtos').delete(id)
+    const ok = await pb.collection('prec_produtos').delete(id)
+    invalidarCacheTriagem()
+    return ok
   },
 
   getProdutoImageUrl(record: { id: string; imagem?: string }, thumb?: string): string {
@@ -225,16 +233,20 @@ export const precificacaoService = {
   ): Promise<PrecKitRecord> {
     const existing = await precificacaoService.getKitByProdutoPai(produtoPaiId)
     if (existing) {
-      return pb.collection('prec_kits').update<PrecKitRecord>(existing.id, {
+      const salvo = await pb.collection('prec_kits').update<PrecKitRecord>(existing.id, {
         itens,
         custos_adicionais: custosAdicionais,
       })
+      invalidarCacheTriagem()
+      return salvo
     }
-    return pb.collection('prec_kits').create<PrecKitRecord>({
+    const criado = await pb.collection('prec_kits').create<PrecKitRecord>({
       produto_pai: produtoPaiId,
       itens,
       custos_adicionais: custosAdicionais,
     })
+    invalidarCacheTriagem()
+    return criado
   },
 
   // CANAIS
@@ -550,9 +562,13 @@ export const precificacaoService = {
     aprovado_em?: string
   }): Promise<PrecPrecificacaoRecord> {
     if (data.id) {
-      return pb.collection('prec_precificacoes').update<PrecPrecificacaoRecord>(data.id, {
-        ...data,
-      })
+      const salvo = await pb
+        .collection('prec_precificacoes')
+        .update<PrecPrecificacaoRecord>(data.id, {
+          ...data,
+        })
+      invalidarCacheTriagem()
+      return salvo
     }
 
     const modFilter = data.modalidade ? `modalidade = "${data.modalidade}"` : 'modalidade = ""'
@@ -568,17 +584,21 @@ export const precificacaoService = {
 
       if (existingAprovada.items.length > 0) {
         const atual = existingAprovada.items[0]
-        return pb.collection('prec_precificacoes').update<PrecPrecificacaoRecord>(atual.id, {
-          versao: (atual.versao || 1) + 1,
-          premissas: data.premissas,
-          resultado: data.resultado,
-          status: 'aprovada',
-          custo_snapshot: data.custo_snapshot,
-          taxas_snapshot: data.taxas_snapshot,
-          preco_aprovado: data.preco_aprovado,
-          aprovado_por: data.aprovado_por,
-          aprovado_em: data.aprovado_em || new Date().toISOString(),
-        })
+        const salvo = await pb
+          .collection('prec_precificacoes')
+          .update<PrecPrecificacaoRecord>(atual.id, {
+            versao: (atual.versao || 1) + 1,
+            premissas: data.premissas,
+            resultado: data.resultado,
+            status: 'aprovada',
+            custo_snapshot: data.custo_snapshot,
+            taxas_snapshot: data.taxas_snapshot,
+            preco_aprovado: data.preco_aprovado,
+            aprovado_por: data.aprovado_por,
+            aprovado_em: data.aprovado_em || new Date().toISOString(),
+          })
+        invalidarCacheTriagem()
+        return salvo
       }
     }
 
@@ -599,10 +619,12 @@ export const precificacaoService = {
       // fallback
     }
 
-    return pb.collection('prec_precificacoes').create<PrecPrecificacaoRecord>({
+    const criado = await pb.collection('prec_precificacoes').create<PrecPrecificacaoRecord>({
       ...data,
       versao: data.versao || proximaVersao,
     })
+    invalidarCacheTriagem()
+    return criado
   },
 
   async aprovarPreco(
@@ -636,21 +658,29 @@ export const precificacaoService = {
       console.warn('Erro ao verificar outros aprovados anteriores:', e)
     }
 
-    return pb.collection('prec_precificacoes').update<PrecPrecificacaoRecord>(cenarioId, {
-      status: 'aprovada',
-      preco_aprovado: preco,
-      aprovado_por: userId,
-      aprovado_em: hoje,
-    })
+    const salvo = await pb
+      .collection('prec_precificacoes')
+      .update<PrecPrecificacaoRecord>(cenarioId, {
+        status: 'aprovada',
+        preco_aprovado: preco,
+        aprovado_por: userId,
+        aprovado_em: hoje,
+      })
+    invalidarCacheTriagem()
+    return salvo
   },
 
   async retirarAprovacao(cenarioId: string): Promise<PrecPrecificacaoRecord> {
-    return pb.collection('prec_precificacoes').update<PrecPrecificacaoRecord>(cenarioId, {
-      status: 'rascunho',
-      preco_aprovado: 0,
-      aprovado_por: '',
-      aprovado_em: '',
-    })
+    const salvo = await pb
+      .collection('prec_precificacoes')
+      .update<PrecPrecificacaoRecord>(cenarioId, {
+        status: 'rascunho',
+        preco_aprovado: 0,
+        aprovado_por: '',
+        aprovado_em: '',
+      })
+    invalidarCacheTriagem()
+    return salvo
   },
 
   /**
@@ -672,6 +702,7 @@ export const precificacaoService = {
 
     // 2. Deleta o registro da coleção
     await pb.collection('prec_precificacoes').delete(cenarioId)
+    invalidarCacheTriagem()
     return true
   },
 
@@ -779,11 +810,16 @@ export const precificacaoService = {
     id: string,
     dados: Partial<PrecMatrizLegendaRecord>,
   ): Promise<PrecMatrizLegendaRecord> {
-    return await pb.collection('prec_matriz_legendas').update<PrecMatrizLegendaRecord>(id, dados)
+    const salvo = await pb
+      .collection('prec_matriz_legendas')
+      .update<PrecMatrizLegendaRecord>(id, dados)
+    invalidarCacheTriagem()
+    return salvo
   },
 
   async deleteMatrizLegenda(id: string): Promise<boolean> {
     await pb.collection('prec_matriz_legendas').delete(id)
+    invalidarCacheTriagem()
     return true
   },
 
@@ -834,6 +870,7 @@ export const precificacaoService = {
       for (const rec of existing) {
         await pb.collection('prec_matriz_classificacoes').delete(rec.id)
       }
+      invalidarCacheTriagem()
       return null
     }
 
@@ -860,19 +897,24 @@ export const precificacaoService = {
           await pb.collection('prec_matriz_classificacoes').delete(existing[i].id)
         }
       }
+      invalidarCacheTriagem()
       return updated
     }
 
-    return await pb.collection('prec_matriz_classificacoes').create<PrecMatrizClassificacaoRecord>(
-      {
-        produto: produtoId,
-        canal: canalId,
-        legenda: legendaId,
-        modalidade: modalidadeId || '',
-        observacao: observacao || '',
-      },
-      { expand: 'legenda,modalidade' },
-    )
+    const criado = await pb
+      .collection('prec_matriz_classificacoes')
+      .create<PrecMatrizClassificacaoRecord>(
+        {
+          produto: produtoId,
+          canal: canalId,
+          legenda: legendaId,
+          modalidade: modalidadeId || '',
+          observacao: observacao || '',
+        },
+        { expand: 'legenda,modalidade' },
+      )
+    invalidarCacheTriagem()
+    return criado
   },
 
   /**

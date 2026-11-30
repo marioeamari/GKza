@@ -1,5 +1,6 @@
 import pb from '@/lib/pocketbase/client'
 import { withRetry } from '@/lib/pocketbase/retry'
+import { invalidarCacheTriagem } from '@/services/triagem'
 import type {
   ProdutoBaseRecord,
   ProdutoBaseTipo,
@@ -247,6 +248,9 @@ export const produtosCompostosService = {
       console.warn('[produtosCompostosService] Aviso ao sincronizar com prec_produtos:', e)
     }
 
+    // A Triagem lê prec_produtos/produtos (espelhos) — cache expira ao salvar produto.
+    invalidarCacheTriagem()
+
     return recordSalvo
   },
 
@@ -295,7 +299,9 @@ export const produtosCompostosService = {
       )
     }
 
-    return pb.collection('produtos').delete(id)
+    const ok = await pb.collection('produtos').delete(id)
+    invalidarCacheTriagem()
+    return ok
   },
 
   /**
@@ -507,6 +513,7 @@ export const produtosCompostosService = {
     } else {
       precSalvo = await pb.collection('prec_produtos').create(payload)
     }
+    invalidarCacheTriagem()
 
     return precSalvo
   },

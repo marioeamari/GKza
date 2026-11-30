@@ -1,64 +1,126 @@
 import pb from '@/lib/pocketbase/client'
+import type { PrecProdutoRecord } from '@/types/precificacao'
 import type {
-  PrecKitRecord,
-  PrecMatrizClassificacaoRecord,
-  PrecPrecificacaoRecord,
-  PrecProdutoRecord,
-} from '@/types/precificacao'
-import type { TriagemProdutoInput } from '@/lib/triagemModelo'
-import type { OrcamentoItemRecord, OrcamentoRecord } from '@/types/orcamento'
-import type {
+  TriagemCenarioInput,
   TriagemFontes,
+  TriagemMatrizInput,
   TriagemOrcamentoInput,
   TriagemOrcamentoItemInput,
+  TriagemProdutoInput,
 } from '@/lib/triagemModelo'
 
 /**
  * Carrega (somente leitura) todas as fontes do painel de Triagem de Produtos.
- * Cálculo de status é feito no cliente a cada carregamento — sem nova coleção,
- * sem cache a manter.
+ * Cálculo de status é feito no cliente a cada carregamento.
+ *
+ * ETAPA 2 — VELOCIDADE (v0.0.336+): cada getFullList pede só os campos que
+ * avaliarProdutoTriagem e os cards realmente usam (fields mínimos); canais não
+ * vêm mais por expand dos cenários (uma lista enxuta de prec_canais alimenta o
+ * mapa canalNome); cenários/matriz/itens só paginam o necessário; e o resultado
+ * fica em cache em memória por 60 segundos — invalidado por invalidarCacheTriagem()
+ * sempre que produto, cenário, matriz, legenda ou kit for salvo (services/
+ * precificacao.ts e services/produtos.ts).
  *
  * Regra da foto (protocolo acordado): para cada espelho prec_produtos injeta
  * imagem_produtos / fornecedor_produto_id / fornecedor_produto_imagem com o
  * nome REAL do arquivo no registro dono dele — o `imagem` do espelho de
  * revenda é um nome fabricado que não corresponde a arquivo físico nenhum.
  */
-export async function carregarFontesTriagem(): Promise<{
+
+const DURACAO_CACHE_MS = 60_000
+
+type FontesTriagem = {
   produtos: TriagemProdutoInput[]
   fontes: TriagemFontes
-}> {
-  const [produtos, produtosBase, cenarios, matriz, orcamentoItens, orcamentos, kits] =
+}
+
+let cacheTriagem: { dados: FontesTriagem; expiraEm: number } | null = null
+
+/** Descarta o cache da Triagem (chamar após salvar produto/cenário/matriz/kit). */
+export function invalidarCacheTriagem(): void {
+  cacheTriagem = null
+}
+
+export async function carregarFontesTriagem(): Promise<FontesTriagem> {
+  if (cacheTriagem && Date.now() < cacheTriagem.expiraEm) {
+    return cacheTriagem.dados
+  }
+  const dados = await carregarFontesTriagemDoBanco()
+  cacheTriagem = { dados, expiraEm: Date.now() + DURACAO_CACHE_MS }
+  return dados
+}
+
+async function carregarFontesTriagemDoBanco(): Promise<FontesTriagem> {
+  const [produtos, produtosBase, canais, cenarios, matriz, orcamentoItens, orcamentos, kits] =
     await Promise.all([
       pb
         .collection('prec_produtos')
-        .getFullList<PrecProdutoRecord>({ sort: 'nome', expand: 'fornecedor_produto' }),
+        .getFullList<
+          Pick<
+            PrecProdutoRecord,
+            | 'id'
+            | 'nome'
+            | 'sku'
+            | 'tipo'
+            | 'categoria'
+            | 'status'
+            | 'imagem'
+            | 'origem_id'
+            | 'base_origem'
+            | 'fornecedor_produto'
+            | 'composicao'
+            | 'created'
+            | 'updated'
+          > & { expand?: { fornecedor_produto?: { imagem?: string } } }
+        >({
+          sort: 'nome',
+          // Espelhos inativos não aparecem na Triagem (filtro no servidor).
+          filter: pb.filter('status != {:v}', { v: 'inativo' }),
+          expand: 'fornecedor_produto',
+          fields:
+            'id,nome,sku,tipo,categoria,status,imagem,origem_id,base_origem,fornecedor_produto,composicao,created,updated,expand.fornecedor_produto.imagem',
+        }),
       pb
         .collection('produtos_base')
         .getFullList<{ id: string; nome?: string }>({ fields: 'id,nome' }),
-      pb.collection('prec_precificacoes').getFullList<PrecPrecificacaoRecord>({ expand: 'canal' }),
-      pb.collection('prec_matriz_classificacoes').getFullList<PrecMatrizClassificacaoRecord>({
+      // Nomes de canal para os rótulos — substitui o expand 'canal' dos cenários.
+      pb.collection('prec_canais').getFullList<{ id: string; nome?: string }>({
+        fields: 'id,nome',
+      }),
+      pb.collection('prec_precificacoes').getFullList<TriagemCenarioInput>({
+        fields: 'id,produto,canal,status,preco_aprovado,aprovado_em,updated,created,modalidade',
+      }),
+      pb.collection('prec_matriz_classificacoes').getFullList<TriagemMatrizInput>({
+        fields: 'id,produto,canal,legenda,expand.legenda.nome,expand.legenda.ativo',
         expand: 'legenda',
       }),
-      pb
-        .collection('orcamento_itens')
-        .getFullList<
-          Pick<OrcamentoItemRecord, 'id' | 'orcamento' | 'produtos_canais' | 'quantidade'>
-        >(),
+      pb.collection('orcamento_itens').getFullList<
+        Pick<TriagemOrcamentoItemInput, 'id' | 'orcamento' | 'quantidade'> & {
+          produtos_canais?: Record<string, { produto_id?: string } | undefined>
+        }
+      >({ fields: 'id,orcamento,produtos_canais,quantidade' }),
       pb
         .collection('orcamentos')
         .getFullList<
-          Pick<OrcamentoRecord, 'id' | 'codigo' | 'cliente_nome' | 'created' | 'status'>
-        >(),
-      pb.collection('prec_kits').getFullList<PrecKitRecord>({}),
+          Pick<TriagemOrcamentoInput, 'id' | 'codigo' | 'cliente_nome' | 'created' | 'status'>
+        >({ fields: 'id,codigo,cliente_nome,created,status' }),
+      pb.collection('prec_kits').getFullList<{
+        id: string
+        produto_pai?: string
+        itens?: Array<{ produto_id?: string; qtd?: number }>
+      }>({ fields: 'id,produto_pai,itens' }),
     ])
 
   const basePorOrigem = new Map<string, { id: string; nome?: string }>()
   for (const b of produtosBase) basePorOrigem.set(b.id, { id: b.id, nome: b.nome })
 
   const canalNome = new Map<string, string>()
-  const cenariosPorProduto = new Map<string, TriagemCenarioInputLite[]>()
+  for (const c of canais) {
+    if (c.id) canalNome.set(c.id, c.nome || '')
+  }
+
+  const cenariosPorProduto = new Map<string, TriagemCenarioInput[]>()
   for (const c of cenarios) {
-    if (c.canal && c.expand?.canal?.nome) canalNome.set(c.canal, c.expand.canal.nome)
     const arr = cenariosPorProduto.get(c.produto) || []
     arr.push({
       id: c.id,
@@ -74,11 +136,12 @@ export async function carregarFontesTriagem(): Promise<{
     cenariosPorProduto.set(c.produto, arr)
   }
 
-  const matrizPorProduto = new Map<string, TriagemMatrizInputLite[]>()
+  const matrizPorProduto = new Map<string, TriagemMatrizInput[]>()
   for (const m of matriz) {
     const arr = matrizPorProduto.get(m.produto) || []
     arr.push({
       id: m.id,
+      produto: m.produto,
       canal: m.canal,
       legenda: m.legenda,
       expand: m.expand?.legenda
@@ -167,23 +230,4 @@ export async function carregarFontesTriagem(): Promise<{
       kitPorProdutoPai,
     },
   }
-}
-
-type TriagemCenarioInputLite = {
-  id: string
-  produto: string
-  canal: string
-  status: string
-  preco_aprovado?: number
-  aprovado_em?: string
-  updated?: string
-  created?: string
-  modalidade?: string
-}
-
-type TriagemMatrizInputLite = {
-  id: string
-  canal: string
-  legenda: string
-  expand?: { legenda?: { ativo?: boolean; nome?: string } }
 }

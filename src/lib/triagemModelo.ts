@@ -109,6 +109,7 @@ export interface TriagemOrcamentoItemInput {
 
 export interface TriagemMatrizInput {
   id: string
+  produto: string
   canal: string
   legenda: string
   expand?: { legenda?: { ativo?: boolean; nome?: string } }

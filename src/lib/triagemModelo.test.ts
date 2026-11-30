@@ -219,14 +219,27 @@ describe('avaliarProdutoTriagem', () => {
     }
     const verde = avaliarProdutoTriagem(produto({ id: 'p1' }), {
       ...base,
-      matrizPorProduto: new Map([['p1', [{ id: 'm1', canal: 'ch1', legenda: 'l1' }]]]),
+      matrizPorProduto: new Map([
+        ['p1', [{ id: 'm1', produto: 'p1', canal: 'ch1', legenda: 'l1' }]],
+      ]),
     })
     expect(verde.etapas.matriz.status).toBe('verde')
 
     const amarelo = avaliarProdutoTriagem(produto({ id: 'p1' }), {
       ...base,
       matrizPorProduto: new Map([
-        ['p1', [{ id: 'm1', canal: 'ch1', legenda: 'l1', expand: { legenda: { ativo: false } } }]],
+        [
+          'p1',
+          [
+            {
+              id: 'm1',
+              produto: 'p1',
+              canal: 'ch1',
+              legenda: 'l1',
+              expand: { legenda: { ativo: false } },
+            },
+          ],
+        ],
       ]),
     })
     expect(amarelo.etapas.matriz.status).toBe('amarelo')
@@ -234,7 +247,7 @@ describe('avaliarProdutoTriagem', () => {
 
     const vermelho = avaliarProdutoTriagem(produto({ id: 'p1' }), {
       ...base,
-      matrizPorProduto: new Map([['p1', [{ id: 'm1', canal: 'ch1', legenda: '' }]]]),
+      matrizPorProduto: new Map([['p1', [{ id: 'm1', produto: 'p1', canal: 'ch1', legenda: '' }]]]),
     })
     expect(vermelho.etapas.matriz.status).toBe('vermelho')
   })
@@ -314,7 +327,9 @@ describe('avaliarProdutoTriagem', () => {
           ],
         ],
       ]),
-      matrizPorProduto: new Map([['p1', [{ id: 'm1', canal: 'ch1', legenda: 'l1' }]]]),
+      matrizPorProduto: new Map([
+        ['p1', [{ id: 'm1', produto: 'p1', canal: 'ch1', legenda: 'l1' }]],
+      ]),
       orcamentoItensPorProduto: new Map([['p1', [{ id: 'oi1', orcamento: 'orc1' }]]]),
       orcamentosPorId: new Map([
         [
@@ -441,7 +456,9 @@ describe('resumirTriagem', () => {
           ],
         ],
       ]),
-      matrizPorProduto: new Map([['p1', [{ id: 'm1', canal: 'ch1', legenda: 'l1' }]]]),
+      matrizPorProduto: new Map([
+        ['p1', [{ id: 'm1', produto: 'p1', canal: 'ch1', legenda: 'l1' }]],
+      ]),
       orcamentoItensPorProduto: new Map([['p1', [{ id: 'oi1', orcamento: 'orc1' }]]]),
       orcamentosPorId: new Map([
         [
