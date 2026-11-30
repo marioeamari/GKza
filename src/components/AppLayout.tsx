@@ -105,10 +105,12 @@ export function AppLayout() {
     navigate('/login')
   }
 
-  // Contagem em tempo real de registros pendentes do Telegram
+  // Contagem em tempo real de registros pendentes do Telegram.
+  // Eventos realtime são agrupados (debounce 2s) para recontar no máximo 1x a cada 2s.
   useEffect(() => {
     let active = true
     let unsubscribeFn: (() => Promise<void>) | undefined
+    let debounceTimer: ReturnType<typeof setTimeout> | undefined
 
     const fetchCount = () => {
       telegramPendentesService
@@ -119,13 +121,18 @@ export function AppLayout() {
         .catch(() => {})
     }
 
+    const fetchCountDebounced = () => {
+      if (debounceTimer) clearTimeout(debounceTimer)
+      debounceTimer = setTimeout(fetchCount, 2000)
+    }
+
     fetchCount()
 
     // Só assina se houver token válido no authStore para evitar requisições realtime rejetadas
     if (pb.authStore.isValid) {
       pb.collection('telegram_registros_pendentes')
         .subscribe('*', () => {
-          fetchCount()
+          fetchCountDebounced()
         })
         .then((unsub) => {
           if (!active) {
@@ -141,6 +148,7 @@ export function AppLayout() {
 
     return () => {
       active = false
+      if (debounceTimer) clearTimeout(debounceTimer)
       if (unsubscribeFn) {
         unsubscribeFn().catch(() => {})
       } else {

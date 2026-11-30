@@ -80,11 +80,13 @@ export const telegramPendentesService = {
       ...options,
     }),
 
+  // Contagem leve: getList(1,1) com fields mínimos — só o totalItems importa
   countPendentes: async () => {
     try {
-      const res = await pb
-        .collection('telegram_registros_pendentes')
-        .getList(1, 1, { filter: "status = 'pendente'" })
+      const res = await pb.collection('telegram_registros_pendentes').getList(1, 1, {
+        filter: pb.filter('status = {:status}', { status: 'pendente' }),
+        fields: 'id',
+      })
       return res.totalItems
     } catch {
       return 0
