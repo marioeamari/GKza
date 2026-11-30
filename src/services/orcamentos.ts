@@ -29,10 +29,15 @@ export const orcamentosService = {
    * Lista orçamentos autenticado com ordenação recente
    */
   async listOrcamentos(filtro?: string): Promise<OrcamentoRecord[]> {
+    // Consumidor (PrecificacaoOrcamentos + PDF da lista): cabeçalho, canais/totais e tema.
+    // expand.cliente/cliente_pessoa nunca são exibidos (cliente_nome/whatsapp são campos próprios);
+    // expand.tema fica porque o PDF da lista usa tema.foto como imagem de destaque.
     const rawList = await pb.collection('orcamentos').getFullList<OrcamentoRecord>({
       filter: filtro || '',
       sort: '-created',
-      expand: 'cliente,cliente_pessoa,canais_comparados,tema',
+      fields:
+        'id,codigo,titulo,cliente,cliente_pessoa,cliente_nome,cliente_whatsapp,data_orcamento,validade_data,status,canais_comparados,tema,tema_nome,cor,observacoes,totais_por_canal,fretes,public_token,link_publico_ativo',
+      expand: 'canais_comparados,tema',
     })
 
     return (rawList || []).map((orc) => normalizarOrcamentoRecord(orc))
@@ -42,12 +47,14 @@ export const orcamentosService = {
    * Busca um orçamento pelo ID (autenticado) com itens expandidos
    */
   async getOrcamento(id: string): Promise<OrcamentoRecord> {
+    // Consumidores (Form + Detalhes + PDF): canais/tema/itens. expand.cliente/cliente_pessoa
+    // nunca são lidos (cliente_nome/whatsapp são campos próprios do orçamento).
     const orcRaw = await pb.collection('orcamentos').getOne<OrcamentoRecord>(id, {
-      expand: 'cliente,cliente_pessoa,canais_comparados,tema',
+      expand: 'canais_comparados,tema',
     })
 
     const itensRaw = await pb.collection('orcamento_itens').getFullList<OrcamentoItemRecord>({
-      filter: `orcamento="${id}"`,
+      filter: pb.filter('orcamento = {:oid}', { oid: id }),
       sort: 'ordem,created',
       expand: 'modelo,tema',
     })
@@ -102,9 +109,12 @@ export const orcamentosService = {
 
     if (todosIds.length > 0 && canaisExpandidos.length < todosIds.length) {
       try {
-        const canaisFiltro = todosIds.map((cId) => `id="${cId}"`).join(' || ')
+        const canaisFiltro = todosIds
+          .map((cId) => pb.filter('id = {:cid}', { cid: cId }))
+          .join(' || ')
         const canaisDb = await pb.collection('prec_canais').getFullList<PrecCanalRecord>({
           filter: canaisFiltro,
+          fields: 'id,nome,tipo',
         })
         if (canaisDb && canaisDb.length > 0) {
           orcNormalizado.expand = {
@@ -134,8 +144,10 @@ export const orcamentosService = {
 
     // Busca o registro pelo token via query param
     const orcamentos = await pb.collection('orcamentos').getList<OrcamentoRecord>(1, 1, {
-      filter: `public_token="${token}" && link_publico_ativo=true`,
+      filter: pb.filter('public_token = {:t} && link_publico_ativo = true', { t: token }),
       query: { token },
+      fields:
+        'id,codigo,titulo,cliente_nome,cliente_whatsapp,data_orcamento,validade_data,status,canais_comparados,tema,tema_nome,cor,observacoes,totais_por_canal,fretes',
       expand: 'canais_comparados,tema',
     })
 
@@ -147,7 +159,7 @@ export const orcamentosService = {
 
     // Busca os itens do orçamento passando o token como query param
     const itens = await pb.collection('orcamento_itens').getFullList<OrcamentoItemRecord>({
-      filter: `orcamento="${orc.id}"`,
+      filter: pb.filter('orcamento = {:oid}', { oid: orc.id }),
       sort: 'ordem,created',
       query: { token },
       expand: 'modelo,tema',
@@ -242,7 +254,8 @@ export const orcamentosService = {
     let canaisParaTotais: Array<{ id: string; nome: string }> = []
     if (canaisComparadosIds.length > 0) {
       const canaisDb = await pb.collection('prec_canais').getFullList({
-        filter: canaisComparadosIds.map((c) => `id="${c}"`).join(' || '),
+        filter: canaisComparadosIds.map((c) => pb.filter('id = {:cid}', { cid: c })).join(' || '),
+        fields: 'id,nome',
       })
       canaisParaTotais = canaisDb.map((c) => ({ id: c.id, nome: c.nome }))
     }
@@ -333,7 +346,8 @@ export const orcamentosService = {
 
     if (canaisComparadosIds && canaisComparadosIds.length > 0) {
       const canaisDb = await pb.collection('prec_canais').getFullList({
-        filter: canaisComparadosIds.map((c) => `id="${c}"`).join(' || '),
+        filter: canaisComparadosIds.map((c) => pb.filter('id = {:cid}', { cid: c })).join(' || '),
+        fields: 'id,nome',
       })
       canaisParaTotais = canaisDb.map((c) => ({ id: c.id, nome: c.nome }))
     }
@@ -365,7 +379,8 @@ export const orcamentosService = {
       const itensExistentes = await pb
         .collection('orcamento_itens')
         .getFullList<OrcamentoItemRecord>({
-          filter: `orcamento="${id}"`,
+          filter: pb.filter('orcamento = {:oid}', { oid: id }),
+          fields: 'id',
         })
       const itensNovosIds = new Set(input.itens.map((i) => i.id).filter(Boolean))
 
@@ -572,7 +587,10 @@ export const orcamentosService = {
     if (!canalId) return []
     try {
       const records = await pb.collection('prec_precificacoes').getFullList({
-        filter: `canal="${canalId}" && preco_aprovado > 0 && (status="aprovada" || status="desatualizada")`,
+        filter: pb.filter(
+          'canal = {:canal} && preco_aprovado > 0 && (status = "aprovada" || status = "desatualizada")',
+          { canal: canalId },
+        ),
         sort: '-aprovado_em,-updated,-created',
         expand: 'produto,modalidade',
       })
@@ -600,7 +618,10 @@ export const orcamentosService = {
       }
       if (produtoId && canalId) {
         const precs = await pb.collection('prec_precificacoes').getFullList({
-          filter: `produto="${produtoId}" && canal="${canalId}" && preco_aprovado > 0 && (status="aprovada" || status="desatualizada")`,
+          filter: pb.filter(
+            'produto = {:pid} && canal = {:cid} && preco_aprovado > 0 && (status = "aprovada" || status = "desatualizada")',
+            { pid: produtoId, cid: canalId },
+          ),
           sort: '-aprovado_em,-updated,-created',
           expand: 'produto,canal,modalidade',
         })
@@ -648,7 +669,10 @@ export const orcamentosService = {
     try {
       if (!produtoId || !canalId) return { preco: null }
       const precs = await pb.collection('prec_precificacoes').getFullList({
-        filter: `produto="${produtoId}" && canal="${canalId}" && preco_aprovado > 0 && (status="aprovada" || status="desatualizada")`,
+        filter: pb.filter(
+          'produto = {:pid} && canal = {:cid} && preco_aprovado > 0 && (status = "aprovada" || status = "desatualizada")',
+          { pid: produtoId, cid: canalId },
+        ),
         sort: '-aprovado_em,-updated,-created',
         expand: 'produto',
       })
