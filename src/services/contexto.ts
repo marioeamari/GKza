@@ -9,10 +9,19 @@ import type {
   Pessoa,
 } from '@/types/domain'
 
+/**
+ * REGRA (0.0.347): filtros PocketBase NÃO interpolam valores com ${}.
+ * Todo valor vai por pb.filter('campo = {:v}', { v }). Fields mínimos por
+ * leitura, decididos pelos consumidores (AppContext, ContextSelector,
+ * ContextoVisualizacaoTab, Contas).
+ */
 export const contextoService = {
   listGrupos: async (): Promise<ContextoGrupo[]> => {
+    // Exibido (ContextSelector/ContextoVisualizacaoTab/AppContext):
+    // nome, cor, ordem, observacoes. created/updated nunca aparecem.
     return pb.collection<ContextoGrupo>('contexto_grupos').getFullList({
       sort: 'ordem,nome',
+      fields: 'id,nome,cor,ordem,observacoes',
     })
   },
 
@@ -33,14 +42,20 @@ export const contextoService = {
 
   listMembrosByGrupo: async (grupoId: string): Promise<ContextoGrupoMembro[]> => {
     return pb.collection<ContextoGrupoMembro>('contexto_grupo_membros').getFullList({
-      filter: `grupo = '${grupoId}'`,
+      filter: pb.filter('grupo = {:g}', { g: grupoId }),
       expand: 'pessoa,empresa,conta',
+      fields:
+        'id,grupo,tipo,pessoa,empresa,conta,expand.pessoa.id,expand.pessoa.nome,expand.pessoa.cpf,expand.empresa.id,expand.empresa.nome_fantasia,expand.empresa.razao_social,expand.empresa.cnpj,expand.conta.id,expand.conta.nome,expand.conta.tipo',
     })
   },
 
   listAllMembros: async (): Promise<ContextoGrupoMembro[]> => {
+    // Mesmos fields de listMembrosByGrupo: é o que ContextoVisualizacaoTab e
+    // AppContext leem (título/subtítulo do card e ids de filtro de contexto).
     return pb.collection<ContextoGrupoMembro>('contexto_grupo_membros').getFullList({
       expand: 'pessoa,empresa,conta',
+      fields:
+        'id,grupo,tipo,pessoa,empresa,conta,expand.pessoa.id,expand.pessoa.nome,expand.pessoa.cpf,expand.empresa.id,expand.empresa.nome_fantasia,expand.empresa.razao_social,expand.empresa.cnpj,expand.conta.id,expand.conta.nome,expand.conta.tipo',
     })
   },
 
@@ -102,8 +117,10 @@ export const contextoService = {
   },
 
   listMembrosByConta: async (contaId: string): Promise<ContextoGrupoMembro[]> => {
+    // Consumidores (Contas.tsx, syncContaGrupos) usam só m.grupo e m.id.
     return pb.collection<ContextoGrupoMembro>('contexto_grupo_membros').getFullList({
-      filter: `tipo = 'conta' && conta = '${contaId}'`,
+      filter: pb.filter("tipo = 'conta' && conta = {:c}", { c: contaId }),
+      fields: 'id,grupo,tipo,conta',
     })
   },
 
@@ -133,13 +150,16 @@ export const contextoService = {
     grupoId: string,
   ): Promise<ContextoGrupoMembro | null> => {
     if (!contaId || !grupoId) return null
-    const existing = await pb
-      .collection<ContextoGrupoMembro>('contexto_grupo_membros')
-      .getFullList({
-        filter: `grupo = '${grupoId}' && tipo = 'conta' && conta = '${contaId}'`,
-      })
-    if (existing.length > 0) {
-      return existing[0]
+    // Só precisa saber se o vínculo já existe: getList(1,1) + fields 'id'.
+    const res = await pb.collection<ContextoGrupoMembro>('contexto_grupo_membros').getList(1, 1, {
+      filter: pb.filter("grupo = {:g} && tipo = 'conta' && conta = {:c}", {
+        g: grupoId,
+        c: contaId,
+      }),
+      fields: 'id',
+    })
+    if (res.items.length > 0) {
+      return res.items[0]
     }
     return contextoService.addMembro(grupoId, 'conta', contaId)
   },
@@ -152,13 +172,16 @@ export const contextoService = {
     grupoId: string,
   ): Promise<ContextoGrupoMembro | null> => {
     if (!empresaId || !grupoId) return null
-    const existing = await pb
-      .collection<ContextoGrupoMembro>('contexto_grupo_membros')
-      .getFullList({
-        filter: `grupo = '${grupoId}' && tipo = 'empresa' && empresa = '${empresaId}'`,
-      })
-    if (existing.length > 0) {
-      return existing[0]
+    // Só precisa saber se o vínculo já existe: getList(1,1) + fields 'id'.
+    const res = await pb.collection<ContextoGrupoMembro>('contexto_grupo_membros').getList(1, 1, {
+      filter: pb.filter("grupo = {:g} && tipo = 'empresa' && empresa = {:e}", {
+        g: grupoId,
+        e: empresaId,
+      }),
+      fields: 'id',
+    })
+    if (res.items.length > 0) {
+      return res.items[0]
     }
     return contextoService.addMembro(grupoId, 'empresa', empresaId)
   },
@@ -171,13 +194,16 @@ export const contextoService = {
     grupoId: string,
   ): Promise<ContextoGrupoMembro | null> => {
     if (!pessoaId || !grupoId) return null
-    const existing = await pb
-      .collection<ContextoGrupoMembro>('contexto_grupo_membros')
-      .getFullList({
-        filter: `grupo = '${grupoId}' && tipo = 'pessoa' && pessoa = '${pessoaId}'`,
-      })
-    if (existing.length > 0) {
-      return existing[0]
+    // Só precisa saber se o vínculo já existe: getList(1,1) + fields 'id'.
+    const res = await pb.collection<ContextoGrupoMembro>('contexto_grupo_membros').getList(1, 1, {
+      filter: pb.filter("grupo = {:g} && tipo = 'pessoa' && pessoa = {:p}", {
+        g: grupoId,
+        p: pessoaId,
+      }),
+      fields: 'id',
+    })
+    if (res.items.length > 0) {
+      return res.items[0]
     }
     return contextoService.addMembro(grupoId, 'pessoa', pessoaId)
   },
