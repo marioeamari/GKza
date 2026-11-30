@@ -71,12 +71,19 @@ export function getDatasDiaSemanaNoMes(anoMes: string, diaSemana: DiaSemanaOfert
   return datas
 }
 
+// Campos usados pelos consumidores (OfertasVoluntariasModule.tsx / Dizimos.tsx) das ofertas
+const FIELDS_OFERTA =
+  'id,data,valor,direcionamento,descricao,recorrente,dia_semana,regra_id,contexto_tipo'
+// Campos usados pelos consumidores das movimentações do caixa
+const FIELDS_CAIXA = 'id,tipo,data,valor,descricao,direcionamento,referencia_oferta'
+
 export const ofertasService = {
   // Lista todas as ofertas voluntárias
   async listOfertasVoluntarias(filter?: string): Promise<OfertaVoluntaria[]> {
     return pb.collection('ofertas_voluntarias').getFullList<OfertaVoluntaria>({
       filter: filter || '',
       sort: 'data,created',
+      fields: FIELDS_OFERTA,
     })
   },
 
@@ -87,10 +94,14 @@ export const ofertasService = {
 
     // 2. Buscar as ofertas daquele mês
     // Note que `data` no PB é ISO timestamp ou data prefixada
-    const filtro = `data >= '${anoMes}-01' && data <= '${anoMes}-31 23:59:59'`
+    const filtro = pb.filter('data >= {:ini} && data <= {:fim}', {
+      ini: `${anoMes}-01`,
+      fim: `${anoMes}-31 23:59:59`,
+    })
     return pb.collection('ofertas_voluntarias').getFullList<OfertaVoluntaria>({
       filter: filtro,
       sort: 'data,created',
+      fields: FIELDS_OFERTA,
     })
   },
 
@@ -104,6 +115,7 @@ export const ofertasService = {
         .getFullList<OfertaVoluntaria>({
           filter: "recorrente = true && dia_semana != '' && regra_id != ''",
           sort: '-data',
+          fields: FIELDS_OFERTA,
         })
 
       // Agrupa por regra_id para obter a definição de cada regra e o histórico de datas existentes
@@ -163,7 +175,8 @@ export const ofertasService = {
         let geraCaixa = false
         try {
           const caixaMatriz = await pb.collection('caixa_ofertas').getList(1, 1, {
-            filter: `referencia_oferta.regra_id = '${regraId}'`,
+            filter: pb.filter('referencia_oferta.regra_id = {:r}', { r: regraId }),
+            fields: 'id',
           })
           geraCaixa = caixaMatriz.totalItems > 0
         } catch (_) {
@@ -322,7 +335,8 @@ export const ofertasService = {
     // Se houver movimentação correspondente no caixa, sincroniza valor/direcionamento/descrição
     try {
       const caixaItens = await pb.collection('caixa_ofertas').getFullList<MovimentacaoCaixaOferta>({
-        filter: `referencia_oferta = '${id}'`,
+        filter: pb.filter('referencia_oferta = {:v}', { v: id }),
+        fields: 'id,descricao',
       })
       for (const cx of caixaItens) {
         await pb.collection('caixa_ofertas').update(cx.id, {
@@ -344,7 +358,8 @@ export const ofertasService = {
     // 1. Remover movimentações vinculadas no caixa se existirem
     try {
       const caixaItens = await pb.collection('caixa_ofertas').getFullList<MovimentacaoCaixaOferta>({
-        filter: `referencia_oferta = '${id}'`,
+        filter: pb.filter('referencia_oferta = {:v}', { v: id }),
+        fields: 'id',
       })
       for (const cx of caixaItens) {
         try {
@@ -371,13 +386,14 @@ export const ofertasService = {
       return { ofertasRemovidas: 0, caixaRemovidos: 0 }
     }
 
-    let filtroOfertas = `regra_id = '${regraId}'`
+    let filtroOfertas = pb.filter('regra_id = {:r}', { r: regraId })
     if (options?.aPartirDeData) {
-      filtroOfertas += ` && data >= '${options.aPartirDeData}'`
+      filtroOfertas += ` && ${pb.filter('data >= {:d}', { d: options.aPartirDeData })}`
     }
 
     const ofertas = await pb.collection('ofertas_voluntarias').getFullList<OfertaVoluntaria>({
       filter: filtroOfertas,
+      fields: 'id',
     })
 
     let ofertasRemovidas = 0
@@ -418,7 +434,8 @@ export const ofertasService = {
   async lancarOfertaNoCaixa(oferta: OfertaVoluntaria): Promise<MovimentacaoCaixaOferta> {
     // Verifica se já está no caixa
     const existentes = await pb.collection('caixa_ofertas').getList<MovimentacaoCaixaOferta>(1, 1, {
-      filter: `referencia_oferta = '${oferta.id}'`,
+      filter: pb.filter('referencia_oferta = {:v}', { v: oferta.id }),
+      fields: FIELDS_CAIXA,
     })
     if (existentes.totalItems > 0) {
       return existentes.items[0]
@@ -437,7 +454,8 @@ export const ofertasService = {
   // Remove lançamento do caixa vinculado a uma oferta
   async removerOfertaDoCaixa(ofertaId: string): Promise<void> {
     const existentes = await pb.collection('caixa_ofertas').getFullList<MovimentacaoCaixaOferta>({
-      filter: `referencia_oferta = '${ofertaId}'`,
+      filter: pb.filter('referencia_oferta = {:v}', { v: ofertaId }),
+      fields: 'id',
     })
     for (const item of existentes) {
       await pb.collection('caixa_ofertas').delete(item.id)
@@ -448,20 +466,24 @@ export const ofertasService = {
   // CAIXA DE OFERTAS
   // ==========================================
 
-  // Lista movimentações do caixa do mês com expansão da oferta voluntária
+  // Lista movimentações do caixa do mês
   async listMovimentacoesMes(anoMes: string): Promise<MovimentacaoCaixaOferta[]> {
-    const filtro = `data >= '${anoMes}-01' && data <= '${anoMes}-31 23:59:59'`
+    const filtro = pb.filter('data >= {:ini} && data <= {:fim}', {
+      ini: `${anoMes}-01`,
+      fim: `${anoMes}-31 23:59:59`,
+    })
     return pb.collection('caixa_ofertas').getFullList<MovimentacaoCaixaOferta>({
       filter: filtro,
       sort: 'data,created',
-      expand: 'referencia_oferta',
+      fields: FIELDS_CAIXA,
     })
   },
 
   // Lista todas as movimentações de todos os tempos para cálculo do saldo acumulado
   async getResumoCaixa(anoMes: string): Promise<ResumoCaixaOfertas> {
     const todas = await pb.collection('caixa_ofertas').getFullList<MovimentacaoCaixaOferta>({
-      sort: 'data,created',
+      // A soma usa apenas tipo (entrada/saída), valor e data (mês corrente)
+      fields: 'tipo,data,valor',
     })
 
     let totalEntradasMes = 0
