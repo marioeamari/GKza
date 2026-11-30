@@ -47,7 +47,7 @@ import {
 } from '@/components/ui/select'
 import { useAppContext } from '@/contexts/AppContext'
 import { useAuth } from '@/contexts/AuthContext'
-import { useModernDashboardData } from '@/hooks/use-modern-dashboard-data'
+import { useModernDashboardData, type ChaveDado } from '@/hooks/use-modern-dashboard-data'
 import { useRealtime } from '@/hooks/use-realtime'
 import { apiMessage } from '@/lib/api-error'
 import {
@@ -72,6 +72,40 @@ import {
   ModernDecisoesAlertas,
   type DecisaoItem,
 } from '@/components/dashboard/ModernDecisoesAlertas'
+// Abas carregadas sob demanda (Bloco 6, ETAPA 2 — velocidade): cada componente de
+// aba vira um chunk separado e só baixa quando a aba é aberta pela 1ª vez.
+const TabFluxoCaixa = React.lazy(() =>
+  import('@/components/dashboard/TabFluxoCaixa').then((m) => ({ default: m.TabFluxoCaixa })),
+)
+const TabReceitas = React.lazy(() =>
+  import('@/components/dashboard/TabReceitas').then((m) => ({ default: m.TabReceitas })),
+)
+const TabDespesas = React.lazy(() =>
+  import('@/components/dashboard/TabDespesas').then((m) => ({ default: m.TabDespesas })),
+)
+const TabMarketplaces = React.lazy(() =>
+  import('@/components/dashboard/TabMarketplaces').then((m) => ({ default: m.TabMarketplaces })),
+)
+const TabProdutosRentabilidade = React.lazy(() =>
+  import('@/components/dashboard/TabProdutosRentabilidade').then((m) => ({
+    default: m.TabProdutosRentabilidade,
+  })),
+)
+const TabPatrimonio = React.lazy(() =>
+  import('@/components/dashboard/TabPatrimonio').then((m) => ({ default: m.TabPatrimonio })),
+)
+const TabMetas = React.lazy(() =>
+  import('@/components/dashboard/TabMetas').then((m) => ({ default: m.TabMetas })),
+)
+const TabComparativos = React.lazy(() =>
+  import('@/components/dashboard/TabComparativos').then((m) => ({ default: m.TabComparativos })),
+)
+const TabPessoal = React.lazy(() =>
+  import('@/components/dashboard/TabPessoal').then((m) => ({ default: m.TabPessoal })),
+)
+const TabOrcamento = React.lazy(() =>
+  import('@/components/dashboard/TabOrcamento').then((m) => ({ default: m.TabOrcamento })),
+)
 import {
   ModernIndicadoresTendencia,
   type TendenciaItem,
@@ -80,48 +114,45 @@ import {
   ModernVisaoExecutiva,
   type VisaoExecutivaData,
 } from '@/components/dashboard/ModernVisaoExecutiva'
-import { TabFluxoCaixa } from '@/components/dashboard/TabFluxoCaixa'
-import { TabReceitas } from '@/components/dashboard/TabReceitas'
-import { TabDespesas } from '@/components/dashboard/TabDespesas'
-import { TabMarketplaces } from '@/components/dashboard/TabMarketplaces'
-import { TabProdutosRentabilidade } from '@/components/dashboard/TabProdutosRentabilidade'
-import { TabPatrimonio } from '@/components/dashboard/TabPatrimonio'
-import { TabMetas } from '@/components/dashboard/TabMetas'
-import { TabComparativos } from '@/components/dashboard/TabComparativos'
-import { TabPessoal } from '@/components/dashboard/TabPessoal'
-import { TabOrcamento } from '@/components/dashboard/TabOrcamento'
+
+// Dados que cada aba do dashboard consome (Bloco 6, ETAPA 2 — velocidade):
+// só é buscado quando uma aba aberta pede a chave (1ª vez). A aba ativa e todas
+// as já visitadas mantêm suas chaves carregadas.
+export const MAPA_ABA_CHAVES: Record<string, ChaveDado[]> = {
+  'visao-geral': [
+    'contas',
+    'lancamentos',
+    'ocorrencias',
+    'repasses',
+    'vendas',
+    'metas',
+    'pendentes',
+    'lembretes',
+  ],
+  financeiro: ['contas', 'lancamentos', 'ocorrencias', 'repasses'],
+  'fluxo-caixa': ['contas', 'lancamentos', 'ocorrencias', 'repasses'],
+  receitas: ['lancamentos', 'categorias', 'empresas', 'vendas', 'repasses'],
+  despesas: ['lancamentos', 'categorias', 'compromissos', 'ocorrencias', 'tags'],
+  marketplaces: ['vendas', 'repasses', 'marketplaces', 'marketplaceContas'],
+  produtos: ['produtos', 'precificacoes', 'vendas'],
+  patrimonio: ['contas', 'lancamentos', 'compromissos', 'ocorrencias'],
+  orcamento: ['lancamentos', 'categorias', 'compromissos'],
+  pessoal: ['lancamentos', 'contas', 'categorias', 'compromissos', 'ocorrencias', 'pessoas'],
+  metas: ['metas'],
+  comparativos: ['lancamentos', 'empresas', 'marketplaces', 'marketplaceContas', 'vendas'],
+}
 
 export default function Dashboard() {
   const { user } = useAuth()
   const { activeContext } = useAppContext()
   const [params, setParams] = useSearchParams()
 
-  const data = useModernDashboardData()
-  const {
-    contas,
-    categorias,
-    lancamentos,
-    compromissos,
-    ocorrencias,
-    marketplaces,
-    marketplaceContas,
-    vendas,
-    repasses,
-    empresas,
-    pessoas,
-    tags,
-    produtos,
-    precificacoes,
-    metas,
-    pendentes,
-    lembretes = [],
-    loading,
-    error,
-    refresh,
-  } = data
-
   // Configuração de abas ativas
   const activeTab = params.get('tab') || 'visao-geral'
+  const [abasVisitadas, setAbasVisitadas] = useState<string[]>(() => [activeTab])
+  useEffect(() => {
+    setAbasVisitadas((prev) => (prev.includes(activeTab) ? prev : [...prev, activeTab]))
+  }, [activeTab])
   const handleTabChange = (val: string) => {
     setParams(
       (prev) => {
@@ -157,12 +188,42 @@ export default function Dashboard() {
   const [faturaToPay, setFaturaToPay] = useState<FaturaCartaoGroup | null>(null)
   const [payFaturaOpen, setPayFaturaOpen] = useState(false)
 
-  // Realtime updates
-  useRealtime('lancamentos', refresh)
-  useRealtime('vendas', refresh)
-  useRealtime('repasses', refresh)
-  useRealtime('despesas_ocorrencias', refresh)
-  useRealtime('lembretes_rapidos', refresh)
+  // Chaves pedidas pelas abas já visitadas (aba ativa incluída) — o hook só
+  // busca o que está aqui.
+  const chavesNecessarias = useMemo(
+    () => [...new Set(abasVisitadas.flatMap((aba) => MAPA_ABA_CHAVES[aba] || []))],
+    [abasVisitadas],
+  )
+  const {
+    contas,
+    categorias,
+    lancamentos,
+    compromissos,
+    ocorrencias,
+    marketplaces,
+    marketplaceContas,
+    vendas,
+    repasses,
+    empresas,
+    pessoas,
+    tags,
+    produtos,
+    precificacoes,
+    metas,
+    pendentes,
+    lembretes = [],
+    loading,
+    error,
+    refresh,
+    refreshPorColecao,
+  } = useModernDashboardData(chavesNecessarias)
+
+  // Realtime updates: refresca só o que a coleção alterada alimenta (e só o já carregado)
+  useRealtime('lancamentos', () => refreshPorColecao('lancamentos'))
+  useRealtime('vendas', () => refreshPorColecao('vendas'))
+  useRealtime('repasses', () => refreshPorColecao('repasses'))
+  useRealtime('despesas_ocorrencias', () => refreshPorColecao('despesas_ocorrencias'))
+  useRealtime('lembretes_rapidos', () => refreshPorColecao('lembretes_rapidos'))
 
   // Mapas auxiliares
   const contasMap = useMemo(() => new Map(contas.map((c) => [c.id, c])), [contas])
@@ -978,158 +1039,182 @@ export default function Dashboard() {
 
         {/* 2. ABA: FINANCEIRO */}
         <TabsContent value="financeiro" className="space-y-6 focus:outline-none">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <ModernKpiCard
-              title="Saldo Consolidado"
-              value={saldoConsolidado}
-              icon={Wallet}
-              to="/contas"
-              colorClass="text-foreground"
-              bgLightClass="bg-secondary"
-            />
-            <ModernKpiCard
-              title="Total a Receber"
-              value={totalAReceber}
-              icon={ArrowUpRight}
-              to="/marketplaces?tab=repasses"
-              colorClass="text-emerald-700"
-              bgLightClass="bg-emerald-50"
-            />
-            <ModernKpiCard
-              title="Total a Pagar"
-              value={totalAPagar}
-              icon={ArrowDownRight}
-              to="/despesas?status=prevista"
-              colorClass="text-amber-700"
-              bgLightClass="bg-amber-50"
-            />
-            <ModernKpiCard
-              title="Disponibilidade Futura"
-              value={saldoConsolidado + totalAReceber - totalAPagar}
-              icon={PiggyBank}
-              colorClass={
-                saldoConsolidado + totalAReceber - totalAPagar >= 0
-                  ? 'text-indigo-700'
-                  : 'text-rose-700'
-              }
-              bgLightClass={
-                saldoConsolidado + totalAReceber - totalAPagar >= 0 ? 'bg-indigo-50' : 'bg-rose-50'
-              }
-            />
-          </div>
+          <React.Suspense fallback={<LoadingState label="Carregando aba..." />}>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <ModernKpiCard
+                title="Saldo Consolidado"
+                value={saldoConsolidado}
+                icon={Wallet}
+                to="/contas"
+                colorClass="text-foreground"
+                bgLightClass="bg-secondary"
+              />
+              <ModernKpiCard
+                title="Total a Receber"
+                value={totalAReceber}
+                icon={ArrowUpRight}
+                to="/marketplaces?tab=repasses"
+                colorClass="text-emerald-700"
+                bgLightClass="bg-emerald-50"
+              />
+              <ModernKpiCard
+                title="Total a Pagar"
+                value={totalAPagar}
+                icon={ArrowDownRight}
+                to="/despesas?status=prevista"
+                colorClass="text-amber-700"
+                bgLightClass="bg-amber-50"
+              />
+              <ModernKpiCard
+                title="Disponibilidade Futura"
+                value={saldoConsolidado + totalAReceber - totalAPagar}
+                icon={PiggyBank}
+                colorClass={
+                  saldoConsolidado + totalAReceber - totalAPagar >= 0
+                    ? 'text-indigo-700'
+                    : 'text-rose-700'
+                }
+                bgLightClass={
+                  saldoConsolidado + totalAReceber - totalAPagar >= 0
+                    ? 'bg-indigo-50'
+                    : 'bg-rose-50'
+                }
+              />
+            </div>
 
-          <TabFluxoCaixa
-            saldoAtual={saldoConsolidado}
-            lancamentosRealizados={effectiveLancamentos}
-            ocorrenciasPendentes={ocorrenciasPrevistas}
-            repassesPrevistos={repassesPrevistos}
-            periodStart={period.start}
-            periodEnd={period.end}
-          />
+            <TabFluxoCaixa
+              saldoAtual={saldoConsolidado}
+              lancamentosRealizados={effectiveLancamentos}
+              ocorrenciasPendentes={ocorrenciasPrevistas}
+              repassesPrevistos={repassesPrevistos}
+              periodStart={period.start}
+              periodEnd={period.end}
+            />
+          </React.Suspense>
         </TabsContent>
 
         {/* 3. ABA: FLUXO DE CAIXA */}
         <TabsContent value="fluxo-caixa" className="focus:outline-none">
-          <TabFluxoCaixa
-            saldoAtual={saldoConsolidado}
-            lancamentosRealizados={effectiveLancamentos}
-            ocorrenciasPendentes={ocorrenciasPrevistas}
-            repassesPrevistos={repassesPrevistos}
-            periodStart={period.start}
-            periodEnd={period.end}
-          />
+          <React.Suspense fallback={<LoadingState label="Carregando aba..." />}>
+            <TabFluxoCaixa
+              saldoAtual={saldoConsolidado}
+              lancamentosRealizados={effectiveLancamentos}
+              ocorrenciasPendentes={ocorrenciasPrevistas}
+              repassesPrevistos={repassesPrevistos}
+              periodStart={period.start}
+              periodEnd={period.end}
+            />
+          </React.Suspense>
         </TabsContent>
 
         {/* 4. ABA: RECEITAS */}
         <TabsContent value="receitas" className="focus:outline-none">
-          <TabReceitas
-            lancamentos={filteredLancamentos}
-            categorias={categorias}
-            empresas={empresas}
-            vendas={vendas}
-            repasses={repasses}
-          />
+          <React.Suspense fallback={<LoadingState label="Carregando aba..." />}>
+            <TabReceitas
+              lancamentos={filteredLancamentos}
+              categorias={categorias}
+              empresas={empresas}
+              vendas={vendas}
+              repasses={repasses}
+            />
+          </React.Suspense>
         </TabsContent>
 
         {/* 5. ABA: DESPESAS */}
         <TabsContent value="despesas" className="focus:outline-none">
-          <TabDespesas
-            lancamentos={filteredLancamentos}
-            categorias={categorias}
-            compromissos={compromissos}
-            ocorrencias={ocorrenciasFiltradas}
-            tags={tags}
-          />
+          <React.Suspense fallback={<LoadingState label="Carregando aba..." />}>
+            <TabDespesas
+              lancamentos={filteredLancamentos}
+              categorias={categorias}
+              compromissos={compromissos}
+              ocorrencias={ocorrenciasFiltradas}
+              tags={tags}
+            />
+          </React.Suspense>
         </TabsContent>
 
         {/* 6. ABA: MARKETPLACES */}
         <TabsContent value="marketplaces" className="focus:outline-none">
-          <TabMarketplaces
-            vendas={periodSales}
-            repasses={repassesFiltrados}
-            marketplaces={marketplaces}
-            contasMarketplace={marketplaceContas}
-          />
+          <React.Suspense fallback={<LoadingState label="Carregando aba..." />}>
+            <TabMarketplaces
+              vendas={periodSales}
+              repasses={repassesFiltrados}
+              marketplaces={marketplaces}
+              contasMarketplace={marketplaceContas}
+            />
+          </React.Suspense>
         </TabsContent>
 
         {/* 7. ABA: PRODUTOS & RENTABILIDADE */}
         <TabsContent value="produtos" className="focus:outline-none">
-          <TabProdutosRentabilidade
-            produtos={produtos}
-            precificacoes={precificacoes}
-            vendas={vendas}
-          />
+          <React.Suspense fallback={<LoadingState label="Carregando aba..." />}>
+            <TabProdutosRentabilidade
+              produtos={produtos}
+              precificacoes={precificacoes}
+              vendas={vendas}
+            />
+          </React.Suspense>
         </TabsContent>
 
         {/* 8. ABA: PATRIMÔNIO */}
         <TabsContent value="patrimonio" className="focus:outline-none">
-          <TabPatrimonio
-            contas={contas}
-            lancamentos={effectiveLancamentos}
-            compromissos={compromissos}
-            ocorrencias={ocorrenciasFiltradas}
-          />
+          <React.Suspense fallback={<LoadingState label="Carregando aba..." />}>
+            <TabPatrimonio
+              contas={contas}
+              lancamentos={effectiveLancamentos}
+              compromissos={compromissos}
+              ocorrencias={ocorrenciasFiltradas}
+            />
+          </React.Suspense>
         </TabsContent>
 
         {/* 9. ABA: ORÇAMENTO */}
         <TabsContent value="orcamento" className="focus:outline-none">
-          <TabOrcamento
-            lancamentosRealizados={effectiveLancamentos}
-            categorias={categorias}
-            compromissos={compromissos}
-          />
+          <React.Suspense fallback={<LoadingState label="Carregando aba..." />}>
+            <TabOrcamento
+              lancamentosRealizados={effectiveLancamentos}
+              categorias={categorias}
+              compromissos={compromissos}
+            />
+          </React.Suspense>
         </TabsContent>
 
         {/* 10. ABA: PESSOAL */}
         <TabsContent value="pessoal" className="focus:outline-none">
-          <TabPessoal
-            lancamentos={filteredLancamentos}
-            contas={contas}
-            categorias={categorias}
-            compromissos={compromissos}
-            ocorrencias={ocorrenciasFiltradas}
-            pessoas={pessoas}
-          />
+          <React.Suspense fallback={<LoadingState label="Carregando aba..." />}>
+            <TabPessoal
+              lancamentos={filteredLancamentos}
+              contas={contas}
+              categorias={categorias}
+              compromissos={compromissos}
+              ocorrencias={ocorrenciasFiltradas}
+              pessoas={pessoas}
+            />
+          </React.Suspense>
         </TabsContent>
 
         {/* 11. ABA: METAS */}
         <TabsContent value="metas" className="focus:outline-none">
-          <TabMetas metas={metas} />
+          <React.Suspense fallback={<LoadingState label="Carregando aba..." />}>
+            <TabMetas metas={metas} />
+          </React.Suspense>
         </TabsContent>
 
         {/* 12. ABA: COMPARATIVOS */}
         <TabsContent value="comparativos" className="focus:outline-none">
-          <TabComparativos
-            receitaMesAtual={receitaMes}
-            receitaMesAnterior={receitaAnterior}
-            despesaMesAtual={despesaMes}
-            despesaMesAnterior={despesaAnterior}
-            lancamentos={filteredLancamentos}
-            empresas={empresas}
-            marketplaces={marketplaces}
-            contasMarketplace={marketplaceContas}
-            vendas={vendas}
-          />
+          <React.Suspense fallback={<LoadingState label="Carregando aba..." />}>
+            <TabComparativos
+              receitaMesAtual={receitaMes}
+              receitaMesAnterior={receitaAnterior}
+              despesaMesAtual={despesaMes}
+              despesaMesAnterior={despesaAnterior}
+              lancamentos={filteredLancamentos}
+              empresas={empresas}
+              marketplaces={marketplaces}
+              contasMarketplace={marketplaceContas}
+              vendas={vendas}
+            />
+          </React.Suspense>
         </TabsContent>
       </Tabs>
 

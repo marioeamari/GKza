@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import pb from '@/lib/pocketbase/client'
 import { financeService } from '@/services/finance'
 import { marketplacesService } from '@/services/marketplaces'
@@ -27,7 +27,7 @@ import type { PrecPrecificacaoRecord, PrecProdutoRecord } from '@/types/precific
 import { lembretesService } from '@/services/lembretes'
 import type { LembreteRapido } from '@/types/domain'
 
-export interface ExtendedDashboardData {
+type Estado = {
   contas: Conta[]
   categorias: Categoria[]
   lancamentos: Lancamento[]
@@ -45,127 +45,163 @@ export interface ExtendedDashboardData {
   metas: MetaMeta[]
   pendentes: TelegramRegistroPendente[]
   lembretes: LembreteRapido[]
-  loading: boolean
-  error: any
-  refresh: () => Promise<void>
 }
-export function useModernDashboardData(): ExtendedDashboardData {
-  const [contas, setContas] = useState<Conta[]>([])
-  const [categorias, setCategorias] = useState<Categoria[]>([])
-  const [lancamentos, setLancamentos] = useState<Lancamento[]>([])
-  const [compromissos, setCompromissos] = useState<DespesaCompromisso[]>([])
-  const [ocorrencias, setOcorrencias] = useState<DespesaOcorrencia[]>([])
-  const [marketplaces, setMarketplaces] = useState<Marketplace[]>([])
-  const [marketplaceContas, setMarketplaceContas] = useState<MarketplaceConta[]>([])
-  const [vendas, setVendas] = useState<Venda[]>([])
-  const [repasses, setRepasses] = useState<Repasse[]>([])
-  const [empresas, setEmpresas] = useState<Empresa[]>([])
-  const [pessoas, setPessoas] = useState<Pessoa[]>([])
-  const [tags, setTags] = useState<TagItem[]>([])
-  const [produtos, setProdutos] = useState<PrecProdutoRecord[]>([])
-  const [precificacoes, setPrecificacoes] = useState<PrecPrecificacaoRecord[]>([])
-  const [metas, setMetas] = useState<MetaMeta[]>([])
-  const [pendentes, setPendentes] = useState<TelegramRegistroPendente[]>([])
-  const [lembretes, setLembretes] = useState<LembreteRapido[]>([])
-  const [loading, setLoading] = useState(true)
+
+const VAZIO: Estado = {
+  contas: [],
+  categorias: [],
+  lancamentos: [],
+  compromissos: [],
+  ocorrencias: [],
+  marketplaces: [],
+  marketplaceContas: [],
+  vendas: [],
+  repasses: [],
+  empresas: [],
+  pessoas: [],
+  tags: [],
+  produtos: [],
+  precificacoes: [],
+  metas: [],
+  pendentes: [],
+  lembretes: [],
+}
+
+/**
+ * Chaves de dados do dashboard. A página declara, por aba, quais chaves a aba
+ * usa (MAPA_ABA_CHAVES em Dashboard.tsx); cada chave é buscada 1x, na primeira
+ * aba aberta que a pedir — nada é buscado só por causa do carregamento da página.
+ */
+export type ChaveDado =
+  | 'contas'
+  | 'categorias'
+  | 'lancamentos'
+  | 'compromissos'
+  | 'ocorrencias'
+  | 'marketplaces'
+  | 'marketplaceContas'
+  | 'vendas'
+  | 'repasses'
+  | 'empresas'
+  | 'pessoas'
+  | 'tags'
+  | 'produtos'
+  | 'precificacoes'
+  | 'metas'
+  | 'pendentes'
+  | 'lembretes'
+
+const CARREGADORES: Record<ChaveDado, (aplicar: (e: Partial<Estado>) => void) => Promise<void>> = {
+  contas: async (aplicar) => aplicar({ contas: await financeService.listContas() }),
+  categorias: async (aplicar) => aplicar({ categorias: await financeService.listCategorias() }),
+  lancamentos: async (aplicar) => aplicar({ lancamentos: await financeService.listLancamentos() }),
+  compromissos: async (aplicar) =>
+    aplicar({ compromissos: await despesasService.listCompromissos() }),
+  ocorrencias: async (aplicar) => aplicar({ ocorrencias: await despesasService.listOcorrencias() }),
+  marketplaces: async (aplicar) =>
+    aplicar({ marketplaces: await marketplacesService.listMarketplaces() }),
+  marketplaceContas: async (aplicar) =>
+    aplicar({ marketplaceContas: await marketplacesService.listContas() }),
+  vendas: async (aplicar) => aplicar({ vendas: await marketplacesService.listVendas() }),
+  repasses: async (aplicar) => aplicar({ repasses: await marketplacesService.listRepasses() }),
+  empresas: async (aplicar) => aplicar({ empresas: await cadastrosService.listEmpresas() }),
+  pessoas: async (aplicar) => aplicar({ pessoas: await cadastrosService.listPessoas() }),
+  tags: async (aplicar) => aplicar({ tags: await despesasService.listTags() }),
+  produtos: async (aplicar) => aplicar({ produtos: await precificacaoService.listProdutos() }),
+  precificacoes: async (aplicar) => {
+    const recs = await pb.collection('prec_precificacoes').getFullList<PrecPrecificacaoRecord>({
+      sort: '-created',
+      expand: 'produto,canal,empresa,modalidade',
+    })
+    aplicar({ precificacoes: recs })
+  },
+  metas: async (aplicar) => aplicar({ metas: await projetosTarefasService.listMetas() }),
+  pendentes: async (aplicar) => {
+    const recs = await pb
+      .collection('telegram_registros_pendentes')
+      .getFullList<TelegramRegistroPendente>({ filter: "status = 'pendente'", sort: '-data' })
+    aplicar({ pendentes: recs })
+  },
+  lembretes: async (aplicar) => aplicar({ lembretes: await lembretesService.listPendentes() }),
+}
+
+const CARREGADORES_POR_COLECAO: Record<string, ChaveDado[]> = {
+  lancamentos: ['lancamentos', 'contas'],
+  vendas: ['vendas', 'marketplaces', 'marketplaceContas', 'repasses'],
+  repasses: ['repasses', 'marketplaces', 'marketplaceContas', 'vendas'],
+  despesas_ocorrencias: ['ocorrencias', 'compromissos'],
+  lembretes_rapidos: ['lembretes'],
+}
+
+export function useModernDashboardData(chavesNecessarias: ChaveDado[]): Estado & {
+  loading: boolean
+  error: unknown
+  refresh: () => Promise<void>
+  refreshPorColecao: (colecao: string) => Promise<void>
+} {
+  const [estado, setEstado] = useState<Estado>(VAZIO)
+  const [carregadas, setCarregadas] = useState<Set<ChaveDado>>(new Set())
+  const emAndamento = useRef(new Set<ChaveDado>())
   const [error, setError] = useState<unknown>()
 
-  const refresh = useCallback(async () => {
-    try {
-      setError(undefined)
-      const [
-        resContas,
-        resCategorias,
-        resLancamentos,
-        resCompromissos,
-        resOcorrencias,
-        resMarketplaces,
-        resContasMarketplace,
-        resVendas,
-        resRepasses,
-        resEmpresas,
-        resPessoas,
-        resTags,
-        resProdutos,
-        resPrecificacoes,
-        resMetas,
-        resPendentes,
-        resLembretes,
-      ] = await Promise.allSettled([
-        financeService.listContas(),
-        financeService.listCategorias(),
-        financeService.listLancamentos(),
-        despesasService.listCompromissos(),
-        despesasService.listOcorrencias(),
-        marketplacesService.listMarketplaces(),
-        marketplacesService.listContas(),
-        marketplacesService.listVendas(),
-        marketplacesService.listRepasses(),
-        cadastrosService.listEmpresas(),
-        cadastrosService.listPessoas(),
-        despesasService.listTags(),
-        precificacaoService.listProdutos(),
-        pb.collection('prec_precificacoes').getFullList<PrecPrecificacaoRecord>({
-          sort: '-created',
-          expand: 'produto,canal,empresa,modalidade',
-        }),
-        projetosTarefasService.listMetas(),
-        pb.collection('telegram_registros_pendentes').getFullList<TelegramRegistroPendente>({
-          filter: "status = 'pendente'",
-          sort: '-data',
-        }),
-        lembretesService.listPendentes(),
-      ])
-
-      if (resContas.status === 'fulfilled') setContas(resContas.value)
-      if (resCategorias.status === 'fulfilled') setCategorias(resCategorias.value)
-      if (resLancamentos.status === 'fulfilled') setLancamentos(resLancamentos.value)
-      if (resCompromissos.status === 'fulfilled') setCompromissos(resCompromissos.value)
-      if (resOcorrencias.status === 'fulfilled') setOcorrencias(resOcorrencias.value)
-      if (resMarketplaces.status === 'fulfilled') setMarketplaces(resMarketplaces.value)
-      if (resContasMarketplace.status === 'fulfilled')
-        setMarketplaceContas(resContasMarketplace.value)
-      if (resVendas.status === 'fulfilled') setVendas(resVendas.value)
-      if (resRepasses.status === 'fulfilled') setRepasses(resRepasses.value)
-      if (resEmpresas.status === 'fulfilled') setEmpresas(resEmpresas.value)
-      if (resPessoas.status === 'fulfilled') setPessoas(resPessoas.value)
-      if (resTags.status === 'fulfilled') setTags(resTags.value)
-      if (resProdutos.status === 'fulfilled') setProdutos(resProdutos.value)
-      if (resPrecificacoes.status === 'fulfilled') setPrecificacoes(resPrecificacoes.value)
-      if (resMetas.status === 'fulfilled') setMetas(resMetas.value)
-      if (resPendentes.status === 'fulfilled') setPendentes(resPendentes.value)
-      if (resLembretes.status === 'fulfilled') setLembretes(resLembretes.value)
-    } catch (err) {
-      setError(err)
-    } finally {
-      setLoading(false)
-    }
+  const aplicar = useCallback((parcela: Partial<Estado>) => {
+    setEstado((prev) => ({ ...prev, ...parcela }))
   }, [])
 
+  const concluir = useCallback((chave: ChaveDado) => {
+    emAndamento.current.delete(chave)
+    setCarregadas((prev) => (prev.has(chave) ? prev : new Set(prev).add(chave)))
+  }, [])
+
+  const carregarUma = useCallback(
+    async (chave: ChaveDado) => {
+      try {
+        await CARREGADORES[chave](aplicar)
+      } catch (err) {
+        setError(err)
+      } finally {
+        concluir(chave)
+      }
+    },
+    [aplicar, concluir],
+  )
+
   useEffect(() => {
-    refresh()
-  }, [refresh])
+    const desejadas = chavesNecessarias.filter(
+      (c) => !carregadas.has(c) && !emAndamento.current.has(c),
+    )
+    if (desejadas.length === 0) return
+    for (const chave of desejadas) emAndamento.current.add(chave)
+    void Promise.allSettled(desejadas.map((chave) => carregarUma(chave)))
+  }, [chavesNecessarias, carregadas, carregarUma])
+
+  // Loading = ainda existe chave pedida por uma aba aberta que não chegou.
+  const loading = useMemo(
+    () => chavesNecessarias.some((c) => !carregadas.has(c)),
+    [chavesNecessarias, carregadas],
+  )
+
+  const refresh = useCallback(async () => {
+    setError(undefined)
+    const alvo = (Object.keys(CARREGADORES) as ChaveDado[]).filter((c) => carregadas.has(c))
+    await Promise.allSettled(alvo.map(async (chave) => CARREGADORES[chave](aplicar)))
+  }, [aplicar, carregadas])
+
+  // Realtime: refresca as chaves ligadas à coleção que mudou, só as já carregadas
+  const refreshPorColecao = useCallback(
+    async (colecao: string) => {
+      const chaves = (CARREGADORES_POR_COLECAO[colecao] || []).filter((c) => carregadas.has(c))
+      if (chaves.length === 0) return
+      await Promise.allSettled(chaves.map(async (k) => CARREGADORES[k](aplicar)))
+    },
+    [aplicar, carregadas],
+  )
 
   return {
-    contas,
-    categorias,
-    lancamentos,
-    compromissos,
-    ocorrencias,
-    marketplaces,
-    marketplaceContas,
-    vendas,
-    repasses,
-    empresas,
-    pessoas,
-    tags,
-    produtos,
-    precificacoes,
-    metas,
-    pendentes,
-    lembretes,
+    ...estado,
     loading,
     error,
     refresh,
+    refreshPorColecao,
   }
 }
