@@ -123,9 +123,13 @@ export const funcionariosService = {
   // --- FUNCIONÁRIOS ---
   async listarFuncionarios(somenteAtivos = false): Promise<FuncionarioRecord[]> {
     const filter = somenteAtivos ? 'ativo = true' : ''
+    // Fields mínimos (consumidor: FuncionariosPage): tudo que a página exibe/edita.
+    // PIN é só-escrita e nunca é lido; created/updated não são exibidos.
     return await pb.collection('funcionarios').getFullList<FuncionarioRecord>({
       filter,
       sort: 'nome',
+      fields:
+        'id,nome,cargo,valor_hora,salario_base,dias_mes,horas_dia,hora_almoco_conta,ciclo_pagamento,pix,telefone,ativo,funcoes',
     })
   },
 
@@ -164,9 +168,11 @@ export const funcionariosService = {
   // --- DÍVIDAS ---
   async listarDividas(funcionarioId?: string): Promise<FuncionarioDividaRecord[]> {
     const filter = funcionarioId ? pb.filter('funcionario = {:id}', { id: funcionarioId }) : ''
+    // Fields mínimos (consumidor: FuncionariosPage — dívidas do espelho da folha)
     return await pb.collection('funcionarios_dividas').getFullList<FuncionarioDividaRecord>({
       filter,
       sort: '-created',
+      fields: 'id,funcionario,descricao,valor_total,saldo_atual,percentual_abatimento,ativa',
     })
   },
 
@@ -189,8 +195,10 @@ export const funcionariosService = {
 
   // --- ESTAÇÕES (QR) ---
   async listarEstacoes(): Promise<FuncionarioEstacaoRecord[]> {
+    // Fields mínimos (consumidor: FuncionariosPage — QR da estação + tokens diários)
     return await pb.collection('funcionarios_estacoes').getFullList<FuncionarioEstacaoRecord>({
       sort: 'nome',
+      fields: 'id,nome,token,token_diario,token_diario_validade,ativa,local_descricao',
     })
   },
 
@@ -297,12 +305,16 @@ export const funcionariosService = {
       filters.push(pb.filter('data <= {:fim}', { fim: `${fim} 23:59:59` }))
     }
 
+    // Fields mínimos, sem expand: nenhuma tela exibe p.expand?.funcionario
+    // (FuncionariosPage mostra data/entrada/saída/origem/observação; o nome do
+    // colaborador vem do funcionário selecionado, não do expand).
     const registros = await pb
       .collection('funcionarios_pontos')
       .getFullList<FuncionarioPontoRecord>({
         filter: filters.join(' && '),
         sort: 'data,entrada',
-        expand: 'funcionario',
+        fields:
+          'id,funcionario,data,entrada,saida,pausas,origem,estacao,local_aproximado,editado_por,observacao',
       })
 
     // Normaliza campo data para YYYY-MM-DD para consumo seguro e consistente em toda a UI
@@ -325,6 +337,7 @@ export const funcionariosService = {
         .getFullList<FuncionarioPontoRecord>({
           filter: pb.filter('funcionario = {:id}', { id: funcionarioId }) + ` && ${filtroData}`,
           sort: '-created',
+          fields: 'id,funcionario,data,entrada,saida,pausas,origem',
         })
       return records.map((r) => ({
         ...r,
@@ -497,23 +510,27 @@ export const funcionariosService = {
   // --- FOLHAS DE PAGAMENTO ---
   async listarFolhas(funcionarioId?: string): Promise<FuncionarioFolhaRecord[]> {
     const filter = funcionarioId ? pb.filter('funcionario = {:id}', { id: funcionarioId }) : ''
+    // expand 'funcionario' MANTIDO: FuncionariosPage exibe f.expand?.funcionario?.nome
+    // (tabela do histórico e modal de detalhe do período).
     return await pb.collection('funcionarios_folhas').getFullList<FuncionarioFolhaRecord>({
       filter,
       sort: '-periodo_fim',
       expand: 'funcionario',
+      fields:
+        'id,funcionario,periodo_inicio,periodo_fim,ganho_total,descontos,divida_semanal,a_receber,quitada,data_quitacao,lancamento_id,observacoes,notificacao_pagamento_enviada,notificacao_pagamento_em,status_conferencia_colaborador,conferido_colaborador_em,motivo_divergencia_colaborador,dias_pendentes_fechamento,expand.funcionario.nome',
     })
   },
 
   async buscarUltimaFolhaQuitada(funcionarioId: string): Promise<FuncionarioFolhaRecord | null> {
     try {
-      const records = await pb
-        .collection('funcionarios_folhas')
-        .getFullList<FuncionarioFolhaRecord>({
-          filter: pb.filter('funcionario = {:id} && quitada = true', { id: funcionarioId }),
-          sort: '-periodo_fim',
-          limit: 1,
-        })
-      return records[0] || null
+      // O único consumidor (FuncionariosPage) usa apenas a_receber para pré-carregar
+      // o saldo negativo anterior: getList(1,1) + fields mínimos bastam.
+      const res = await pb.collection('funcionarios_folhas').getList<FuncionarioFolhaRecord>(1, 1, {
+        filter: pb.filter('funcionario = {:id} && quitada = true', { id: funcionarioId }),
+        sort: '-periodo_fim',
+        fields: 'id,funcionario,periodo_fim,a_receber,quitada',
+      })
+      return res.items[0] || null
     } catch (_) {
       return null
     }
@@ -542,6 +559,8 @@ export const funcionariosService = {
         .getFullList<FuncionarioConfirmacaoRecord>({
           filter: filters.join(' && '),
           sort: 'data',
+          fields:
+            'id,funcionario,data,confirmado,confirmado_em,divergencia_apontada,motivo_divergencia',
         })
 
       return records.map((r) => ({
@@ -565,7 +584,9 @@ export const funcionariosService = {
       const filtro = pb.filter('funcionario = {:id}', { id: funcionarioId }) + ` && ${filtroData}`
       const rec = await pb
         .collection('funcionarios_confirmacoes')
-        .getFirstListItem<FuncionarioConfirmacaoRecord>(filtro)
+        .getFirstListItem<FuncionarioConfirmacaoRecord>(filtro, {
+          fields: 'id,funcionario,data',
+        })
       return {
         ...rec,
         data: normalizarDataPonto(rec.data),
