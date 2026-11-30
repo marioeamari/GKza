@@ -32,7 +32,7 @@ export const precificacaoService = {
     return pb.collection('prec_produtos').getFullList<PrecProdutoRecord>({
       filter: filter || '',
       sort: '-created',
-      expand: 'empresa,fornecedor,fornecedor_produto',
+      expand: 'empresa,fornecedor',
     })
   },
 
@@ -46,29 +46,29 @@ export const precificacaoService = {
     return pb.collection('prec_produtos').getFullList<PrecProdutoRecord>({
       filter,
       sort: '-created',
-      expand: 'empresa,fornecedor,fornecedor_produto',
+      expand: 'empresa,fornecedor',
     })
   },
 
   async listProdutosPorEmpresa(empresaId: string): Promise<PrecProdutoRecord[]> {
     return pb.collection('prec_produtos').getFullList<PrecProdutoRecord>({
-      filter: `empresa = "${empresaId}" && tipo = "fabricacao_propria"`,
+      filter: pb.filter('empresa = {:e} && tipo = "fabricacao_propria"', { e: empresaId }),
       sort: '-created',
-      expand: 'empresa,fornecedor,fornecedor_produto',
+      expand: 'empresa,fornecedor',
     })
   },
 
   async listProdutosPorFornecedor(fornecedorId: string): Promise<PrecProdutoRecord[]> {
     return pb.collection('prec_produtos').getFullList<PrecProdutoRecord>({
-      filter: `fornecedor = "${fornecedorId}" && tipo = "revenda"`,
+      filter: pb.filter('fornecedor = {:f} && tipo = "revenda"', { f: fornecedorId }),
       sort: '-created',
-      expand: 'empresa,fornecedor,fornecedor_produto',
+      expand: 'empresa,fornecedor',
     })
   },
 
   async getProduto(id: string): Promise<PrecProdutoRecord> {
     return pb.collection('prec_produtos').getOne<PrecProdutoRecord>(id, {
-      expand: 'empresa,fornecedor,fornecedor_produto',
+      expand: 'empresa,fornecedor',
     })
   },
 
@@ -221,7 +221,7 @@ export const precificacaoService = {
   // KITS
   async getKitByProdutoPai(produtoPaiId: string): Promise<PrecKitRecord | null> {
     const records = await pb.collection('prec_kits').getList<PrecKitRecord>(1, 1, {
-      filter: `produto_pai = "${produtoPaiId}"`,
+      filter: pb.filter('produto_pai = {:p}', { p: produtoPaiId }),
     })
     return records.items[0] || null
   },
@@ -263,7 +263,7 @@ export const precificacaoService = {
     try {
       const cleanNome = nome.trim()
       const records = await pb.collection('prec_canais').getList<PrecCanalRecord>(1, 1, {
-        filter: `nome = "${cleanNome.replace(/"/g, '\\"')}"`,
+        filter: pb.filter('nome = {:n}', { n: cleanNome }),
       })
       return records.items[0] || null
     } catch {
@@ -341,9 +341,17 @@ export const precificacaoService = {
     precificacoes: number
   }> {
     const [taxas, modalidades, precificacoes] = await Promise.all([
-      pb.collection('prec_taxas').getList(1, 1, { filter: `canal = "${id}"` }),
-      pb.collection('prec_canal_modalidades').getList(1, 1, { filter: `canal = "${id}"` }),
-      pb.collection('prec_precificacoes').getList(1, 1, { filter: `canal = "${id}"` }),
+      pb
+        .collection('prec_taxas')
+        .getList(1, 1, { filter: pb.filter('canal = {:c}', { c: id }), fields: 'id' }),
+      pb.collection('prec_canal_modalidades').getList(1, 1, {
+        filter: pb.filter('canal = {:c}', { c: id }),
+        fields: 'id',
+      }),
+      pb.collection('prec_precificacoes').getList(1, 1, {
+        filter: pb.filter('canal = {:c}', { c: id }),
+        fields: 'id',
+      }),
     ])
 
     return {
@@ -361,8 +369,13 @@ export const precificacaoService = {
     precificacoes: number
   }> {
     const [taxas, precificacoes] = await Promise.all([
-      pb.collection('prec_taxas').getList(1, 1, { filter: `modalidade = "${id}"` }),
-      pb.collection('prec_precificacoes').getList(1, 1, { filter: `modalidade = "${id}"` }),
+      pb
+        .collection('prec_taxas')
+        .getList(1, 1, { filter: pb.filter('modalidade = {:m}', { m: id }), fields: 'id' }),
+      pb.collection('prec_precificacoes').getList(1, 1, {
+        filter: pb.filter('modalidade = {:m}', { m: id }),
+        fields: 'id',
+      }),
     ])
 
     return {
@@ -385,7 +398,8 @@ export const precificacaoService = {
   }> {
     // 1. Precificações
     const precs = await pb.collection('prec_precificacoes').getFullList<PrecPrecificacaoRecord>({
-      filter: `canal = "${id}"`,
+      filter: pb.filter('canal = {:c}', { c: id }),
+      fields: 'id',
     })
     for (const p of precs) {
       await pb.collection('prec_precificacoes').delete(p.id)
@@ -393,7 +407,8 @@ export const precificacaoService = {
 
     // 2. Taxas
     const txs = await pb.collection('prec_taxas').getFullList<PrecTaxaRecord>({
-      filter: `canal = "${id}"`,
+      filter: pb.filter('canal = {:c}', { c: id }),
+      fields: 'id',
     })
     for (const t of txs) {
       await pb.collection('prec_taxas').delete(t.id)
@@ -403,7 +418,8 @@ export const precificacaoService = {
     const mods = await pb
       .collection('prec_canal_modalidades')
       .getFullList<PrecCanalModalidadeRecord>({
-        filter: `canal = "${id}"`,
+        filter: pb.filter('canal = {:c}', { c: id }),
+        fields: 'id',
       })
     for (const m of mods) {
       await pb.collection('prec_canal_modalidades').delete(m.id)
@@ -428,7 +444,8 @@ export const precificacaoService = {
   }> {
     // 1. Precificações com essa modalidade específica
     const precs = await pb.collection('prec_precificacoes').getFullList<PrecPrecificacaoRecord>({
-      filter: `modalidade = "${id}"`,
+      filter: pb.filter('modalidade = {:m}', { m: id }),
+      fields: 'id',
     })
     for (const p of precs) {
       await pb.collection('prec_precificacoes').delete(p.id)
@@ -436,7 +453,8 @@ export const precificacaoService = {
 
     // 2. Taxas vinculadas à modalidade
     const txs = await pb.collection('prec_taxas').getFullList<PrecTaxaRecord>({
-      filter: `modalidade = "${id}"`,
+      filter: pb.filter('modalidade = {:m}', { m: id }),
+      fields: 'id',
     })
     for (const t of txs) {
       await pb.collection('prec_taxas').delete(t.id)
@@ -541,7 +559,7 @@ export const precificacaoService = {
     return pb.collection('prec_precificacoes').getFullList<PrecPrecificacaoRecord>({
       filter: filter || '',
       sort: '-updated',
-      expand: 'produto,canal,modalidade,empresa,aprovado_por',
+      expand: 'produto,canal,modalidade',
     })
   },
 
@@ -571,14 +589,18 @@ export const precificacaoService = {
       return salvo
     }
 
-    const modFilter = data.modalidade ? `modalidade = "${data.modalidade}"` : 'modalidade = ""'
+    const filtroBase = pb.filter('produto = {:p} && canal = {:c} && modalidade = {:m}', {
+      p: data.produto,
+      c: data.canal,
+      m: data.modalidade || '',
+    })
 
     // Se estiver aprovando, podemos atualizar o aprovado existente daquele canal/modalidade
     if (data.status === 'aprovada') {
       const existingAprovada = await pb
         .collection('prec_precificacoes')
         .getList<PrecPrecificacaoRecord>(1, 1, {
-          filter: `produto = "${data.produto}" && canal = "${data.canal}" && ${modFilter} && status = "aprovada"`,
+          filter: `${filtroBase} && status = "aprovada"`,
           sort: '-updated',
         })
 
@@ -609,7 +631,7 @@ export const precificacaoService = {
       const ultimos = await pb
         .collection('prec_precificacoes')
         .getList<PrecPrecificacaoRecord>(1, 1, {
-          filter: `produto = "${data.produto}" && canal = "${data.canal}" && ${modFilter}`,
+          filter: filtroBase,
           sort: '-versao',
         })
       if (ultimos.items.length > 0 && ultimos.items[0].versao) {
@@ -639,15 +661,14 @@ export const precificacaoService = {
         .collection('prec_precificacoes')
         .getOne<PrecPrecificacaoRecord>(cenarioId)
       if (atual) {
-        const modFilter = atual.modalidade
-          ? `modalidade = "${atual.modalidade}"`
-          : 'modalidade = ""'
         // Buscar outros aprovados desse mesmo produto/canal/modalidade e marcar como desatualizada ou manter histórico
+        const filtroOutros = pb.filter(
+          'id != {:id} && produto = {:p} && canal = {:c} && modalidade = {:m} && status = "aprovada"',
+          { id: cenarioId, p: atual.produto, c: atual.canal, m: atual.modalidade || '' },
+        )
         const outrosAprovados = await pb
           .collection('prec_precificacoes')
-          .getFullList<PrecPrecificacaoRecord>({
-            filter: `id != "${cenarioId}" && produto = "${atual.produto}" && canal = "${atual.canal}" && ${modFilter} && status = "aprovada"`,
-          })
+          .getFullList<PrecPrecificacaoRecord>({ filter: filtroOutros, fields: 'id' })
         for (const out of outrosAprovados) {
           await pb.collection('prec_precificacoes').update(out.id, {
             status: 'desatualizada',
@@ -717,14 +738,15 @@ export const precificacaoService = {
     canalId?: string
   }): Promise<void> {
     try {
-      const filterParts: string[] = ["status = 'aprovada'"]
-      if (produtoId) filterParts.push(`produto = "${produtoId}"`)
-      if (canalId) filterParts.push(`canal = "${canalId}"`)
+      const filterParts = [pb.filter('status = {:s}', { s: 'aprovada' })]
+      if (produtoId) filterParts.push(pb.filter('produto = {:p}', { p: produtoId }))
+      if (canalId) filterParts.push(pb.filter('canal = {:c}', { c: canalId }))
 
       const records = await pb
         .collection('prec_precificacoes')
         .getFullList<PrecPrecificacaoRecord>({
           filter: filterParts.join(' && '),
+          fields: 'id',
         })
 
       for (const rec of records) {
@@ -952,8 +974,21 @@ export const precificacaoService = {
   }> {
     const [produtos, precs, modalidades] = await Promise.all([
       this.listProdutos(),
-      this.listPrecificacoes(),
-      this.listModalidades(),
+      // Filtro movido para o servidor: só cenários com preço aprovado (> 0) e status aprovada/desatualizada
+      pb.collection('prec_precificacoes').getFullList<PrecPrecificacaoRecord>({
+        filter: pb.filter('preco_aprovado > {:z} && (status = {:a} || status = {:d})', {
+          z: 0,
+          a: 'aprovada',
+          d: 'desatualizada',
+        }),
+        sort: '-updated',
+        expand: 'modalidade',
+      }),
+      // O mapa só usa id+nome da modalidade: sem expand canal e só as colunas exibidas
+      pb.collection('prec_canal_modalidades').getFullList<PrecCanalModalidadeRecord>({
+        fields: 'id,nome',
+        sort: 'nome',
+      }),
     ])
 
     const mapaModalidades = new Map<string, string>()
