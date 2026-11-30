@@ -23,8 +23,15 @@
  *     reimportar o mesmo período/canal atualiza em vez de duplicar.
  */
 
-import * as XLSX from 'xlsx'
+import type * as XLSXTypes from 'xlsx'
 import type { PrecProdutoRecord } from '@/types/precificacao'
+
+/** xlsx (~430 KB) só baixa quando o usuário importa um arquivo. */
+let XLSX: typeof XLSXTypes | null = null
+async function carregarXLSX(): Promise<typeof XLSXTypes> {
+  if (!XLSX) XLSX = await import('xlsx')
+  return XLSX
+}
 
 export interface LinhaBlingBruta {
   codigo: string
@@ -270,7 +277,10 @@ export function encontrarProdutoPorApelido(
 /**
  * Lê o buffer do arquivo .xls ou .xlsx via SheetJS e extrai as linhas normalizadas
  */
-export function lerPlanilhaBling(dadosBinarios: ArrayBuffer | Uint8Array): LinhaBlingBruta[] {
+export async function lerPlanilhaBling(
+  dadosBinarios: ArrayBuffer | Uint8Array,
+): Promise<LinhaBlingBruta[]> {
+  const XLSX = await carregarXLSX()
   const workbook = XLSX.read(dadosBinarios, { type: 'array' })
   const primeiraAba = workbook.SheetNames[0]
   if (!primeiraAba) return []
@@ -283,7 +293,7 @@ export function lerPlanilhaBling(dadosBinarios: ArrayBuffer | Uint8Array): Linha
     header: 1,
     defval: '',
     blankrows: false,
-  })
+  }) as unknown[][]
 
   if (matriz.length < 2) return []
 

@@ -157,7 +157,7 @@ export function ModalImportarVendasBling({
     setArquivoCarregado(file)
     try {
       const buffer = await file.arrayBuffer()
-      const linhas = lerPlanilhaBling(buffer)
+      const linhas = await lerPlanilhaBling(buffer)
 
       if (linhas.length === 0) {
         toast({

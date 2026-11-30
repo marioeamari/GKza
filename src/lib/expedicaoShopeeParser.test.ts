@@ -247,7 +247,7 @@ describe('expedicaoShopeeParser', () => {
   })
 
   describe('parseShopeePlanilha (.xlsx real / simulado)', () => {
-    it('lê arquivo .xlsx exportado da Shopee ("Pedidos a Enviar") com colunas reais em português', () => {
+    it('lê arquivo .xlsx exportado da Shopee ("Pedidos a Enviar") com colunas reais em português', async () => {
       // Simula uma planilha real gerada com XLSX
       const dadosPlanilha = [
         [
@@ -299,7 +299,7 @@ describe('expedicaoShopeeParser', () => {
       XLSX.utils.book_append_sheet(wb, ws, 'orders')
       const buffer = XLSX.write(wb, { type: 'array', bookType: 'xlsx' })
 
-      const res = parseShopeePlanilha(buffer, catalogoMock, temasMock, {
+      const res = await parseShopeePlanilha(buffer, catalogoMock, temasMock, {
         nomeArquivo: 'Order.toship.20261010.xlsx',
       })
 
@@ -339,7 +339,7 @@ describe('expedicaoShopeeParser', () => {
       expect(item3.motivoNaoReconhecido).toBeDefined()
     })
 
-    it('permite override manual de mapeamento caso o usuário ajuste colunas na prévia', () => {
+    it('permite override manual de mapeamento caso o usuário ajuste colunas na prévia', async () => {
       // Planilha com nomes exóticos/diferentes de colunas
       const dadosPlanilha = [
         ['CodVenda', 'ItemSKU', 'Descricao', 'QtdComprada', 'UsuarioShopee'],
@@ -352,7 +352,7 @@ describe('expedicaoShopeeParser', () => {
       const buffer = XLSX.write(wb, { type: 'array', bookType: 'xlsx' })
 
       // Fornece mapeamento manual customizado
-      const res = parseShopeePlanilha(buffer, catalogoMock, temasMock, {
+      const res = await parseShopeePlanilha(buffer, catalogoMock, temasMock, {
         mapeamentoCustomizado: {
           numeroPedido: 'CodVenda',
           sku: 'ItemSKU',
@@ -396,7 +396,7 @@ describe('expedicaoShopeeParser', () => {
   })
 
   describe('Formato "Apenas a Lista de Empacotamento - Entrega Padrão" da Shopee (Amostra Estrutural)', () => {
-    it('desmontarProductInfo extrai múltiplos itens corretamente', () => {
+    it('desmontarProductInfo extrai múltiplos itens corretamente', async () => {
       const productInfoStr =
         '[1] Product Name: Toalha de Rosto Personalizada Monica; Variation Name: Vermelha; Price: R$ 19,90; Quantity: 2; SKU Reference No.: M01-VERM; Parent SKU Reference No.: KIT-MONICA; ' +
         '[2] Product Name: Toalha Escolar Mickey; Variation Name: Azul; Price: R$ 15,50; Quantity: 3; SKU Reference No.: MIC01-AZ; Parent SKU Reference No.: KIT-MICKEY;'
@@ -449,7 +449,7 @@ describe('expedicaoShopeeParser', () => {
       expect(match3.temaId).toBe('tema-vincular')
     })
 
-    it('parseShopeePlanilha reconhece a aba "orders" com as colunas estruturais da Lista de Empacotamento Shopee', () => {
+    it('parseShopeePlanilha reconhece a aba "orders" com as colunas estruturais da Lista de Empacotamento Shopee', async () => {
       // Amostra estrutural: tracking_number, order_sn, product_info, remark_from_buyer, seller_note
       const dadosPlanilha = [
         ['tracking_number', 'order_sn', 'product_info', 'remark_from_buyer', 'seller_note'],
@@ -475,7 +475,7 @@ describe('expedicaoShopeeParser', () => {
       XLSX.utils.book_append_sheet(wb, ws, 'orders')
       const buffer = XLSX.write(wb, { type: 'array', bookType: 'xlsx' })
 
-      const resultado = parseShopeePlanilha(buffer, catalogoMock, temasMock, {
+      const resultado = await parseShopeePlanilha(buffer, catalogoMock, temasMock, {
         nomeArquivo: 'Apenas_a_Lista_de_Empacotamento_Entrega_Padrao.xlsx',
         modelos: modelosMock,
       })

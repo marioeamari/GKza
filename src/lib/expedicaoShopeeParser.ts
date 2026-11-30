@@ -1,7 +1,13 @@
-import * as XLSX from 'xlsx'
+import type * as XLSXTypes from 'xlsx'
 import type { PrecProdutoRecord } from '@/types/precificacao'
 import type { KitTema, TriagemPedidoEspecial } from '@/types/separacaoKits'
 
+/** xlsx (~430 KB) só baixa quando o usuário importa um arquivo (item 2 da ETAPA 2). */
+let XLSX: typeof XLSXTypes | null = null
+async function carregarXLSX(): Promise<typeof XLSXTypes> {
+  if (!XLSX) XLSX = await import('xlsx')
+  return XLSX
+}
 export interface ItemLinhaImportada {
   linhaOriginal: string
   numeroPedido: string
@@ -901,7 +907,7 @@ export function processarLinhaMapeada(
  * em itens de expedição com mapeamento automático de colunas.
  * Suporta override manual de mapeamento.
  */
-export function parseShopeePlanilha(
+export async function parseShopeePlanilha(
   dadosBinarios: ArrayBuffer | Uint8Array,
   catalogoProdutos: PrecProdutoRecord[],
   temas: KitTema[],
@@ -910,7 +916,8 @@ export function parseShopeePlanilha(
     mapeamentoCustomizado?: MapeamentoColunasShopee
     modelos?: Array<{ id: string; codigo?: string; nome?: string; tema?: string }>
   },
-): ResultadoParseShopee {
+): Promise<ResultadoParseShopee> {
+  const XLSX = await carregarXLSX()
   const workbook = XLSX.read(dadosBinarios, { type: 'array' })
 
   if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
@@ -928,7 +935,7 @@ export function parseShopeePlanilha(
     header: 1,
     defval: '',
     blankrows: false,
-  })
+  }) as any[][]
 
   if (!linhasMatriz || linhasMatriz.length === 0) {
     throw new Error('Nenhum dado encontrado na planilha selecionada.')

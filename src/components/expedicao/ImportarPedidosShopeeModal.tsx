@@ -105,8 +105,8 @@ export function ImportarPedidosShopeeModal({
     onOpenChange(aberto)
   }
 
-  // Processa o arquivo .xlsx
-  const processarArquivoBinario = (
+  // Processa o arquivo .xlsx (parseShopeePlanilha carrega o xlsx sob demanda)
+  const processarArquivoBinario = async (
     buffer: ArrayBuffer,
     nome: string,
     mapOverride?: MapeamentoColunasShopee,
@@ -114,7 +114,7 @@ export function ImportarPedidosShopeeModal({
     try {
       setIsProcessandoArquivo(true)
       setRelatorioPosImportacao(null)
-      const res = parseShopeePlanilha(buffer, catalogoProdutos, temas, {
+      const res = await parseShopeePlanilha(buffer, catalogoProdutos, temas, {
         nomeArquivo: nome,
         mapeamentoCustomizado: mapOverride || mapeamentoCustom,
         modelos,
@@ -159,7 +159,7 @@ export function ImportarPedidosShopeeModal({
       const buffer = event.target?.result as ArrayBuffer
       if (buffer) {
         setBufferArquivo(buffer)
-        processarArquivoBinario(buffer, file.name)
+        void processarArquivoBinario(buffer, file.name)
       }
     }
     reader.onerror = () => {
@@ -202,7 +202,7 @@ export function ImportarPedidosShopeeModal({
       const buffer = event.target?.result as ArrayBuffer
       if (buffer) {
         setBufferArquivo(buffer)
-        processarArquivoBinario(buffer, file.name)
+        void processarArquivoBinario(buffer, file.name)
       }
     }
     reader.readAsArrayBuffer(file)
@@ -217,7 +217,7 @@ export function ImportarPedidosShopeeModal({
     setMapeamentoCustom(novoMap)
 
     if (bufferArquivo && arquivoNome) {
-      processarArquivoBinario(bufferArquivo, arquivoNome, novoMap)
+      void processarArquivoBinario(bufferArquivo, arquivoNome, novoMap)
     }
   }
 
