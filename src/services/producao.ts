@@ -108,8 +108,10 @@ export const producaoService = {
    * Lista todos os registros de pagamento de fornecedor ordenados pelos mais recentes
    */
   async listarRegistros(): Promise<ProducaoRegistroRecord[]> {
+    // Consumidor (ProducaoPage): seletor de registros usa id, fornecedor_nome e o range de compra
     return pb.collection('producao_registros').getFullList<ProducaoRegistroRecord>({
       sort: '-data_inicio_compra,-created',
+      fields: 'id,fornecedor_nome,label_compra,data_inicio_compra,data_fim_compra',
     })
   },
 
@@ -119,24 +121,30 @@ export const producaoService = {
   async carregarRegistroCompleto(registroId: string): Promise<RegistroProducaoCompleto> {
     const registro = await pb
       .collection('producao_registros')
-      .getOne<ProducaoRegistroRecord>(registroId)
+      .getOne<ProducaoRegistroRecord>(registroId, {
+        fields:
+          'id,fornecedor,fornecedor_nome,data_inicio_compra,data_fim_compra,data_inicio_saques,data_fim_saques,label_compra,label_saques,imposto,observacoes,datas_grade',
+      })
 
     const produtos = await pb.collection('producao_produtos').getFullList<ProducaoProdutoRecord>({
-      filter: `registro = "${registroId}"`,
+      filter: pb.filter('registro = {:rid}', { rid: registroId }),
       sort: 'ordem,created',
+      fields: 'id,nome,custo_unitario,ordem',
     })
 
     const diasItens = await pb
       .collection('producao_dias_itens')
       .getFullList<ProducaoDiaItemRecord>({
-        filter: `registro = "${registroId}"`,
+        filter: pb.filter('registro = {:rid}', { rid: registroId }),
+        fields: 'id,data,produto,quantidade',
       })
 
     const grupos = await pb
       .collection('producao_saques_grupos')
       .getFullList<ProducaoSaqueGrupoRecord>({
-        filter: `registro = "${registroId}"`,
+        filter: pb.filter('registro = {:rid}', { rid: registroId }),
         sort: 'ordem,created',
+        fields: 'id,titulo',
       })
 
     const gruposComItens: (ProducaoSaqueGrupoRecord & { itens: ProducaoSaqueItemRecord[] })[] = []
@@ -145,8 +153,9 @@ export const producaoService = {
       const itens = await pb
         .collection('producao_saques_itens')
         .getFullList<ProducaoSaqueItemRecord>({
-          filter: `grupo = "${g.id}"`,
+          filter: pb.filter('grupo = {:gid}', { gid: g.id }),
           sort: 'ordem,created',
+          fields: 'id,descricao,valor',
         })
       gruposComItens.push({
         ...g,
@@ -266,7 +275,11 @@ export const producaoService = {
       const itensParaExcluir = await pb
         .collection('producao_dias_itens')
         .getFullList<ProducaoDiaItemRecord>({
-          filter: `registro = "${registroId}" && data ~ "${dataIsoParaRemover.slice(0, 10)}"`,
+          filter: pb.filter('registro = {:rid} && data ~ {:data}', {
+            rid: registroId,
+            data: dataIsoParaRemover.slice(0, 10),
+          }),
+          fields: 'id',
         })
       for (const item of itensParaExcluir) {
         await pb.collection('producao_dias_itens').delete(item.id)
@@ -288,7 +301,8 @@ export const producaoService = {
     const produtosExistentes = await pb
       .collection('producao_produtos')
       .getFullList<ProducaoProdutoRecord>({
-        filter: `registro = "${registroId}"`,
+        filter: pb.filter('registro = {:rid}', { rid: registroId }),
+        fields: 'id,nome',
       })
 
     const nomesExistentes = new Set(produtosExistentes.map((p) => p.nome.toLowerCase().trim()))
@@ -308,8 +322,9 @@ export const producaoService = {
     }
 
     return pb.collection('producao_produtos').getFullList<ProducaoProdutoRecord>({
-      filter: `registro = "${registroId}"`,
+      filter: pb.filter('registro = {:rid}', { rid: registroId }),
       sort: 'ordem,created',
+      fields: 'id,nome,custo_unitario,ordem,codigo_referencia',
     })
   },
 
@@ -358,7 +373,12 @@ export const producaoService = {
       const existente = await pb
         .collection('producao_dias_itens')
         .getFirstListItem<ProducaoDiaItemRecord>(
-          `registro = "${registroId}" && data ~ "${dataLimpa}" && produto = "${produtoId}"`,
+          pb.filter('registro = {:rid} && data ~ {:data} && produto = {:pid}', {
+            rid: registroId,
+            data: dataLimpa,
+            pid: produtoId,
+          }),
+          { fields: 'id' },
         )
 
       return pb.collection('producao_dias_itens').update<ProducaoDiaItemRecord>(existente.id, {
@@ -382,10 +402,12 @@ export const producaoService = {
     titulo: string,
     marketplaceReferencia?: string,
   ): Promise<ProducaoSaqueGrupoRecord> {
-    const grupos = await pb.collection('producao_saques_grupos').getFullList({
-      filter: `registro = "${registroId}"`,
+    // Só precisa do total para calcular a próxima ordem
+    const resGrupos = await pb.collection('producao_saques_grupos').getList(1, 1, {
+      filter: pb.filter('registro = {:rid}', { rid: registroId }),
+      fields: 'id',
     })
-    const ordem = grupos.length + 1
+    const ordem = resGrupos.totalItems + 1
 
     const grupo = await pb.collection('producao_saques_grupos').create<ProducaoSaqueGrupoRecord>({
       registro: registroId,
@@ -429,10 +451,12 @@ export const producaoService = {
     descricao: string = 'Auto Saque',
     valor: number = 0,
   ): Promise<ProducaoSaqueItemRecord> {
-    const itens = await pb.collection('producao_saques_itens').getFullList({
-      filter: `grupo = "${grupoId}"`,
+    // Só precisa do total para calcular a próxima ordem
+    const resItens = await pb.collection('producao_saques_itens').getList(1, 1, {
+      filter: pb.filter('grupo = {:gid}', { gid: grupoId }),
+      fields: 'id',
     })
-    const ordem = itens.length + 1
+    const ordem = resItens.totalItems + 1
 
     return pb.collection('producao_saques_itens').create<ProducaoSaqueItemRecord>({
       grupo: grupoId,
@@ -470,6 +494,7 @@ export const producaoService = {
         razao_social?: string
       }>({
         sort: 'nome_fantasia,razao_social',
+        fields: 'id,nome_fantasia,razao_social',
       })
 
       return records.map((r) => ({
@@ -496,8 +521,9 @@ export const producaoService = {
         preco_custo_unitario?: number
         ativo?: boolean
       }>({
-        filter: `fornecedor = "${fornecedorId}" && ativo = true`,
+        filter: pb.filter('fornecedor = {:fid} && ativo = true', { fid: fornecedorId }),
         sort: 'descricao',
+        fields: 'id,fornecedor,descricao,sku_fornecedor,preco_custo_unitario',
       })
 
       return records.map((p) => ({
@@ -519,6 +545,7 @@ export const producaoService = {
     try {
       const mkts = await pb.collection('marketplaces').getFullList<{ nome: string }>({
         sort: 'nome',
+        fields: 'id,nome',
       })
       const sugestoesPadrao = [
         'Shopee',
