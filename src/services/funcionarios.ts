@@ -247,8 +247,10 @@ export const funcionariosService = {
       .getFullList<FuncionarioPontoRecord>({
         filter: filters.join(' && '),
         sort: 'data,entrada',
+        // created é necessário para a regra 0.0.357 (ponto pós-quitação no
+        // mesmo dia do fechamento entra no próximo período aberto).
         fields:
-          'id,funcionario,data,entrada,saida,pausas,origem,estacao,local_aproximado,editado_por,observacao',
+          'id,funcionario,data,entrada,saida,pausas,origem,estacao,local_aproximado,editado_por,observacao,created',
       })
 
     // Normaliza campo data para YYYY-MM-DD para consumo seguro e consistente em toda a UI
@@ -450,8 +452,10 @@ export const funcionariosService = {
       filter,
       sort: '-periodo_fim',
       expand: 'funcionario',
+      // created: horário real da quitação (data_quitacao guarda só a data) —
+      // usado pela regra 0.0.357 para separar pontos pré/pós-quitação do dia.
       fields:
-        'id,funcionario,periodo_inicio,periodo_fim,ganho_total,descontos,divida_semanal,a_receber,quitada,data_quitacao,lancamento_id,observacoes,notificacao_pagamento_enviada,notificacao_pagamento_em,status_conferencia_colaborador,conferido_colaborador_em,motivo_divergencia_colaborador,dias_pendentes_fechamento,expand.funcionario.nome',
+        'id,funcionario,periodo_inicio,periodo_fim,ganho_total,descontos,divida_semanal,a_receber,quitada,data_quitacao,lancamento_id,observacoes,notificacao_pagamento_enviada,notificacao_pagamento_em,status_conferencia_colaborador,conferido_colaborador_em,motivo_divergencia_colaborador,dias_pendentes_fechamento,created,expand.funcionario.nome',
     })
   },
 

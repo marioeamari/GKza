@@ -359,9 +359,11 @@ describe('Regras do Módulo de Funcionários (Aritmética Exata da Planilha)', (
         ).toBe(false)
       })
 
-      it('calcula o próximo período aberto iniciando no dia posterior à última folha', () => {
+      it('calcula o próximo período aberto iniciando na PRÓPRIA DATA do término da última folha quitada (0.0.357)', () => {
         const proximo = calcularProximoPeriodoAberto(folhasQuitadasMock, '2026-10-20')
-        expect(proximo.inicio).toBe('2026-10-15')
+        // Regra 0.0.357: início = periodo_fim da última quitada (2026-10-14),
+        // não mais o dia seguinte — pontos pós-quitação desse dia entram aqui.
+        expect(proximo.inicio).toBe('2026-10-14')
         expect(proximo.fim).toBe('2026-10-20')
       })
     })

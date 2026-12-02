@@ -61,6 +61,8 @@ import {
   isDataCobertaPorFolhaQuitada,
   isPeriodoSobrepostoAFolhaQuitada,
   calcularProximoPeriodoAberto,
+  obterStatusPontoEspelho,
+  type StatusPontoEspelho,
   validarConfirmacoesFechamento,
   formatarDataDDMMAAAA,
   formatarDataDDMM,
@@ -325,6 +327,17 @@ export default function FuncionariosPage() {
     if (!periodoInicio || !periodoFim) return false
     return isPeriodoSobrepostoAFolhaQuitada(periodoInicio, periodoFim, folhasQuitadas)
   }, [periodoInicio, periodoFim, folhasQuitadas])
+
+  // REGRA (0.0.357): tag de status de cada ponto no espelho — 'pago' quando o
+  // ponto está coberto por folha quitada, 'aberto' quando pertence ao período
+  // em aberto (inclui pontos batidos após a quitação no mesmo dia do fechamento).
+  const statusPontosEspelho = useMemo(() => {
+    const mapa: Record<string, StatusPontoEspelho> = {}
+    for (const p of pontos) {
+      if (p.id) mapa[p.id] = obterStatusPontoEspelho(p, folhasQuitadas)
+    }
+    return mapa
+  }, [pontos, folhasQuitadas])
 
   // Mapa de confirmações por data
   const mapConfirmacoes = useMemo(() => {
@@ -1275,7 +1288,24 @@ export default function FuncionariosPage() {
                         espelhoFolha.pontos.map((p) => (
                           <tr key={p.id || p.data} className="hover:bg-gray-50/60 transition">
                             <td className="py-2.5 px-4 font-medium text-gray-900">
-                              {p.diaSemanaFormatado}
+                              {p.diaSemanaFormatado}{' '}
+                              {p.id && statusPontosEspelho[p.id] === 'pago' ? (
+                                <Badge
+                                  variant="outline"
+                                  className="ml-1 align-middle text-[9px] font-semibold text-emerald-700 bg-emerald-50 border-emerald-300"
+                                  title="Ponto coberto por folha já quitada"
+                                >
+                                  Pago
+                                </Badge>
+                              ) : (
+                                <Badge
+                                  variant="outline"
+                                  className="ml-1 align-middle text-[9px] font-semibold text-sky-700 bg-sky-50 border-sky-300"
+                                  title="Ponto do período em aberto"
+                                >
+                                  Em aberto
+                                </Badge>
+                              )}
                             </td>
                             <td className="py-2.5 px-3 text-center font-mono">{p.entrada}</td>
                             <td className="py-2.5 px-3 text-center font-mono">
@@ -3092,7 +3122,7 @@ export default function FuncionariosPage() {
                     <tbody className="divide-y divide-border/60">
                       {pontosHistoricoModal.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="py-4 text-center text-muted-foreground">
+                          <td colSpan={6} className="py-4 text-center text-muted-foreground">
                             Nenhum ponto registrado neste período.
                           </td>
                         </tr>
@@ -3100,7 +3130,24 @@ export default function FuncionariosPage() {
                         pontosHistoricoModal.map((p) => (
                           <tr key={p.id}>
                             <td className="py-2 px-3 font-medium text-gray-900">
-                              {formatarDataExtensoPlanilha(p.data)} ({formatarDataDDMMAAAA(p.data)})
+                              {formatarDataExtensoPlanilha(p.data)} ({formatarDataDDMMAAAA(p.data)}){' '}
+                              {folhaHistoricoSelecionada.quitada ? (
+                                <Badge
+                                  variant="outline"
+                                  className="ml-1 align-middle text-[9px] font-semibold text-emerald-700 bg-emerald-50 border-emerald-300"
+                                  title="Ponto coberto por folha já quitada"
+                                >
+                                  Pago
+                                </Badge>
+                              ) : (
+                                <Badge
+                                  variant="outline"
+                                  className="ml-1 align-middle text-[9px] font-semibold text-sky-700 bg-sky-50 border-sky-300"
+                                  title="Ponto do período em aberto"
+                                >
+                                  Em aberto
+                                </Badge>
+                              )}
                             </td>
                             <td className="py-2 px-2 text-center font-mono">{p.entrada}</td>
                             <td className="py-2 px-2 text-center font-mono">{p.saida || '—'}</td>

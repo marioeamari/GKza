@@ -112,6 +112,14 @@ export interface FolhaQuitadaPeriodo {
   periodo_inicio: string
   periodo_fim: string
   quitada: boolean
+  /**
+   * REGRA (0.0.357): data de quitação da folha. Em geral gravada como
+   * meia-noite (só a data) — o horário real da quitação vem em `created`
+   * (momento do pagamento). Usado para separar pontos do MESMO DIA do
+   * fechamento batidos antes/depois da quitação.
+   */
+  data_quitacao?: string
+  created?: string
 }
 
 export interface ConfirmacaoDataStatus {
@@ -529,19 +537,95 @@ export function isDataCobertaPorFolhaQuitada(
 }
 
 /**
+ * Normaliza um timestamp PocketBase ('YYYY-MM-DD HH:mm:ss.SSSZ') para ISO
+ * comparável lexicograficamente ('YYYY-MM-DDTHH:mm:ss.SSSZ'). Ambos os lados
+ * (created do ponto e da folha) são UTC, então a comparação de strings é
+ * fiel ao instante real.
+ */
+export function normalizarTimestampIso(ts: string | null | undefined): string {
+  if (!ts) return ''
+  return ts.trim().replace(' ', 'T')
+}
+
+/**
+ * Momento (ISO) em que a folha foi quitada. Prefere `created` (gravado no
+ * instante do pagamento, com horário real); cai para `data_quitacao`
+ * (apenas a data) quando não há created.
+ */
+export function obterTimestampQuitacaoFolha(f: FolhaQuitadaPeriodo): string {
+  if (f.created) return normalizarTimestampIso(f.created)
+  if (f.data_quitacao) return normalizarTimestampIso(f.data_quitacao)
+  return ''
+}
+
+/**
+ * REGRA VIGENTE (0.0.357) — ponto no mesmo dia do fechamento:
+ * Um ponto está coberto por folha quitada quando seu dia está dentro do
+ * período da folha quitada, EXCETO quando foi batido NO MESMO DIA do
+ * período_fim DEPOIS do horário de quitação — nesse caso ele pertence ao
+ * PRÓXIMO PERÍODO ABERTO (não fica órfão e não duplica o já pago).
+ * Pontos do mesmo dia batidos ANTES da quitação continuam na folha quitada.
+ * Pontos sem timestamp de criação (legados) permanecem conservadoramente na
+ * folha quitada (comportamento antigo, sem risco de duplicar valor).
+ */
+export function isPontoCobertoPorFolhaQuitada(
+  ponto: { data: string; created?: string },
+  folhasQuitadas: FolhaQuitadaPeriodo[],
+): boolean {
+  const data = normalizarDataPonto(ponto.data)
+  if (!data) return false
+
+  return folhasQuitadas.some((f) => {
+    if (!f.quitada) return false
+    const ini = normalizarDataPonto(f.periodo_inicio)
+    const fim = normalizarDataPonto(f.periodo_fim)
+    if (data < ini || data > fim) return false
+
+    // Dia distinto do fechamento: coberto pela folha quitada (regra antiga).
+    if (data !== fim) return true
+
+    // MESMO DIA do fechamento: separa pelo horário da quitação.
+    const tQuit = obterTimestampQuitacaoFolha(f)
+    const tPonto = normalizarTimestampIso(ponto.created)
+    if (tQuit && tPonto && tPonto > tQuit) return false // após a quitação → período aberto
+    return true
+  })
+}
+
+export type StatusPontoEspelho = 'pago' | 'aberto'
+
+/**
+ * Tag de status do ponto no espelho: 'pago' quando coberto por folha quitada,
+ * 'aberto' quando pertence ao período atual (em aberto).
+ */
+export function obterStatusPontoEspelho(
+  ponto: { data: string; created?: string },
+  folhasQuitadas: FolhaQuitadaPeriodo[],
+): StatusPontoEspelho {
+  return isPontoCobertoPorFolhaQuitada(ponto, folhasQuitadas) ? 'pago' : 'aberto'
+}
+
+/**
  * Filtra pontos para manter APENAS pontos de períodos abertos (não quitados).
  * Regra (1): Espelho da Folha mostra APENAS períodos abertos.
+ * REGRA (0.0.357): ponto batido no mesmo dia do fechamento APÓS a quitação
+ * entra no período aberto (ver isPontoCobertoPorFolhaQuitada).
  */
-export function filtrarPontosPeriodoAberto<T extends { data: string }>(
+export function filtrarPontosPeriodoAberto<T extends { data: string; created?: string }>(
   pontos: T[],
   folhasQuitadas: FolhaQuitadaPeriodo[],
 ): T[] {
-  return pontos.filter((p) => !isDataCobertaPorFolhaQuitada(p.data, folhasQuitadas))
+  return pontos.filter((p) => !isPontoCobertoPorFolhaQuitada(p, folhasQuitadas))
 }
 
 /**
  * Valida se um período (inicio - fim) sobrepõe alguma folha quitada existente.
  * Regra (1) e (3): Períodos quitados não podem reaparecer no espelho nem serem reabertos.
+ * REGRA (0.0.357): quando a folha quitada foi paga no PRÓPRIO dia do
+ * período_fim, o dia do fechamento deixa de ser "totalmente quitado"
+ * (pontos pós-quitação pertencem ao período aberto) — a sobreposição só vale
+ * até o dia anterior ao fechamento. Folhas sem data de quitação conhecida
+ * mantêm a regra antiga (dia inteiro quitado).
  */
 export function isPeriodoSobrepostoAFolhaQuitada(
   inicioYYYYMMDD: string,
@@ -556,14 +640,28 @@ export function isPeriodoSobrepostoAFolhaQuitada(
     if (!f.quitada) return false
     const fIni = normalizarDataPonto(f.periodo_inicio)
     const fFim = normalizarDataPonto(f.periodo_fim)
-    // Sobreposição: ini <= fFim && fim >= fIni
-    return ini <= fFim && fim >= fIni
+
+    // Último dia "totalmente quitado" da folha
+    let fimEfetivo = fFim
+    const quitDia = normalizarDataPonto(f.data_quitacao || f.created || '')
+    if (quitDia && quitDia === fFim) {
+      const [y, m, d] = fFim.split('-').map(Number)
+      const dt = new Date(y, m - 1, d - 1)
+      fimEfetivo = getLocalDateStr(dt)
+    }
+
+    // Sobreposição: ini <= fimEfetivo && fim >= fIni
+    return ini <= fimEfetivo && fim >= fIni
   })
 }
 
 /**
  * Encontra o início do próximo período em aberto para um funcionário.
- * Se houver folhas quitadas, o próximo período aberto começa no dia seguinte ao término da folha quitada mais recente.
+ * REGRA VIGENTE (0.0.357): se houver folhas quitadas, o próximo período
+ * aberto começa NA PRÓPRIA DATA do término da folha quitada mais recente
+ * (não mais no dia seguinte). Os pontos desse dia batidos até o horário da
+ * quitação pertencem à folha quitada; os batidos após a quitação entram
+ * neste período aberto (ver isPontoCobertoPorFolhaQuitada).
  */
 export function calcularProximoPeriodoAberto(
   folhasQuitadas: FolhaQuitadaPeriodo[],
@@ -589,10 +687,9 @@ export function calcularProximoPeriodoAberto(
 
   const ultima = quitadasOrdenadas[0]
   const fimUltima = normalizarDataPonto(ultima.periodo_fim)
-  const [uy, um, ud] = fimUltima.split('-').map(Number)
-  const dtInicio = new Date(uy, um - 1, ud)
-  dtInicio.setDate(dtInicio.getDate() + 1)
-  const inicio = getLocalDateStr(dtInicio)
+  // REGRA (0.0.357): o início do período aberto É o dia do fechamento da
+  // última folha quitada (sem +1) — pontos pós-quitação desse dia caem aqui.
+  const inicio = fimUltima
 
   // O fim pode ser hoje ou 7 dias após o início se hoje for anterior
   const fim = hojeRef >= inicio ? hojeRef : inicio
