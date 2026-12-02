@@ -1,3 +1,6 @@
+// Regra vigente (v0.0.352): a estação de ponto autentica SOMENTE pelo aparelho autorizado
+// (header X-Estacao-Chave, hash em chave_aparelho_hash — mig 0157). Token/token_diário legados
+// estão fora de uso e não têm mais funções de validação nem uso em localStorage em src/.
 import { describe, it, expect } from 'vitest'
 import pb from '@/lib/pocketbase/client'
 import {

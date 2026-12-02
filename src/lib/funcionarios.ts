@@ -159,8 +159,6 @@ export interface EspelhoFolhaCalculado {
   estaNegativo: boolean
 }
 
-
-
 /**
  * Normaliza qualquer formato de data retornado do PocketBase ou input HTML para YYYY-MM-DD
  * Ex: '2026-10-10 00:00:00.000Z' -> '2026-10-10'
