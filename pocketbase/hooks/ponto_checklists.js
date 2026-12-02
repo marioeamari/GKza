@@ -62,7 +62,7 @@ routerAdd('POST', '/backend/v1/ponto/checklists', (e) => {
 
   let body = {}
   try {
-    body = e.readBody() || {}
+    body = e.requestInfo().body || {}
   } catch (_) {
     body = {}
   }
@@ -193,7 +193,7 @@ routerAdd('POST', '/backend/v1/ponto/checklist-execucoes', (e) => {
 
   let body = {}
   try {
-    body = e.readBody() || {}
+    body = e.requestInfo().body || {}
   } catch (_) {
     body = {}
   }
@@ -289,7 +289,7 @@ routerAdd('POST', '/backend/v1/ponto/checklist-marcar', (e) => {
 
   let body = {}
   try {
-    body = e.readBody() || {}
+    body = e.requestInfo().body || {}
   } catch (_) {
     body = {}
   }

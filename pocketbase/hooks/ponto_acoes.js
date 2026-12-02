@@ -11,6 +11,7 @@
 // Ao gravar ponto: estacao = id da estação encontrada e local_aproximado =
 // local_descricao. origem continua 'estacao_qr' (valores do select inalterados).
 // Lógica 100% INLINE (JSVM callbacks em pool separado — sem declarações de topo).
+// Leitura do body: sempre e.requestInfo().body (método do JSVM que existe).
 
 routerAdd('POST', '/backend/v1/ponto/ponto/entrada', (e) => {
   // ---------- helpers inline ----------
@@ -65,7 +66,7 @@ routerAdd('POST', '/backend/v1/ponto/ponto/entrada', (e) => {
 
   let body = {}
   try {
-    body = e.readBody() || {}
+    body = e.requestInfo().body || {}
   } catch (_) {
     body = {}
   }
@@ -182,7 +183,7 @@ routerAdd('POST', '/backend/v1/ponto/ponto/saida', (e) => {
 
   let body = {}
   try {
-    body = e.readBody() || {}
+    body = e.requestInfo().body || {}
   } catch (_) {
     body = {}
   }
@@ -288,7 +289,7 @@ routerAdd('POST', '/backend/v1/ponto/ponto/pausa', (e) => {
 
   let body = {}
   try {
-    body = e.readBody() || {}
+    body = e.requestInfo().body || {}
   } catch (_) {
     body = {}
   }
@@ -402,7 +403,7 @@ routerAdd('POST', '/backend/v1/ponto/ponto/retomar', (e) => {
 
   let body = {}
   try {
-    body = e.readBody() || {}
+    body = e.requestInfo().body || {}
   } catch (_) {
     body = {}
   }

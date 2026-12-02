@@ -80,7 +80,7 @@ routerAdd('POST', '/backend/v1/ponto/pontos-dia', (e) => {
 
   let body = {}
   try {
-    body = e.readBody() || {}
+    body = e.requestInfo().body || {}
   } catch (_) {
     body = {}
   }
@@ -186,7 +186,7 @@ routerAdd('POST', '/backend/v1/ponto/pontos-historico', (e) => {
 
   let body = {}
   try {
-    body = e.readBody() || {}
+    body = e.requestInfo().body || {}
   } catch (_) {
     body = {}
   }
@@ -354,7 +354,7 @@ routerAdd('POST', '/backend/v1/ponto/confirmacao-salvar', (e) => {
 
   let body = {}
   try {
-    body = e.readBody() || {}
+    body = e.requestInfo().body || {}
   } catch (_) {
     body = {}
   }
@@ -622,7 +622,7 @@ routerAdd('POST', '/backend/v1/ponto/folha-conferir', (e) => {
 
   let body = {}
   try {
-    body = e.readBody() || {}
+    body = e.requestInfo().body || {}
   } catch (_) {
     body = {}
   }

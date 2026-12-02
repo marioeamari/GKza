@@ -119,7 +119,7 @@ routerAdd('POST', '/backend/v1/ponto/login', (e) => {
 
   let body = {}
   try {
-    body = e.readBody() || {}
+    body = e.requestInfo().body || {}
   } catch (_) {
     body = {}
   }
