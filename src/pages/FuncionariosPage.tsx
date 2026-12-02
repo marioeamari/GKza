@@ -176,7 +176,7 @@ export default function FuncionariosPage() {
   })
 
   // Aparelhos autorizados (estação de ponto) — autorizar/revogar
-  const podeGerenciarAparelho = user?.perfil === 'admin' || user?.perfil === 'gestor'
+  const podeGerenciarAparelho = user?.role === 'admin' || user?.role === 'gestor'
   const [autorizarAparelhoEst, setAutorizarAparelhoEst] = useState<FuncionarioEstacaoRecord | null>(
     null,
   )
