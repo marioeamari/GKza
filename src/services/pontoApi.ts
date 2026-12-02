@@ -1,20 +1,61 @@
 /**
  * pontoApi — cliente de fetch para as rotas POST /backend/v1/ponto/* (backend
- * PocketBase/Skip Cloud, ETAPA 1 de segurança).
+ * PocketBase/Skip Cloud).
  *
- * A tela de ponto (/funcionarios/ponto) roda SEM usuário PocketBase logado.
- * Aqui nenhuma coleção funcionarios_* é lida direto via SDK: toda leitura e
- * gravação passa pelas rotas do servidor, que autenticam o colaborador pelo
- * header X-Ponto-Token (token_sessao devolvido por /ponto/login) e restringem
- * o acesso AOS REGISTROS DELE. O PIN nunca é comparado no navegador.
+ * A tela de ponto (/funcionarios/ponto) roda SEM usuário PocketBase logado e
+ * SEM token na URL: o aparelho se identifica pelo header X-Estacao-Chave (a
+ * chave opaca devolvida uma única vez por /ponto/aparelho-autorizar, guardada
+ * em localStorage 'gkza_estacao_chave'). O token_sessao do colaborador vive
+ * SOMENTE em memória (espelho do estado React da tela) e vai no header
+ * X-Ponto-Token — nunca em localStorage/sessionStorage nem no corpo. O PIN
+ * nunca é comparado no navegador.
  *
  * Erros são lançados como PontoApiError com mensagem em português pronta para
- * exibição. Bloqueio de PIN (5 erros = 15 min, migração 0155) chega como
- * status 423 e é sinalizado por `bloqueado` + `minutosRestantes`.
+ * exibição e com `codigo` propagado (ex.: 'aparelho_nao_autorizado' na 401 de
+ * estação revogada/troca de chave). Bloqueio de PIN (5 erros = 15 min,
+ * migração 0155) chega como status 423 e é sinalizado por `bloqueado` +
+ * `minutosRestantes`.
  */
+import pb from '@/lib/pocketbase/client'
 import { resolvePocketBaseBaseUrl } from '@/lib/pocketbaseBaseUrl'
 
-export const SESSION_STORAGE_KEY = 'gkza_funcionario_session_token'
+/** Chave do aparelho autorizado (localStorage). NUNCA guardar token_sessao aqui. */
+export const CHAVE_ESTACAO_STORAGE_KEY = 'gkza_estacao_chave'
+
+export function lerChaveEstacao(): string {
+  try {
+    return localStorage.getItem(CHAVE_ESTACAO_STORAGE_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+export function salvarChaveEstacao(chave: string): void {
+  try {
+    localStorage.setItem(CHAVE_ESTACAO_STORAGE_KEY, chave)
+  } catch {
+    /* storage indisponível */
+  }
+}
+
+export function limparChaveEstacao(): void {
+  try {
+    localStorage.removeItem(CHAVE_ESTACAO_STORAGE_KEY)
+  } catch {
+    /* storage indisponível */
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Token de sessão do colaborador — SOMENTE em memória (espelho do estado React)
+// ---------------------------------------------------------------------------
+
+let tokenSessaoMemoria: string | null = null
+
+/** Chamado pela tela ao entrar/sair para espelhar o estado React aqui. */
+export function definirTokenSessao(token: string | null): void {
+  tokenSessaoMemoria = token
+}
 
 export interface PontoEstacaoInfo {
   id: string
@@ -41,52 +82,28 @@ export class PontoApiError extends Error {
   status: number
   /** True quando o erro é o bloqueio de PIN (423) — a tela mostra quanto falta. */
   bloqueado: boolean
+  /** Código de erro do backend (ex.: 'aparelho_nao_autorizado'). */
+  codigo?: string
   minutosRestantes?: number
   tentativasRestantes?: number
 
   constructor(
     message: string,
     status = 0,
-    opts?: { bloqueado?: boolean; minutosRestantes?: number; tentativasRestantes?: number },
+    opts?: {
+      bloqueado?: boolean
+      codigo?: string
+      minutosRestantes?: number
+      tentativasRestantes?: number
+    },
   ) {
     super(message)
     this.name = 'PontoApiError'
     this.status = status
     this.bloqueado = opts?.bloqueado ?? false
+    this.codigo = opts?.codigo
     this.minutosRestantes = opts?.minutosRestantes
     this.tentativasRestantes = opts?.tentativasRestantes
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Sessão local (token_sessao do funcionário vinculado a este aparelho)
-// ---------------------------------------------------------------------------
-
-export function lerTokenSessao(): string {
-  try {
-    return (
-      localStorage.getItem(SESSION_STORAGE_KEY) || sessionStorage.getItem(SESSION_STORAGE_KEY) || ''
-    )
-  } catch {
-    return ''
-  }
-}
-
-export function salvarTokenSessao(token: string): void {
-  try {
-    // localStorage mantém o vínculo do aparelho entre visitas (comportamento anterior)
-    localStorage.setItem(SESSION_STORAGE_KEY, token)
-  } catch {
-    /* storage indisponível */
-  }
-}
-
-export function limparTokenSessao(): void {
-  try {
-    localStorage.removeItem(SESSION_STORAGE_KEY)
-    sessionStorage.removeItem(SESSION_STORAGE_KEY)
-  } catch {
-    /* storage indisponível */
   }
 }
 
@@ -99,7 +116,7 @@ function mensagemDeStatus(status: number): string {
     case 400:
       return 'Dados incompletos na requisição.'
     case 401:
-      return 'Sessão inválida ou expirada.'
+      return 'Aparelho ou sessão não autorizados.'
     case 403:
       return 'Ação não permitida.'
     case 404:
@@ -118,13 +135,17 @@ function mensagemDeStatus(status: number): string {
 async function chamar<T>(
   acao: string,
   corpo: Record<string, unknown>,
-  opts?: { token?: string },
+  opts?: { tokenSessao?: string; autenticado?: boolean },
 ): Promise<T> {
   const base = resolvePocketBaseBaseUrl()
-  const token = opts?.token ?? lerTokenSessao()
 
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-  if (token) headers['X-Ponto-Token'] = token
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Estacao-Chave': lerChaveEstacao(),
+  }
+  const tokenSessao = opts?.tokenSessao ?? tokenSessaoMemoria
+  if (tokenSessao) headers['X-Ponto-Token'] = tokenSessao
+  if (opts?.autenticado && pb.authStore.token) headers['Authorization'] = pb.authStore.token
 
   let resp: Response
   try {
@@ -145,10 +166,15 @@ async function chamar<T>(
   }
 
   if (!resp.ok) {
+    const codigo = data && typeof data.codigo === 'string' ? data.codigo : undefined
     const msg =
-      (data && typeof data.error === 'string' && data.error) || mensagemDeStatus(resp.status)
+      (data && typeof data.error === 'string' && data.error) ||
+      (codigo === 'aparelho_nao_autorizado'
+        ? 'Este aparelho não está autorizado para registrar ponto. Peça ao administrador.'
+        : mensagemDeStatus(resp.status))
     throw new PontoApiError(msg, resp.status, {
       bloqueado: resp.status === 423,
+      codigo,
       minutosRestantes: data?.minutos_restantes,
       tentativasRestantes: data?.tentativas_restantes,
     })
@@ -161,35 +187,73 @@ async function chamar<T>(
 // API
 // ---------------------------------------------------------------------------
 
-/** Lista [{id, nome}] dos funcionários ativos da estação (rota pública). */
-export async function listarFuncionariosEstacao(tokenEstacao: string): Promise<PontoEstacaoInfo[]> {
-  const lista = await chamar<PontoEstacaoInfo[]>('estacao', { token: tokenEstacao })
+/** Lista [{id, nome}] dos funcionários ativos da estação (via X-Estacao-Chave). */
+export async function listarFuncionariosEstacao(): Promise<PontoEstacaoInfo[]> {
+  const lista = await chamar<PontoEstacaoInfo[]>('estacao', {})
   return Array.isArray(lista) ? lista : []
 }
 
 /**
  * Login do colaborador: o PIN é comparado SOMENTE no servidor; em caso de
- * sucesso devolve o token_sessao (gravado localmente).
+ * sucesso devolve o token_sessao — que a tela guarda apenas no estado React
+ * (via definirTokenSessao). Roteamento da estação é feito pelo header
+ * X-Estacao-Chave.
  */
 export async function loginPonto(params: {
-  tokenEstacao: string
   funcionarioId: string
   pin: string
 }): Promise<PontoLoginResultado> {
   const resp = await chamar<{ token: string }>('login', {
-    token: params.tokenEstacao,
     funcionario_id: params.funcionarioId,
     pin: params.pin,
   })
   if (!resp?.token) {
     throw new PontoApiError('Não foi possível iniciar a sessão. Tente novamente.', 500)
   }
-  salvarTokenSessao(resp.token)
   return { token: resp.token, funcionarioId: params.funcionarioId }
 }
 
 // ---------------------------------------------------------------------------
-// Ponto (ações) — todas exigem X-Ponto-Token e revalidam a estação no corpo
+// Autorização do aparelho (requer usuário admin/gestor logado no PocketBase)
+// ---------------------------------------------------------------------------
+
+/**
+ * Autoriza ESTE aparelho como estação. Devolve { chave } uma única vez — a
+ * tela grava em localStorage 'gkza_estacao_chave'. Se outro aparelho já
+ * estiver autorizado na estação, o hash dele é substituído e ele para de
+ * funcionar.
+ */
+export async function autorizarAparelho(
+  estacaoId: string,
+  descricao: string,
+): Promise<{ chave: string }> {
+  const resp = await chamar<{ chave: string }>(
+    'aparelho-autorizar',
+    { estacao_id: estacaoId, descricao },
+    { autenticado: true },
+  )
+  if (!resp?.chave) {
+    throw new PontoApiError('O servidor não devolveu a chave do aparelho.', 500)
+  }
+  return resp
+}
+
+/** Revoga o aparelho autorizado da estação (o aparelho deixa de funcionar). */
+export async function revogarAparelho(estacaoId: string): Promise<void> {
+  await chamar('aparelho-revogar', { estacao_id: estacaoId }, { autenticado: true })
+}
+
+/** Encerra a sessão do colaborador neste aparelho (exige chave + token). */
+export async function logoutPonto(): Promise<void> {
+  try {
+    await chamar('logout', {})
+  } finally {
+    definirTokenSessao(null)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Ponto (ações) — exigem X-Estacao-Chave + X-Ponto-Token
 // ---------------------------------------------------------------------------
 
 export interface PontoRegistroApi {
@@ -201,35 +265,29 @@ export interface PontoRegistroApi {
   origem: string
 }
 
-export async function registrarEntrada(
-  tokenEstacao: string,
-  observacao?: string,
-): Promise<PontoRegistroApi> {
-  const resp = await chamar<{ ponto: PontoRegistroApi }>('ponto/entrada', {
-    token: tokenEstacao,
-    ...(observacao ? { observacao } : {}),
-  })
+export async function registrarEntrada(observacao?: string): Promise<PontoRegistroApi> {
+  const resp = await chamar<{ ponto: PontoRegistroApi }>(
+    'ponto/entrada',
+    observacao ? { observacao } : {},
+  )
   return resp.ponto
 }
 
-export async function registrarSaida(
-  tokenEstacao: string,
-  observacao?: string,
-): Promise<PontoRegistroApi> {
-  const resp = await chamar<{ ponto: PontoRegistroApi }>('ponto/saida', {
-    token: tokenEstacao,
-    ...(observacao ? { observacao } : {}),
-  })
+export async function registrarSaida(observacao?: string): Promise<PontoRegistroApi> {
+  const resp = await chamar<{ ponto: PontoRegistroApi }>(
+    'ponto/saida',
+    observacao ? { observacao } : {},
+  )
   return resp.ponto
 }
 
-export async function iniciarPausa(tokenEstacao: string): Promise<PontoRegistroApi> {
-  const resp = await chamar<{ ponto: PontoRegistroApi }>('ponto/pausa', { token: tokenEstacao })
+export async function iniciarPausa(): Promise<PontoRegistroApi> {
+  const resp = await chamar<{ ponto: PontoRegistroApi }>('ponto/pausa', {})
   return resp.ponto
 }
 
-export async function retomarPausa(tokenEstacao: string): Promise<PontoRegistroApi> {
-  const resp = await chamar<{ ponto: PontoRegistroApi }>('ponto/retomar', { token: tokenEstacao })
+export async function retomarPausa(): Promise<PontoRegistroApi> {
+  const resp = await chamar<{ ponto: PontoRegistroApi }>('ponto/retomar', {})
   return resp.ponto
 }
 
