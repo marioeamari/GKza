@@ -1,10 +1,17 @@
 /**
  * PontoTelaPrincipal — painel do colaborador autenticado (X-Ponto-Token).
  *
- * Estado local: batidas do dia (pontos-dia), checklists de hoje e suas
- * execuções, folhas pendentes de conferência e dívidas. Toda leitura/gravação
- * vai pelas funções do serviço pontoApi (POST /backend/v1/ponto/*) — nenhum
- * acesso direto a coleções via SDK PocketBase nesta tela.
+ * REGRA NOVA (aparelho autorizado): todas as rotas exigem X-Estacao-Chave
+ * (localStorage) + X-Ponto-Token (sessão em memória). Estado local: batidas do
+ * dia (pontos-dia), checklists de hoje e suas execuções, folhas pendentes de
+ * conferência e dívidas. Toda leitura/gravação vai pelas funções do serviço
+ * pontoApi (POST /backend/v1/ponto/*) — nenhum acesso direto a coleções
+ * funcionarios_* via SDK PocketBase nesta tela.
+ *
+ * Após registrar entrada/saída/pausa/retomar, mostra confirmação grande (nome,
+ * ação, hora) e, após 15 s sem toque, volta sozinho à seleção de nomes
+ * (chamando /logout). Em qualquer tela logada, 60 s sem toque também voltam.
+ * Botão "Sair" grande e sempre visível.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -19,7 +26,6 @@ import {
   RefreshCw,
   Wallet,
 } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -34,6 +40,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useToast } from '@/hooks/use-toast'
 import { BadgeEstadoBatida, BadgeTipoPonto } from '@/pages/ponto/BadgesEStatus'
+import { ConfirmacaoGrandeOverlay, useInatividadeSessao } from '@/pages/ponto/useInatividadeSessao'
 import {
   conferirFolha,
   iniciarPausa,
@@ -63,10 +70,9 @@ import { formatCurrency } from '@/lib/format'
 
 export interface PontoTelaPrincipalProps {
   nomeColaborador: string
-  estacaoNome: string
-  /** Token diário da estação — exigido no corpo das rotas de ação (entrada/saída/pausa). */
-  tokenEstacao: string
   aoSair: () => void
+  /** Chama /logout e volta à seleção de nomes quando a estação é revogada em uso. */
+  aoAparelhoNaoAutorizado: () => void
 }
 
 interface ErroCarregamento {
@@ -86,7 +92,12 @@ const ERROS_INICIAIS: ErroCarregamento = {
 }
 
 function mensagemErro(err: unknown, fallback: string): string {
-  if (err instanceof PontoApiError) return err.message
+  if (err instanceof PontoApiError) {
+    if (err.codigo === 'aparelho_nao_autorizado') {
+      return 'Este aparelho não está autorizado para registrar ponto. Peça ao administrador.'
+    }
+    return err.message
+  }
   return fallback
 }
 
@@ -102,11 +113,12 @@ function descontosDe(folha: PontoFolhaApi): DescontoFolha[] {
   )
 }
 
+type AcaoPonto = 'entrada' | 'saida' | 'pausa' | 'retomar'
+
 export function PontoTelaPrincipal({
   nomeColaborador,
-  estacaoNome,
-  tokenEstacao,
   aoSair,
+  aoAparelhoNaoAutorizado,
 }: PontoTelaPrincipalProps) {
   const { toast } = useToast()
 
@@ -137,10 +149,20 @@ export function PontoTelaPrincipal({
 
   const totalHoras = useMemo(() => pontos.reduce((acc, p) => acc + (p.horas ?? 0), 0), [pontos])
 
+  // ---------------------------------------------------------------------------
+  // Inatividade: 15 s pós-confirmação / 60 s em qualquer tela logada.
+  // ---------------------------------------------------------------------------
+  const voltarPorInatividade = useCallback(() => {
+    aoAparelhoNaoAutorizado()
+    aoSair()
+  }, [aoAparelhoNaoAutorizado, aoSair])
+  const { confirmacao, registrarAcaoPonto } = useInatividadeSessao(voltarPorInatividade)
+
   const carregarTudo = useCallback(async () => {
     setCarregando(true)
     setErros(ERROS_INICIAIS)
     const resultados: ErroCarregamento = { ...ERROS_INICIAIS }
+    let aparelhoRevogado = false
     const pegar = async <T,>(
       promessa: Promise<T>,
       chave: keyof ErroCarregamento,
@@ -148,6 +170,10 @@ export function PontoTelaPrincipal({
       try {
         return await promessa
       } catch (err) {
+        if (err instanceof PontoApiError && err.codigo === 'aparelho_nao_autorizado') {
+          aparelhoRevogado = true
+          return null
+        }
         resultados[chave] = mensagemErro(err, 'Falha ao carregar dados.')
         return null
       }
@@ -183,33 +209,29 @@ export function PontoTelaPrincipal({
     }
     setErros(resultados)
     setCarregando(false)
-  }, [])
+    if (aparelhoRevogado) aoAparelhoNaoAutorizado()
+  }, [aoAparelhoNaoAutorizado])
 
   useEffect(() => {
     void carregarTudo()
   }, [carregarTudo])
 
   const acaoPonto = useCallback(
-    async (acao: 'entrada' | 'saida' | 'pausa' | 'retomar') => {
+    async (acao: AcaoPonto) => {
       setEnviando(true)
       try {
-        if (acao === 'entrada') await registrarEntrada(tokenEstacao)
-        else if (acao === 'saida') await registrarSaida(tokenEstacao)
-        else if (acao === 'pausa') await iniciarPausa(tokenEstacao)
-        else await retomarPausa(tokenEstacao)
+        if (acao === 'entrada') await registrarEntrada()
+        else if (acao === 'saida') await registrarSaida()
+        else if (acao === 'pausa') await iniciarPausa()
+        else await retomarPausa()
         await carregarTudo()
-        toast({
-          title: 'Batida registrada',
-          description:
-            acao === 'entrada'
-              ? 'Entrada registrada com sucesso.'
-              : acao === 'saida'
-                ? 'Saída registrada com sucesso.'
-                : acao === 'pausa'
-                  ? 'Pausa iniciada.'
-                  : 'Retomada do trabalho registrada.',
-        })
+        registrarAcaoPonto(acao, nomeColaborador)
       } catch (err) {
+        if (err instanceof PontoApiError && err.codigo === 'aparelho_nao_autorizado') {
+          aoAparelhoNaoAutorizado()
+          aoSair()
+          return
+        }
         toast({
           title: 'Não foi possível registrar a batida',
           description: mensagemErro(err, 'Tente novamente em instantes.'),
@@ -219,7 +241,7 @@ export function PontoTelaPrincipal({
         setEnviando(false)
       }
     },
-    [tokenEstacao, carregarTudo, toast],
+    [carregarTudo, toast, registrarAcaoPonto, nomeColaborador, aoAparelhoNaoAutorizado, aoSair],
   )
 
   const marcarChecklist = useCallback(
@@ -332,17 +354,28 @@ export function PontoTelaPrincipal({
   const renderErroSecao = (msg: string | null) =>
     msg ? <p className="text-xs text-destructive">⚠ {msg}</p> : null
 
+  if (confirmacao) {
+    return (
+      <ConfirmacaoGrandeOverlay
+        confirmacao={confirmacao}
+        onConcluir={() => {
+          aoAparelhoNaoAutorizado()
+          aoSair()
+        }}
+      />
+    )
+  }
+  // unreachable guard for TS narrowing after early return
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-4 p-4 pb-10">
       {/* Cabeçalho */}
       <header className="flex items-center justify-between gap-2 rounded-lg border bg-card p-4">
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold">{nomeColaborador}</p>
-          <p className="truncate text-xs text-muted-foreground">{estacaoNome}</p>
+          <p className="truncate text-base font-semibold">{nomeColaborador}</p>
         </div>
         <div className="flex items-center gap-2">
           <BadgeEstadoBatida emTrabalho={emTrabalho} emPausa={emPausa} />
-          <Button variant="outline" size="sm" onClick={aoSair}>
+          <Button variant="outline" size="lg" className="min-h-12 px-6 text-base" onClick={aoSair}>
             Sair
           </Button>
         </div>
@@ -356,16 +389,16 @@ export function PontoTelaPrincipal({
             Total de {totalHoras.toFixed(2).replace('.', ',')} h trabalhadas hoje.
           </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
+        <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Button
             onClick={() => void acaoPonto('entrada')}
             disabled={enviando || emTrabalho}
-            className="flex-1 gap-2"
+            className="h-16 flex-col gap-1 text-lg"
           >
             {enviando ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
             ) : (
-              <LogIn className="h-4 w-4" aria-hidden="true" />
+              <LogIn className="h-6 w-6" aria-hidden="true" />
             )}
             Entrada
           </Button>
@@ -373,27 +406,26 @@ export function PontoTelaPrincipal({
             onClick={() => void acaoPonto('saida')}
             disabled={enviando || !emTrabalho}
             variant="destructive"
-            className="flex-1 gap-2"
+            className="h-16 flex-col gap-1 text-lg"
           >
-            <LogOut className="h-4 w-4" aria-hidden="true" />
+            <LogOut className="h-6 w-6" aria-hidden="true" />
             Saída
           </Button>
           <Button
             onClick={() => void acaoPonto('pausa')}
             disabled={enviando || !emTrabalho || emPausa}
             variant="outline"
-            className="flex-1 gap-2"
+            className="h-16 flex-col gap-1 text-lg"
           >
-            <Coffee className="h-4 w-4" aria-hidden="true" />
+            <Coffee className="h-6 w-6" aria-hidden="true" />
             Pausa
           </Button>
           <Button
             onClick={() => void acaoPonto('retomar')}
             disabled={enviando || !emPausa}
-            variant="outline"
-            className="flex-1 gap-2"
+            className="h-16 flex-col gap-1 text-lg"
           >
-            <PlayCircle className="h-4 w-4" aria-hidden="true" />
+            <PlayCircle className="h-6 w-6" aria-hidden="true" />
             Retomar
           </Button>
         </CardContent>
@@ -537,7 +569,7 @@ export function PontoTelaPrincipal({
               {dividas.map((d) => (
                 <div key={d.id} className="flex items-center justify-between gap-2 text-sm">
                   <span className="truncate">{d.descricao}</span>
-                  <span className="shrink-0 font-mono text-xs">
+                  <span className="shrowded font-mono text-xs">
                     {formatCurrency(d.saldo_atual)} de {formatCurrency(d.valor_total)}
                   </span>
                 </div>

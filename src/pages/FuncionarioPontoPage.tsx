@@ -1,43 +1,38 @@
 /**
  * FuncionarioPontoPage — estação de ponto do colaborador.
  *
- * Orquestra a sessão (usePontoSessao) e as duas telas: login (seleção de
- * colaborador + PIN, conferido SOMENTE pelo servidor) e painel principal.
+ * REGRA NOVA (aparelho autorizado): a estação identifica-se pelo header
+ * X-Estacao-Chave (localStorage 'gkza_estacao_chave') — não há mais token na
+ * URL. Orquestra a sessão (usePontoSessao) e as duas telas: login (seleção de
+ * colaborador + PIN conferido SOMENTE pelo servidor) e painel principal.
  * Toda chamada de rede passa pelo serviço pontoApi (rotas POST
- * /backend/v1/ponto/*, header X-Ponto-Token) — nenhum acesso direto a
- * coleções funcionarios_* via SDK PocketBase, e o PIN nunca é persistido no
- * navegador. O token da estação vem da rota /funcionarios/ponto/:token.
+ * /backend/v1/ponto/*) — nenhum acesso direto a coleções funcionarios_* via
+ * SDK PocketBase nesta tela, e o PIN nunca é persistido no navegador.
+ *
+ * Quando o aparelho não está autorizado (codigo 'aparelho_nao_autorizado' em
+ * qualquer resposta), mostra SOMENTE a mensagem única — sem nomes, sem PIN.
  */
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useState } from 'react'
+import { AlertTriangle } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import { PontoTelaLogin } from '@/pages/ponto/PontoTelaLogin'
 import { PontoTelaPrincipal } from '@/pages/ponto/PontoTelaPrincipal'
 import { usePontoSessao } from '@/pages/ponto/usePontoSessao'
 import { PontoApiError } from '@/services/pontoApi'
 
-function estacaoTokenDaRota(): string | null {
-  const params = new URLSearchParams(window.location.search)
-  const q = params.get('estacao') || params.get('estacao_id') || params.get('token')
-  if (q) return q
-  const partes = window.location.pathname.split('/').filter(Boolean)
-  const idx = partes.indexOf('ponto')
-  if (idx !== -1 && partes.length > idx + 1) return partes[idx + 1]
-  return null
-}
-
 export default function FuncionarioPontoPage() {
   const { toast } = useToast()
-  const tokenEstacao = useMemo(estacaoTokenDaRota, [])
   const {
     token,
     vinculo,
     funcionarios,
     carregandoEstacao,
     erroEstacao,
+    aparelhoNaoAutorizado,
     recarregarEstacao,
     entrar,
     sair,
-  } = usePontoSessao(tokenEstacao ?? undefined)
+  } = usePontoSessao()
 
   const [funcionarioSelecionado, setFuncionarioSelecionado] = useState<string | null>(null)
   const [pin, setPin] = useState('')
@@ -51,6 +46,10 @@ export default function FuncionarioPontoPage() {
       setPin('')
     } catch (err) {
       if (err instanceof PontoApiError) {
+        if (err.codigo === 'aparelho_nao_autorizado') {
+          // a tela de não autorizado assume a renderização; nada a fazer aqui
+          return
+        }
         const complemento =
           err.status === 423 && err.minutosRestantes
             ? ` Tente novamente em ${err.minutosRestantes} min.`
@@ -75,19 +74,36 @@ export default function FuncionarioPontoPage() {
   }, [funcionarioSelecionado, pin, submitting, entrar, toast])
 
   const aoSair = useCallback(() => {
-    sair()
-    setFuncionarioSelecionado(null)
-    setPin('')
-    void recarregarEstacao()
+    void sair().then(() => {
+      setFuncionarioSelecionado(null)
+      setPin('')
+      void recarregarEstacao()
+    })
   }, [sair, recarregarEstacao])
+
+  if (aparelhoNaoAutorizado) {
+    return (
+      <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col items-center justify-center gap-4 p-6 text-center">
+        <AlertTriangle className="h-12 w-12 text-amber-500" aria-hidden="true" />
+        <h1 className="text-2xl font-bold">Aparelho não autorizado</h1>
+        <p className="text-lg text-muted-foreground">
+          Este aparelho não está autorizado para registrar ponto. Peça ao administrador.
+        </p>
+      </div>
+    )
+  }
 
   if (token && vinculo) {
     return (
       <PontoTelaPrincipal
         nomeColaborador={vinculo.funcionarioNome || 'Colaborador'}
-        estacaoNome="Estação de ponto"
-        tokenEstacao={tokenEstacao ?? ''}
         aoSair={aoSair}
+        aoAparelhoNaoAutorizado={() => {
+          void sair()
+          setFuncionarioSelecionado(null)
+          setPin('')
+          void recarregarEstacao()
+        }}
       />
     )
   }

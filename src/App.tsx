@@ -70,6 +70,12 @@ function GoogleCallbackRedirect() {
   return <Navigate to={`/configuracoes${location.search}`} replace />
 }
 
+// Links antigos de QR/token de estação (/funcionarios/ponto/<token>) caem aqui:
+// a regra nova não usa token na URL, apenas o cabeçalho X-Estacao-Chave.
+function RedirectPontoSemToken() {
+  return <Navigate to="/funcionarios/ponto" replace />
+}
+
 export default function App() {
   return (
     <Suspense fallback={<LoadingState />}>
@@ -84,8 +90,9 @@ export default function App() {
         <Route path="/confirmar-email" element={<ConfirmEmail />} />
         {/* Página Pública do Orçamento via Token (sem login exigido) */}
         <Route path="/orcamento/p/:token" element={<OrcamentoPublicoPage />} />
-        {/* Ponto Eletrônico do Empregado via QR da Estação (sem login exigido) */}
-        <Route path="/funcionarios/ponto/:token" element={<FuncionarioPontoPage />} />
+        {/* Ponto Eletrônico — aparelho autorizado por X-Estacao-Chave (sem login exigido).
+            Links antigos com token na URL (/funcionarios/ponto/:token) redirecionam. */}
+        <Route path="/funcionarios/ponto/:token" element={<RedirectPontoSemToken />} />
         <Route path="/funcionarios/ponto" element={<FuncionarioPontoPage />} />
         {/* Rotas de segurança para callbacks do Google redirecionarem para /configuracoes sem cair em NotFound */}
         <Route path="/backend/v1/google/callback" element={<GoogleCallbackRedirect />} />

@@ -1,66 +1,48 @@
 /**
  * pontoSessao — sessão local do colaborador na estação de ponto.
  *
- * O token_sessao vem SEMPRE do servidor (rota POST /backend/v1/ponto/login,
- * que compara o PIN no servidor). O PIN nunca é comparado nem persistido no
- * navegador — só o token e o vínculo (id/nome) ficam guardados aqui.
+ * REGRA NOVA (aparelho autorizado): o token_sessao do colaborador e o vínculo
+ * (id/nome) vivem SOMENTE EM MEMÓRIA (estado React desta aba). Nada vai para
+ * localStorage/sessionStorage — fechar a aba encerra a sessão. A chave do
+ * aparelho autorizado fica em localStorage 'gkza_estacao_chave' e é tratada
+ * exclusivamente por src/services/pontoApi (header X-Estacao-Chave).
+ *
+ * Chaves legadas ('gkza_funcionario_session_token' e o vínculo salvo) são
+ * apagadas ao carregar a tela (ver limparResiduosLegados()).
  */
-import {
-  SESSION_STORAGE_KEY,
-  limparTokenSessao,
-  lerTokenSessao as lerTokenPontoApi,
-  salvarTokenSessao,
-} from '@/services/pontoApi'
-
-const CHAVE_VINCULO = 'gkza_funcionario_session_vinculo'
-
 export interface PontoSessaoVinculo {
   funcionarioId: string
   funcionarioNome: string
   estacaoId: string
 }
 
+let tokenEmMemoria: string | null = null
+let vinculoEmMemoria: PontoSessaoVinculo | null = null
+
+/** Apaga resíduos legados (token/vínculo salvos no navegador). */
+export function limparResiduosLegados(): void {
+  try {
+    localStorage.removeItem('gkza_funcionario_session_token')
+    localStorage.removeItem('gkza_funcionario_session_vinculo')
+  } catch {
+    // storage indisponível — nada a limpar
+  }
+}
+
 export function lerTokenSessao(): string | null {
-  return lerTokenPontoApi() || null
+  return tokenEmMemoria
 }
 
 export function lerVinculoSessao(): PontoSessaoVinculo | null {
-  try {
-    const bruto = localStorage.getItem(CHAVE_VINCULO)
-    if (!bruto) return null
-    const dados = JSON.parse(bruto) as Partial<PontoSessaoVinculo>
-    if (!dados.funcionarioId || !dados.funcionarioNome || !dados.estacaoId) return null
-    return {
-      funcionarioId: dados.funcionarioId,
-      funcionarioNome: dados.funcionarioNome,
-      estacaoId: dados.estacaoId,
-    }
-  } catch {
-    return null
-  }
+  return vinculoEmMemoria
 }
 
 export function gravarSessao(token: string, vinculo: PontoSessaoVinculo): void {
-  salvarTokenSessao(token)
-  try {
-    localStorage.setItem(
-      CHAVE_VINCULO,
-      JSON.stringify({
-        funcionarioId: vinculo.funcionarioId,
-        funcionarioNome: vinculo.funcionarioNome,
-        estacaoId: vinculo.estacaoId,
-      }),
-    )
-  } catch {
-    // localStorage indisponível — a sessão só vive em memória nesta aba
-  }
+  tokenEmMemoria = token
+  vinculoEmMemoria = { ...vinculo }
 }
 
 export function limparSessao(): void {
-  limparTokenSessao()
-  try {
-    localStorage.removeItem(CHAVE_VINCULO)
-  } catch {
-    // nada a limpar
-  }
+  tokenEmMemoria = null
+  vinculoEmMemoria = null
 }
