@@ -1,17 +1,36 @@
 // ponto_checklists.js — rotas de CHECKLIST do colaborador (irmão de ponto_api.js).
 //
+// Autenticação em DUPLA camada: X-Estacao-Chave (aparelho autorizado — hash
+// sha256 em funcionarios_estacoes.chave_aparelho_hash com ativa = true; sem
+// chave válida → 401 'aparelho_nao_autorizado' ANTES de qualquer outra
+// verificação; body.token é ignorado) e X-Ponto-Token (sessão do colaborador —
+// token_sessao; leitura/gravação restrita AOS REGISTROS DELE).
+//
 //  - /checklists          lista os checklists cuja função bate com as funções do colaborador
 //  - /checklist-execucoes lista as execuções do PRÓPRIO funcionário na data
 //  - /checklist-marcar    grava/atualiza execução de item do PRÓPRIO funcionário
 
 routerAdd('POST', '/backend/v1/ponto/checklists', (e) => {
-  // ---------- auth helpers (inline) ----------
+  // ---------- helpers (inline) ----------
   function normalizarDataPonto(s) {
     return s ? ('' + s).trim().slice(0, 10) : ''
   }
   function hojeSP() {
     const d = new Date(Date.now() - 3 * 3600 * 1000)
     return d.toISOString().slice(0, 10)
+  }
+  function estacaoPorChave(chave) {
+    const chaveTrim = (chave || '').trim()
+    if (!chaveTrim) return null
+    try {
+      return $app.findFirstRecordByFilter(
+        'funcionarios_estacoes',
+        'chave_aparelho_hash = {:h} && ativa = true',
+        { h: $security.sha256(chaveTrim) },
+      )
+    } catch (_) {
+      return null
+    }
   }
   function funcionarioPorTokenSessao(tok) {
     if (!tok) return null
@@ -23,8 +42,18 @@ routerAdd('POST', '/backend/v1/ponto/checklists', (e) => {
       return null
     }
   }
-  // ---------- fim auth helpers ----------
+  // ---------- fim helpers ----------
 
+  // 1. Aparelho autorizado — antes de qualquer outra verificação.
+  const rawChave = e.request.header.get('X-Estacao-Chave') || ''
+  if (!estacaoPorChave(rawChave)) {
+    return e.json(401, {
+      error: 'Este aparelho não está autorizado para registrar ponto.',
+      codigo: 'aparelho_nao_autorizado',
+    })
+  }
+
+  // 2. Sessão do colaborador.
   const headerTok = e.request.header.get('X-Ponto-Token') || ''
   const func = funcionarioPorTokenSessao(headerTok)
   if (!func) {
@@ -37,6 +66,7 @@ routerAdd('POST', '/backend/v1/ponto/checklists', (e) => {
   } catch (_) {
     body = {}
   }
+  // body.token é ignorado — a autenticação do aparelho é só o cabeçalho.
   const dia = (body && body.data ? normalizarDataPonto(body.data) : '') || hojeSP()
 
   // Funções do colaborador
@@ -112,13 +142,26 @@ routerAdd('POST', '/backend/v1/ponto/checklists', (e) => {
 })
 
 routerAdd('POST', '/backend/v1/ponto/checklist-execucoes', (e) => {
-  // ---------- auth helpers (inline) ----------
+  // ---------- helpers (inline) ----------
   function normalizarDataPonto(s) {
     return s ? ('' + s).trim().slice(0, 10) : ''
   }
   function hojeSP() {
     const d = new Date(Date.now() - 3 * 3600 * 1000)
     return d.toISOString().slice(0, 10)
+  }
+  function estacaoPorChave(chave) {
+    const chaveTrim = (chave || '').trim()
+    if (!chaveTrim) return null
+    try {
+      return $app.findFirstRecordByFilter(
+        'funcionarios_estacoes',
+        'chave_aparelho_hash = {:h} && ativa = true',
+        { h: $security.sha256(chaveTrim) },
+      )
+    } catch (_) {
+      return null
+    }
   }
   function funcionarioPorTokenSessao(tok) {
     if (!tok) return null
@@ -130,8 +173,18 @@ routerAdd('POST', '/backend/v1/ponto/checklist-execucoes', (e) => {
       return null
     }
   }
-  // ---------- fim auth helpers ----------
+  // ---------- fim helpers ----------
 
+  // 1. Aparelho autorizado — antes de qualquer outra verificação.
+  const rawChave = e.request.header.get('X-Estacao-Chave') || ''
+  if (!estacaoPorChave(rawChave)) {
+    return e.json(401, {
+      error: 'Este aparelho não está autorizado para registrar ponto.',
+      codigo: 'aparelho_nao_autorizado',
+    })
+  }
+
+  // 2. Sessão do colaborador.
   const headerTok = e.request.header.get('X-Ponto-Token') || ''
   const func = funcionarioPorTokenSessao(headerTok)
   if (!func) {
@@ -144,6 +197,7 @@ routerAdd('POST', '/backend/v1/ponto/checklist-execucoes', (e) => {
   } catch (_) {
     body = {}
   }
+  // body.token é ignorado — a autenticação do aparelho é só o cabeçalho.
   const dia = (body && body.data ? normalizarDataPonto(body.data) : '') || hojeSP()
 
   let recs = []
@@ -184,13 +238,26 @@ routerAdd('POST', '/backend/v1/ponto/checklist-execucoes', (e) => {
 })
 
 routerAdd('POST', '/backend/v1/ponto/checklist-marcar', (e) => {
-  // ---------- auth helpers (inline) ----------
+  // ---------- helpers (inline) ----------
   function normalizarDataPonto(s) {
     return s ? ('' + s).trim().slice(0, 10) : ''
   }
   function hojeSP() {
     const d = new Date(Date.now() - 3 * 3600 * 1000)
     return d.toISOString().slice(0, 10)
+  }
+  function estacaoPorChave(chave) {
+    const chaveTrim = (chave || '').trim()
+    if (!chaveTrim) return null
+    try {
+      return $app.findFirstRecordByFilter(
+        'funcionarios_estacoes',
+        'chave_aparelho_hash = {:h} && ativa = true',
+        { h: $security.sha256(chaveTrim) },
+      )
+    } catch (_) {
+      return null
+    }
   }
   function funcionarioPorTokenSessao(tok) {
     if (!tok) return null
@@ -202,8 +269,18 @@ routerAdd('POST', '/backend/v1/ponto/checklist-marcar', (e) => {
       return null
     }
   }
-  // ---------- fim auth helpers ----------
+  // ---------- fim helpers ----------
 
+  // 1. Aparelho autorizado — antes de qualquer outra verificação.
+  const rawChave = e.request.header.get('X-Estacao-Chave') || ''
+  if (!estacaoPorChave(rawChave)) {
+    return e.json(401, {
+      error: 'Este aparelho não está autorizado para registrar ponto.',
+      codigo: 'aparelho_nao_autorizado',
+    })
+  }
+
+  // 2. Sessão do colaborador.
   const headerTok = e.request.header.get('X-Ponto-Token') || ''
   const func = funcionarioPorTokenSessao(headerTok)
   if (!func) {
@@ -216,6 +293,7 @@ routerAdd('POST', '/backend/v1/ponto/checklist-marcar', (e) => {
   } catch (_) {
     body = {}
   }
+  // body.token é ignorado — a autenticação do aparelho é só o cabeçalho.
   const checklistId = (body && body.checklist_id) || ''
   const itemIndex = parseInt((body && body.index) || '-1', 10)
   const marcado = !!(body && body.marcado)

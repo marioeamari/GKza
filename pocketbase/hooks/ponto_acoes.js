@@ -1,17 +1,19 @@
-// ponto_acoes.js — rotas de AÇÃO do ponto autenticadas por X-Ponto-Token
-// (entrada/saída/pausa/retomar). Arquivo irmão de ponto_api.js (mesma API
-// /backend/v1/ponto/*), separado só para manter arquivos legíveis.
+// ponto_acoes.js — rotas de AÇÃO do ponto (entrada/saída/pausa/retomar).
+// Arquivo irmão de ponto_api.js (mesma API /backend/v1/ponto/*), separado só
+// para manter arquivos legíveis.
 //
-// Todas exigem o cabeçalho X-Ponto-Token; o funcionário é localizado por
-// token_sessao e a gravação fica restrita AOS REGISTROS DELE.
-// Toda rota revalida o token da estação no corpo ({ token }) ao gravar ponto.
+// Autenticação em DUPLA camada:
+//  1. X-Estacao-Chave — hash sha256 em funcionarios_estacoes.chave_aparelho_hash
+//     com ativa = true (sem chave válida → 401 'aparelho_nao_autorizado' ANTES
+//     de qualquer outra verificação; body.token é ignorado);
+//  2. X-Ponto-Token — sessão do colaborador (token_sessao); a gravação fica
+//     restrita AOS REGISTROS DELE.
+// Ao gravar ponto: estacao = id da estação encontrada e local_aproximado =
+// local_descricao. origem continua 'estacao_qr' (valores do select inalterados).
 // Lógica 100% INLINE (JSVM callbacks em pool separado — sem declarações de topo).
 
 routerAdd('POST', '/backend/v1/ponto/ponto/entrada', (e) => {
-  // ---------- auth + estação helpers (inline) ----------
-  function normalizarDataPonto(s) {
-    return s ? ('' + s).trim().slice(0, 10) : ''
-  }
+  // ---------- helpers inline ----------
   function hojeSP() {
     const d = new Date(Date.now() - 3 * 3600 * 1000)
     return d.toISOString().slice(0, 10)
@@ -19,28 +21,18 @@ routerAdd('POST', '/backend/v1/ponto/ponto/entrada', (e) => {
   function filtroDia(dia) {
     return '(data >= "' + dia + ' 00:00:00" && data <= "' + dia + ' 23:59:59")'
   }
-  function validarEstacaoPorToken(token) {
-    if (!token) return null
-    const hoje = hojeSP()
+  function estacaoPorChave(chave) {
+    const chaveTrim = (chave || '').trim()
+    if (!chaveTrim) return null
     try {
-      const est = $app.findFirstRecordByFilter(
+      return $app.findFirstRecordByFilter(
         'funcionarios_estacoes',
-        'token_diario = {:t} && ativa = true',
-        { t: token },
+        'chave_aparelho_hash = {:h} && ativa = true',
+        { h: $security.sha256(chaveTrim) },
       )
-      if (est) {
-        const validade = normalizarDataPonto(est.getString('token_diario_validade'))
-        if (validade === hoje) return est
-        return null
-      }
-    } catch (_) {}
-    try {
-      const est2 = $app.findFirstRecordByFilter('funcionarios_estacoes', 'token = {:t}', {
-        t: token,
-      })
-      if (est2 && est2.getBool('ativa') && !est2.getString('token_diario')) return est2
-    } catch (_) {}
-    return null
+    } catch (_) {
+      return null
+    }
   }
   function funcionarioPorTokenSessao(tok) {
     if (!tok) return null
@@ -52,8 +44,19 @@ routerAdd('POST', '/backend/v1/ponto/ponto/entrada', (e) => {
       return null
     }
   }
-  // ---------- fim auth helpers ----------
+  // ---------- fim helpers ----------
 
+  // 1. Aparelho autorizado — antes de qualquer outra verificação.
+  const rawChave = e.request.header.get('X-Estacao-Chave') || ''
+  const estacao = estacaoPorChave(rawChave)
+  if (!estacao) {
+    return e.json(401, {
+      error: 'Este aparelho não está autorizado para registrar ponto.',
+      codigo: 'aparelho_nao_autorizado',
+    })
+  }
+
+  // 2. Sessão do colaborador.
   const headerTok = e.request.header.get('X-Ponto-Token') || ''
   const func = funcionarioPorTokenSessao(headerTok)
   if (!func) {
@@ -66,10 +69,7 @@ routerAdd('POST', '/backend/v1/ponto/ponto/entrada', (e) => {
   } catch (_) {
     body = {}
   }
-  const estacao = validarEstacaoPorToken((body && body.token) || '')
-  if (!estacao) {
-    return e.json(401, { error: 'Estação não autorizada.' })
-  }
+  // body.token é ignorado — a autenticação do aparelho é só o cabeçalho.
 
   const dia = hojeSP()
   let pontosDia = []
@@ -130,10 +130,7 @@ routerAdd('POST', '/backend/v1/ponto/ponto/entrada', (e) => {
 })
 
 routerAdd('POST', '/backend/v1/ponto/ponto/saida', (e) => {
-  // ---------- auth + estação helpers (inline) ----------
-  function normalizarDataPonto(s) {
-    return s ? ('' + s).trim().slice(0, 10) : ''
-  }
+  // ---------- helpers inline ----------
   function hojeSP() {
     const d = new Date(Date.now() - 3 * 3600 * 1000)
     return d.toISOString().slice(0, 10)
@@ -141,28 +138,18 @@ routerAdd('POST', '/backend/v1/ponto/ponto/saida', (e) => {
   function filtroDia(dia) {
     return '(data >= "' + dia + ' 00:00:00" && data <= "' + dia + ' 23:59:59")'
   }
-  function validarEstacaoPorToken(token) {
-    if (!token) return null
-    const hoje = hojeSP()
+  function estacaoPorChave(chave) {
+    const chaveTrim = (chave || '').trim()
+    if (!chaveTrim) return null
     try {
-      const est = $app.findFirstRecordByFilter(
+      return $app.findFirstRecordByFilter(
         'funcionarios_estacoes',
-        'token_diario = {:t} && ativa = true',
-        { t: token },
+        'chave_aparelho_hash = {:h} && ativa = true',
+        { h: $security.sha256(chaveTrim) },
       )
-      if (est) {
-        const validade = normalizarDataPonto(est.getString('token_diario_validade'))
-        if (validade === hoje) return est
-        return null
-      }
-    } catch (_) {}
-    try {
-      const est2 = $app.findFirstRecordByFilter('funcionarios_estacoes', 'token = {:t}', {
-        t: token,
-      })
-      if (est2 && est2.getBool('ativa') && !est2.getString('token_diario')) return est2
-    } catch (_) {}
-    return null
+    } catch (_) {
+      return null
+    }
   }
   function funcionarioPorTokenSessao(tok) {
     if (!tok) return null
@@ -174,8 +161,19 @@ routerAdd('POST', '/backend/v1/ponto/ponto/saida', (e) => {
       return null
     }
   }
-  // ---------- fim auth helpers ----------
+  // ---------- fim helpers ----------
 
+  // 1. Aparelho autorizado — antes de qualquer outra verificação.
+  const rawChave = e.request.header.get('X-Estacao-Chave') || ''
+  const estacao = estacaoPorChave(rawChave)
+  if (!estacao) {
+    return e.json(401, {
+      error: 'Este aparelho não está autorizado para registrar ponto.',
+      codigo: 'aparelho_nao_autorizado',
+    })
+  }
+
+  // 2. Sessão do colaborador.
   const headerTok = e.request.header.get('X-Ponto-Token') || ''
   const func = funcionarioPorTokenSessao(headerTok)
   if (!func) {
@@ -188,10 +186,7 @@ routerAdd('POST', '/backend/v1/ponto/ponto/saida', (e) => {
   } catch (_) {
     body = {}
   }
-  const estacao = validarEstacaoPorToken((body && body.token) || '')
-  if (!estacao) {
-    return e.json(401, { error: 'Estação não autorizada.' })
-  }
+  // body.token é ignorado — a autenticação do aparelho é só o cabeçalho.
 
   const dia = hojeSP()
   let aberto = null
@@ -241,10 +236,7 @@ routerAdd('POST', '/backend/v1/ponto/ponto/saida', (e) => {
 })
 
 routerAdd('POST', '/backend/v1/ponto/ponto/pausa', (e) => {
-  // ---------- auth + estação helpers (inline) ----------
-  function normalizarDataPonto(s) {
-    return s ? ('' + s).trim().slice(0, 10) : ''
-  }
+  // ---------- helpers inline ----------
   function hojeSP() {
     const d = new Date(Date.now() - 3 * 3600 * 1000)
     return d.toISOString().slice(0, 10)
@@ -252,28 +244,18 @@ routerAdd('POST', '/backend/v1/ponto/ponto/pausa', (e) => {
   function filtroDia(dia) {
     return '(data >= "' + dia + ' 00:00:00" && data <= "' + dia + ' 23:59:59")'
   }
-  function validarEstacaoPorToken(token) {
-    if (!token) return null
-    const hoje = hojeSP()
+  function estacaoPorChave(chave) {
+    const chaveTrim = (chave || '').trim()
+    if (!chaveTrim) return null
     try {
-      const est = $app.findFirstRecordByFilter(
+      return $app.findFirstRecordByFilter(
         'funcionarios_estacoes',
-        'token_diario = {:t} && ativa = true',
-        { t: token },
+        'chave_aparelho_hash = {:h} && ativa = true',
+        { h: $security.sha256(chaveTrim) },
       )
-      if (est) {
-        const validade = normalizarDataPonto(est.getString('token_diario_validade'))
-        if (validade === hoje) return est
-        return null
-      }
-    } catch (_) {}
-    try {
-      const est2 = $app.findFirstRecordByFilter('funcionarios_estacoes', 'token = {:t}', {
-        t: token,
-      })
-      if (est2 && est2.getBool('ativa') && !est2.getString('token_diario')) return est2
-    } catch (_) {}
-    return null
+    } catch (_) {
+      return null
+    }
   }
   function funcionarioPorTokenSessao(tok) {
     if (!tok) return null
@@ -285,8 +267,19 @@ routerAdd('POST', '/backend/v1/ponto/ponto/pausa', (e) => {
       return null
     }
   }
-  // ---------- fim auth helpers ----------
+  // ---------- fim helpers ----------
 
+  // 1. Aparelho autorizado — antes de qualquer outra verificação.
+  const rawChave = e.request.header.get('X-Estacao-Chave') || ''
+  const estacao = estacaoPorChave(rawChave)
+  if (!estacao) {
+    return e.json(401, {
+      error: 'Este aparelho não está autorizado para registrar ponto.',
+      codigo: 'aparelho_nao_autorizado',
+    })
+  }
+
+  // 2. Sessão do colaborador.
   const headerTok = e.request.header.get('X-Ponto-Token') || ''
   const func = funcionarioPorTokenSessao(headerTok)
   if (!func) {
@@ -299,10 +292,7 @@ routerAdd('POST', '/backend/v1/ponto/ponto/pausa', (e) => {
   } catch (_) {
     body = {}
   }
-  const estacao = validarEstacaoPorToken((body && body.token) || '')
-  if (!estacao) {
-    return e.json(401, { error: 'Estação não autorizada.' })
-  }
+  // body.token é ignorado — a autenticação do aparelho é só o cabeçalho.
 
   const dia = hojeSP()
   let aberto = null
@@ -360,10 +350,7 @@ routerAdd('POST', '/backend/v1/ponto/ponto/pausa', (e) => {
 })
 
 routerAdd('POST', '/backend/v1/ponto/ponto/retomar', (e) => {
-  // ---------- auth + estação helpers (inline) ----------
-  function normalizarDataPonto(s) {
-    return s ? ('' + s).trim().slice(0, 10) : ''
-  }
+  // ---------- helpers inline ----------
   function hojeSP() {
     const d = new Date(Date.now() - 3 * 3600 * 1000)
     return d.toISOString().slice(0, 10)
@@ -371,28 +358,18 @@ routerAdd('POST', '/backend/v1/ponto/ponto/retomar', (e) => {
   function filtroDia(dia) {
     return '(data >= "' + dia + ' 00:00:00" && data <= "' + dia + ' 23:59:59")'
   }
-  function validarEstacaoPorToken(token) {
-    if (!token) return null
-    const hoje = hojeSP()
+  function estacaoPorChave(chave) {
+    const chaveTrim = (chave || '').trim()
+    if (!chaveTrim) return null
     try {
-      const est = $app.findFirstRecordByFilter(
+      return $app.findFirstRecordByFilter(
         'funcionarios_estacoes',
-        'token_diario = {:t} && ativa = true',
-        { t: token },
+        'chave_aparelho_hash = {:h} && ativa = true',
+        { h: $security.sha256(chaveTrim) },
       )
-      if (est) {
-        const validade = normalizarDataPonto(est.getString('token_diario_validade'))
-        if (validade === hoje) return est
-        return null
-      }
-    } catch (_) {}
-    try {
-      const est2 = $app.findFirstRecordByFilter('funcionarios_estacoes', 'token = {:t}', {
-        t: token,
-      })
-      if (est2 && est2.getBool('ativa') && !est2.getString('token_diario')) return est2
-    } catch (_) {}
-    return null
+    } catch (_) {
+      return null
+    }
   }
   function funcionarioPorTokenSessao(tok) {
     if (!tok) return null
@@ -404,8 +381,19 @@ routerAdd('POST', '/backend/v1/ponto/ponto/retomar', (e) => {
       return null
     }
   }
-  // ---------- fim auth helpers ----------
+  // ---------- fim helpers ----------
 
+  // 1. Aparelho autorizado — antes de qualquer outra verificação.
+  const rawChave = e.request.header.get('X-Estacao-Chave') || ''
+  const estacao = estacaoPorChave(rawChave)
+  if (!estacao) {
+    return e.json(401, {
+      error: 'Este aparelho não está autorizado para registrar ponto.',
+      codigo: 'aparelho_nao_autorizado',
+    })
+  }
+
+  // 2. Sessão do colaborador.
   const headerTok = e.request.header.get('X-Ponto-Token') || ''
   const func = funcionarioPorTokenSessao(headerTok)
   if (!func) {
@@ -418,10 +406,7 @@ routerAdd('POST', '/backend/v1/ponto/ponto/retomar', (e) => {
   } catch (_) {
     body = {}
   }
-  const estacao = validarEstacaoPorToken((body && body.token) || '')
-  if (!estacao) {
-    return e.json(401, { error: 'Estação não autorizada.' })
-  }
+  // body.token é ignorado — a autenticação do aparelho é só o cabeçalho.
 
   const dia = hojeSP()
   let aberto = null

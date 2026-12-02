@@ -2,14 +2,17 @@
 // confirmações, dívidas e folha/conferência. Arquivo irmão de ponto_api.js
 // (mesma API /backend/v1/ponto/*), separado só para manter arquivos legíveis.
 //
-// Todas exigem o cabeçalho X-Ponto-Token; o funcionário é localizado por
-// token_sessao e a leitura/gravação fica restrita AOS REGISTROS DELE.
-// Sem resposta de dados pessoais/financeiros além do necessário:
+// Autenticação em DUPLA camada: X-Estacao-Chave (aparelho autorizado — hash
+// sha256 em funcionarios_estacoes.chave_aparelho_hash com ativa = true; sem
+// chave válida → 401 'aparelho_nao_autorizado' ANTES de qualquer outra
+// verificação; body.token é ignorado) e X-Ponto-Token (sessão do colaborador —
+// token_sessao; leitura/gravação restrita AOS REGISTROS DELE). Sem resposta de
+// dados pessoais/financeiros além do necessário:
 //  - /folha devolve os valores da própria folha do colaborador (necessários na
 //    tela) e os 3 campos de conferência da migração 0152.
 
 routerAdd('POST', '/backend/v1/ponto/pontos-dia', (e) => {
-  // ---------- auth helpers (inline) ----------
+  // ---------- helpers (inline) ----------
   function hojeSP() {
     const d = new Date(Date.now() - 3 * 3600 * 1000)
     return d.toISOString().slice(0, 10)
@@ -19,6 +22,19 @@ routerAdd('POST', '/backend/v1/ponto/pontos-dia', (e) => {
   }
   function normalizarDataPonto(s) {
     return s ? ('' + s).trim().slice(0, 10) : ''
+  }
+  function estacaoPorChave(chave) {
+    const chaveTrim = (chave || '').trim()
+    if (!chaveTrim) return null
+    try {
+      return $app.findFirstRecordByFilter(
+        'funcionarios_estacoes',
+        'chave_aparelho_hash = {:h} && ativa = true',
+        { h: $security.sha256(chaveTrim) },
+      )
+    } catch (_) {
+      return null
+    }
   }
   function funcionarioPorTokenSessao(tok) {
     if (!tok) return null
@@ -44,8 +60,18 @@ routerAdd('POST', '/backend/v1/ponto/pontos-dia', (e) => {
     }
     return total / 60
   }
-  // ---------- fim auth helpers ----------
+  // ---------- fim helpers ----------
 
+  // 1. Aparelho autorizado — antes de qualquer outra verificação.
+  const rawChave = e.request.header.get('X-Estacao-Chave') || ''
+  if (!estacaoPorChave(rawChave)) {
+    return e.json(401, {
+      error: 'Este aparelho não está autorizado para registrar ponto.',
+      codigo: 'aparelho_nao_autorizado',
+    })
+  }
+
+  // 2. Sessão do colaborador.
   const headerTok = e.request.header.get('X-Ponto-Token') || ''
   const func = funcionarioPorTokenSessao(headerTok)
   if (!func) {
@@ -58,6 +84,7 @@ routerAdd('POST', '/backend/v1/ponto/pontos-dia', (e) => {
   } catch (_) {
     body = {}
   }
+  // body.token é ignorado — a autenticação do aparelho é só o cabeçalho.
   const dia = (body && body.data ? normalizarDataPonto(body.data) : '') || hojeSP()
 
   let pontosDia = []
@@ -115,7 +142,20 @@ routerAdd('POST', '/backend/v1/ponto/pontos-dia', (e) => {
 })
 
 routerAdd('POST', '/backend/v1/ponto/pontos-historico', (e) => {
-  // ---------- auth helpers (inline) ----------
+  // ---------- helpers (inline) ----------
+  function estacaoPorChave(chave) {
+    const chaveTrim = (chave || '').trim()
+    if (!chaveTrim) return null
+    try {
+      return $app.findFirstRecordByFilter(
+        'funcionarios_estacoes',
+        'chave_aparelho_hash = {:h} && ativa = true',
+        { h: $security.sha256(chaveTrim) },
+      )
+    } catch (_) {
+      return null
+    }
+  }
   function funcionarioPorTokenSessao(tok) {
     if (!tok) return null
     try {
@@ -126,8 +166,18 @@ routerAdd('POST', '/backend/v1/ponto/pontos-historico', (e) => {
       return null
     }
   }
-  // ---------- fim auth helpers ----------
+  // ---------- fim helpers ----------
 
+  // 1. Aparelho autorizado — antes de qualquer outra verificação.
+  const rawChave = e.request.header.get('X-Estacao-Chave') || ''
+  if (!estacaoPorChave(rawChave)) {
+    return e.json(401, {
+      error: 'Este aparelho não está autorizado para registrar ponto.',
+      codigo: 'aparelho_nao_autorizado',
+    })
+  }
+
+  // 2. Sessão do colaborador.
   const headerTok = e.request.header.get('X-Ponto-Token') || ''
   const func = funcionarioPorTokenSessao(headerTok)
   if (!func) {
@@ -140,6 +190,7 @@ routerAdd('POST', '/backend/v1/ponto/pontos-historico', (e) => {
   } catch (_) {
     body = {}
   }
+  // body.token é ignorado — a autenticação do aparelho é só o cabeçalho.
   const page = Math.max(1, parseInt((body && body.page) || '1', 10) || 1)
   const perPageRaw = parseInt((body && body.per_page) || '30', 10) || 30
   const perPage = Math.min(100, Math.max(1, perPageRaw))
@@ -184,7 +235,20 @@ routerAdd('POST', '/backend/v1/ponto/pontos-historico', (e) => {
 })
 
 routerAdd('POST', '/backend/v1/ponto/confirmacoes-listar', (e) => {
-  // ---------- auth helpers (inline) ----------
+  // ---------- helpers (inline) ----------
+  function estacaoPorChave(chave) {
+    const chaveTrim = (chave || '').trim()
+    if (!chaveTrim) return null
+    try {
+      return $app.findFirstRecordByFilter(
+        'funcionarios_estacoes',
+        'chave_aparelho_hash = {:h} && ativa = true',
+        { h: $security.sha256(chaveTrim) },
+      )
+    } catch (_) {
+      return null
+    }
+  }
   function funcionarioPorTokenSessao(tok) {
     if (!tok) return null
     try {
@@ -195,8 +259,18 @@ routerAdd('POST', '/backend/v1/ponto/confirmacoes-listar', (e) => {
       return null
     }
   }
-  // ---------- fim auth helpers ----------
+  // ---------- fim helpers ----------
 
+  // 1. Aparelho autorizado — antes de qualquer outra verificação.
+  const rawChave = e.request.header.get('X-Estacao-Chave') || ''
+  if (!estacaoPorChave(rawChave)) {
+    return e.json(401, {
+      error: 'Este aparelho não está autorizado para registrar ponto.',
+      codigo: 'aparelho_nao_autorizado',
+    })
+  }
+
+  // 2. Sessão do colaborador.
   const headerTok = e.request.header.get('X-Ponto-Token') || ''
   const func = funcionarioPorTokenSessao(headerTok)
   if (!func) {
@@ -233,9 +307,22 @@ routerAdd('POST', '/backend/v1/ponto/confirmacoes-listar', (e) => {
 })
 
 routerAdd('POST', '/backend/v1/ponto/confirmacao-salvar', (e) => {
-  // ---------- auth helpers (inline) ----------
+  // ---------- helpers (inline) ----------
   function normalizarDataPonto(s) {
     return s ? ('' + s).trim().slice(0, 10) : ''
+  }
+  function estacaoPorChave(chave) {
+    const chaveTrim = (chave || '').trim()
+    if (!chaveTrim) return null
+    try {
+      return $app.findFirstRecordByFilter(
+        'funcionarios_estacoes',
+        'chave_aparelho_hash = {:h} && ativa = true',
+        { h: $security.sha256(chaveTrim) },
+      )
+    } catch (_) {
+      return null
+    }
   }
   function funcionarioPorTokenSessao(tok) {
     if (!tok) return null
@@ -247,8 +334,18 @@ routerAdd('POST', '/backend/v1/ponto/confirmacao-salvar', (e) => {
       return null
     }
   }
-  // ---------- fim auth helpers ----------
+  // ---------- fim helpers ----------
 
+  // 1. Aparelho autorizado — antes de qualquer outra verificação.
+  const rawChave = e.request.header.get('X-Estacao-Chave') || ''
+  if (!estacaoPorChave(rawChave)) {
+    return e.json(401, {
+      error: 'Este aparelho não está autorizado para registrar ponto.',
+      codigo: 'aparelho_nao_autorizado',
+    })
+  }
+
+  // 2. Sessão do colaborador.
   const headerTok = e.request.header.get('X-Ponto-Token') || ''
   const func = funcionarioPorTokenSessao(headerTok)
   if (!func) {
@@ -261,6 +358,7 @@ routerAdd('POST', '/backend/v1/ponto/confirmacao-salvar', (e) => {
   } catch (_) {
     body = {}
   }
+  // body.token é ignorado — a autenticação do aparelho é só o cabeçalho.
   const data = normalizarDataPonto((body && body.data) || '')
   if (!data) {
     return e.json(400, { error: 'Data é obrigatória.' })
@@ -313,7 +411,20 @@ routerAdd('POST', '/backend/v1/ponto/confirmacao-salvar', (e) => {
 })
 
 routerAdd('POST', '/backend/v1/ponto/dividas', (e) => {
-  // ---------- auth helpers (inline) ----------
+  // ---------- helpers (inline) ----------
+  function estacaoPorChave(chave) {
+    const chaveTrim = (chave || '').trim()
+    if (!chaveTrim) return null
+    try {
+      return $app.findFirstRecordByFilter(
+        'funcionarios_estacoes',
+        'chave_aparelho_hash = {:h} && ativa = true',
+        { h: $security.sha256(chaveTrim) },
+      )
+    } catch (_) {
+      return null
+    }
+  }
   function funcionarioPorTokenSessao(tok) {
     if (!tok) return null
     try {
@@ -324,8 +435,18 @@ routerAdd('POST', '/backend/v1/ponto/dividas', (e) => {
       return null
     }
   }
-  // ---------- fim auth helpers ----------
+  // ---------- fim helpers ----------
 
+  // 1. Aparelho autorizado — antes de qualquer outra verificação.
+  const rawChave = e.request.header.get('X-Estacao-Chave') || ''
+  if (!estacaoPorChave(rawChave)) {
+    return e.json(401, {
+      error: 'Este aparelho não está autorizado para registrar ponto.',
+      codigo: 'aparelho_nao_autorizado',
+    })
+  }
+
+  // 2. Sessão do colaborador.
   const headerTok = e.request.header.get('X-Ponto-Token') || ''
   const func = funcionarioPorTokenSessao(headerTok)
   if (!func) {
@@ -361,7 +482,20 @@ routerAdd('POST', '/backend/v1/ponto/dividas', (e) => {
 })
 
 routerAdd('POST', '/backend/v1/ponto/folha', (e) => {
-  // ---------- auth helpers (inline) ----------
+  // ---------- helpers (inline) ----------
+  function estacaoPorChave(chave) {
+    const chaveTrim = (chave || '').trim()
+    if (!chaveTrim) return null
+    try {
+      return $app.findFirstRecordByFilter(
+        'funcionarios_estacoes',
+        'chave_aparelho_hash = {:h} && ativa = true',
+        { h: $security.sha256(chaveTrim) },
+      )
+    } catch (_) {
+      return null
+    }
+  }
   function funcionarioPorTokenSessao(tok) {
     if (!tok) return null
     try {
@@ -372,8 +506,18 @@ routerAdd('POST', '/backend/v1/ponto/folha', (e) => {
       return null
     }
   }
-  // ---------- fim auth helpers ----------
+  // ---------- fim helpers ----------
 
+  // 1. Aparelho autorizado — antes de qualquer outra verificação.
+  const rawChave = e.request.header.get('X-Estacao-Chave') || ''
+  if (!estacaoPorChave(rawChave)) {
+    return e.json(401, {
+      error: 'Este aparelho não está autorizado para registrar ponto.',
+      codigo: 'aparelho_nao_autorizado',
+    })
+  }
+
+  // 2. Sessão do colaborador.
   const headerTok = e.request.header.get('X-Ponto-Token') || ''
   const func = funcionarioPorTokenSessao(headerTok)
   if (!func) {
@@ -434,7 +578,20 @@ routerAdd('POST', '/backend/v1/ponto/folha', (e) => {
 })
 
 routerAdd('POST', '/backend/v1/ponto/folha-conferir', (e) => {
-  // ---------- auth helpers (inline) ----------
+  // ---------- helpers (inline) ----------
+  function estacaoPorChave(chave) {
+    const chaveTrim = (chave || '').trim()
+    if (!chaveTrim) return null
+    try {
+      return $app.findFirstRecordByFilter(
+        'funcionarios_estacoes',
+        'chave_aparelho_hash = {:h} && ativa = true',
+        { h: $security.sha256(chaveTrim) },
+      )
+    } catch (_) {
+      return null
+    }
+  }
   function funcionarioPorTokenSessao(tok) {
     if (!tok) return null
     try {
@@ -445,8 +602,18 @@ routerAdd('POST', '/backend/v1/ponto/folha-conferir', (e) => {
       return null
     }
   }
-  // ---------- fim auth helpers ----------
+  // ---------- fim helpers ----------
 
+  // 1. Aparelho autorizado — antes de qualquer outra verificação.
+  const rawChave = e.request.header.get('X-Estacao-Chave') || ''
+  if (!estacaoPorChave(rawChave)) {
+    return e.json(401, {
+      error: 'Este aparelho não está autorizado para registrar ponto.',
+      codigo: 'aparelho_nao_autorizado',
+    })
+  }
+
+  // 2. Sessão do colaborador.
   const headerTok = e.request.header.get('X-Ponto-Token') || ''
   const func = funcionarioPorTokenSessao(headerTok)
   if (!func) {
@@ -459,6 +626,7 @@ routerAdd('POST', '/backend/v1/ponto/folha-conferir', (e) => {
   } catch (_) {
     body = {}
   }
+  // body.token é ignorado — a autenticação do aparelho é só o cabeçalho.
   const folhaId = (body && body.folha_id) || ''
   const status = (body && body.status) || ''
   const motivo = (body && body.motivo) || ''
@@ -490,7 +658,7 @@ routerAdd('POST', '/backend/v1/ponto/folha-conferir', (e) => {
     conferido_colaborador_em: new Date().toISOString(),
     motivo_divergencia_colaborador: status === 'divergente' ? motivo : '',
   }
-  if (body && Object.keys(body).length > 4) {
+  if (body && Object.keys(body).length > 3) {
     // folha_id, status, motivo + campo extra qualquer → 403
     const permitidosKeys = ['folha_id', 'status', 'motivo']
     for (let k = 0; k < Object.keys(body).length; k++) {

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-30T22:18:23.349Z",
+  "generatedAt": "2026-12-02T09:57:42.346Z",
   "collections": [
     {
       "name": "users",
@@ -5637,12 +5637,6 @@
           "system": false
         },
         {
-          "name": "token",
-          "type": "text",
-          "required": true,
-          "system": false
-        },
-        {
           "name": "ativa",
           "type": "bool",
           "required": false,
@@ -5669,13 +5663,19 @@
           "autodateTriggers": ["onCreate", "onUpdate"]
         },
         {
-          "name": "token_diario",
+          "name": "aparelho_descricao",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "token_diario_validade",
+          "name": "aparelho_autorizado_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "aparelho_ultimo_uso",
           "type": "date",
           "required": false,
           "system": false
@@ -5685,7 +5685,8 @@
         "CREATE UNIQUE INDEX idx_fest_token ON funcionarios_estacoes (token)",
         "CREATE INDEX idx_fest_ativa ON funcionarios_estacoes (ativa)",
         "CREATE INDEX `idx_fest_token_diario` ON `funcionarios_estacoes` (token_diario)",
-        "CREATE INDEX `idx_fest_token_diario_validade` ON `funcionarios_estacoes` (token_diario_validade)"
+        "CREATE INDEX `idx_fest_token_diario_validade` ON `funcionarios_estacoes` (token_diario_validade)",
+        "CREATE INDEX `idx_fest_chave_aparelho` ON `funcionarios_estacoes` (chave_aparelho_hash)"
       ]
     },
     {
