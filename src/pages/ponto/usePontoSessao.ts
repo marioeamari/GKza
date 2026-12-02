@@ -7,11 +7,19 @@
  * + vínculo id/nome) vive SOMENTE EM MEMÓRIA via src/lib/pontoSessao: nada em
  * localStorage/sessionStorage.
  *
+ * O token é gravado em DUAS memórias paralelas: gravarSessao() (pontoSessao,
+ * espelho do estado React — vínculo id/nome) e definirTokenSessao()
+ * (pontoApi — é a memória que o chamar() lê para montar o header
+ * X-Ponto-Token). Todo caminho de limpeza (sair, catch aparelho_nao_autorizado
+ * do entrar) apaga AMBAS — chamar limparSessao() sozinho deixa o token velho
+ * sendo enviado após o logout.
+ *
  * Quando qualquer chamada responde codigo 'aparelho_nao_autorizado', a tela
  * exibe a mensagem única de aparelho não autorizado (sem lista de nomes).
  */
 import { useCallback, useEffect, useState } from 'react'
 import {
+  definirTokenSessao,
   listarFuncionariosEstacao,
   loginPonto,
   logoutPonto,
@@ -90,6 +98,8 @@ export function usePontoSessao(): UsePontoSessaoRetorno {
       try {
         const r = await loginPonto({ funcionarioId, pin })
         const nome = funcionarios.find((f) => f.id === funcionarioId)?.nome ?? ''
+        // Memória do pontoApi (X-Ponto-Token) + memória do pontoSessao (vínculo).
+        definirTokenSessao(r.token)
         gravarSessao(r.token, { funcionarioId, funcionarioNome: nome, estacaoId: 'local' })
         setToken(r.token)
         setVinculo({ funcionarioId, funcionarioNome: nome, estacaoId: 'local' })
@@ -98,6 +108,7 @@ export function usePontoSessao(): UsePontoSessaoRetorno {
           setAparelhoNaoAutorizado(true)
           setVinculo(null)
           setToken(null)
+          definirTokenSessao(null)
           limparSessao()
         }
         throw err
@@ -112,6 +123,10 @@ export function usePontoSessao(): UsePontoSessaoRetorno {
     } catch {
       // sair localmente mesmo se o servidor falhar
     } finally {
+      // Limpa AMBAS as memórias: logoutPonto já zera a do pontoApi, mas o
+      // finally aqui garante a limpeza mesmo sem rede; limparSessao zera a do
+      // pontoSessao (vínculo).
+      definirTokenSessao(null)
       limparSessao()
       setToken(null)
       setVinculo(null)
