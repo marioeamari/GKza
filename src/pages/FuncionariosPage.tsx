@@ -962,8 +962,8 @@ export default function FuncionariosPage() {
       const dados = await pb.send<{ chave?: string }>('/backend/v1/ponto/aparelho-autorizar', {
         method: 'POST',
         body: JSON.stringify({
-          estacao: autorizarAparelhoEst.id,
-          aparelho_descricao: autorizarDescricao.trim(),
+          estacao_id: autorizarAparelhoEst.id,
+          descricao: autorizarDescricao.trim(),
         }),
       })
       localStorage.setItem('gkza_estacao_chave', String(dados?.chave ?? ''))
@@ -991,7 +991,7 @@ export default function FuncionariosPage() {
     try {
       await pb.send('/backend/v1/ponto/aparelho-revogar', {
         method: 'POST',
-        body: JSON.stringify({ estacao: est.id }),
+        body: JSON.stringify({ estacao_id: est.id }),
       })
       // Se ESTE aparelho era o autorizado, a chave local perde a validade
       localStorage.removeItem('gkza_estacao_chave')
