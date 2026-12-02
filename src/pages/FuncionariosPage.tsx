@@ -4,17 +4,14 @@ import {
   Plus,
   Calendar,
   Clock,
-  QrCode,
   DollarSign,
   TrendingDown,
-  Printer,
   Edit2,
   Trash2,
   CheckCircle2,
   AlertTriangle,
   ArrowRight,
   ExternalLink,
-  Copy,
   Receipt,
   FileSpreadsheet,
   Lock,
@@ -24,7 +21,6 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
-import { LocalQRCode } from '@/components/LocalQRCode'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -179,8 +175,16 @@ export default function FuncionariosPage() {
     observacao: '',
   })
 
-  // Modal QR Code da Estação para Impressão
-  const [selectedEstacaoQR, setSelectedEstacaoQR] = useState<FuncionarioEstacaoRecord | null>(null)
+  // Aparelhos autorizados (estação de ponto) — autorizar/revogar
+  const podeGerenciarAparelho = user?.perfil === 'admin' || user?.perfil === 'gestor'
+  const [autorizarAparelhoEst, setAutorizarAparelhoEst] = useState<FuncionarioEstacaoRecord | null>(
+    null,
+  )
+  const [autorizarDescricao, setAutorizarDescricao] = useState('')
+  const [autorizarConfirma, setAutorizarConfirma] = useState(false)
+  const [autorizando, setAutorizando] = useState(false)
+  const [revogandoAparelhoId, setRevogandoAparelhoId] = useState<string | null>(null)
+  const [aparelhoAutorizadoPronto, setAparelhoAutorizadoPronto] = useState(false)
 
   // --- CHECKLISTS (funções, checklists e histórico de execuções) ---
   const [funcoes, setFuncoes] = useState<FuncionarioFuncaoRecord[]>([])
@@ -932,59 +936,80 @@ export default function FuncionariosPage() {
     })
   }
 
-  // Atualização automática à meia-noite (America/Sao_Paulo) para renovar os tokens diários na tela
-  useEffect(() => {
-    let timerId: NodeJS.Timeout | null = null
+  // --- APARELHOS AUTORIZADOS (estação de ponto) ---
 
-    const agendarProximaMeiaNoite = () => {
-      // Calcula o tempo até a próxima meia-noite em America/Sao_Paulo
-      const agora = new Date()
-      const parts = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'America/Sao_Paulo',
-        hour: 'numeric',
-        minute: 'numeric',
-        second: 'numeric',
-        hour12: false,
-      }).formatToParts(agora)
+  const formatarDataHora = (iso?: string) => {
+    if (!iso) return '—'
+    const d = new Date(iso)
+    if (Number.isNaN(d.getTime())) return '—'
+    const dd = String(d.getDate()).padStart(2, '0')
+    const mm = String(d.getMonth() + 1).padStart(2, '0')
+    const hhmm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+    return `${dd}/${mm}/${d.getFullYear()} ${hhmm}`
+  }
 
-      const h = parseInt(parts.find((p) => p.type === 'hour')?.value || '0', 10)
-      const m = parseInt(parts.find((p) => p.type === 'minute')?.value || '0', 10)
-      const s = parseInt(parts.find((p) => p.type === 'second')?.value || '0', 10)
+  const abrirAutorizarAparelho = (est: FuncionarioEstacaoRecord) => {
+    setAutorizarAparelhoEst(est)
+    setAutorizarDescricao('')
+    setAutorizarConfirma(false)
+    setAparelhoAutorizadoPronto(false)
+  }
 
-      const segundosPassadosHoje = h * 3600 + m * 60 + s
-      const segundosAteMeiaNoite = 86400 - segundosPassadosHoje + 2 // +2s de margem de virada
-      const msAteMeiaNoite = Math.max(1000, segundosAteMeiaNoite * 1000)
-
-      timerId = setTimeout(async () => {
-        try {
-          const ests = await funcionariosService.listarEstacoes()
-          setEstacoes(ests)
-          // Se houver estação selecionada no modal, atualiza a referência
-          setSelectedEstacaoQR((prev) => {
-            if (!prev) return null
-            return ests.find((e) => e.id === prev.id) || prev
-          })
-        } catch (err) {
-          console.warn('Erro ao atualizar estações à meia-noite:', err)
-        }
-        agendarProximaMeiaNoite()
-      }, msAteMeiaNoite)
+  const confirmarAutorizarAparelho = async () => {
+    if (!autorizarAparelhoEst || !autorizarDescricao.trim() || autorizando) return
+    setAutorizando(true)
+    try {
+      const dados = await pb.send<{ chave?: string }>('/backend/v1/ponto/aparelho-autorizar', {
+        method: 'POST',
+        body: JSON.stringify({
+          estacao: autorizarAparelhoEst.id,
+          aparelho_descricao: autorizarDescricao.trim(),
+        }),
+      })
+      localStorage.setItem('gkza_estacao_chave', String(dados?.chave ?? ''))
+      setAparelhoAutorizadoPronto(true)
+      const ests = await funcionariosService.listarEstacoes()
+      setEstacoes(ests)
+    } catch (err) {
+      toast({
+        title: 'Erro ao autorizar aparelho',
+        description: err instanceof Error ? err.message : 'Tente novamente.',
+        variant: 'destructive',
+      })
+    } finally {
+      setAutorizando(false)
     }
+  }
 
-    agendarProximaMeiaNoite()
-
-    return () => {
-      if (timerId) clearTimeout(timerId)
+  const revogarAparelho = async (est: FuncionarioEstacaoRecord) => {
+    if (revogandoAparelhoId) return
+    const ok = window.confirm(
+      `Revogar o aparelho autorizado da estação "${est.nome}"? Ele deixará de registrar ponto imediatamente.`,
+    )
+    if (!ok) return
+    setRevogandoAparelhoId(est.id)
+    try {
+      await pb.send('/backend/v1/ponto/aparelho-revogar', {
+        method: 'POST',
+        body: JSON.stringify({ estacao: est.id }),
+      })
+      // Se ESTE aparelho era o autorizado, a chave local perde a validade
+      localStorage.removeItem('gkza_estacao_chave')
+      toast({
+        title: 'Aparelho revogado!',
+        description: `Estação "${est.nome}" sem aparelho autorizado.`,
+      })
+      const ests = await funcionariosService.listarEstacoes()
+      setEstacoes(ests)
+    } catch (err) {
+      toast({
+        title: 'Erro ao revogar aparelho',
+        description: err instanceof Error ? err.message : 'Tente novamente.',
+        variant: 'destructive',
+      })
+    } finally {
+      setRevogandoAparelhoId(null)
     }
-  }, [])
-
-  // URL do Ponto da Estação: utiliza prioritariamente o token_diario rotativo do dia
-  const getPontoUrl = (estacao: FuncionarioEstacaoRecord | string) => {
-    if (typeof estacao === 'string') {
-      return `${window.location.origin}/funcionarios/ponto/${estacao}`
-    }
-    const tokenEfetivo = estacao.token_diario || estacao.token
-    return `${window.location.origin}/funcionarios/ponto/${tokenEfetivo}`
   }
 
   return (
@@ -1010,17 +1035,6 @@ export default function FuncionariosPage() {
             <Plus className="h-4 w-4" />
             Novo Funcionário
           </Button>
-
-          {estacoes.length > 0 && (
-            <Button
-              variant="outline"
-              onClick={() => setSelectedEstacaoQR(estacoes[0])}
-              className="gap-1.5 border-border shadow-2xs font-semibold"
-            >
-              <QrCode className="h-4 w-4 text-[#DF5830]" />
-              QR Estação (Imprimir)
-            </Button>
-          )}
         </div>
       </div>
 
@@ -1040,7 +1054,7 @@ export default function FuncionariosPage() {
             Dívidas & Vales ({dividas.length})
           </TabsTrigger>
           <TabsTrigger value="estacoes" className="gap-2 font-semibold">
-            <QrCode className="h-4 w-4" />
+            <ShieldCheck className="h-4 w-4" />
             Estações de Ponto ({estacoes.length})
           </TabsTrigger>
           <TabsTrigger value="folhas" className="gap-2 font-semibold">
@@ -1654,89 +1668,83 @@ export default function FuncionariosPage() {
           </div>
         </TabsContent>
 
-        {/* TAB 4: ESTAÇÕES DE PONTO (QR CODE DIGITAL / CARTAZ) */}
+        {/* TAB 4: ESTAÇÕES DE PONTO (APARELHO AUTORIZADO — SEM QR, SEM TOKEN) */}
         <TabsContent value="estacoes" className="space-y-4 focus-visible:outline-none">
+          <p className="text-xs text-muted-foreground max-w-3xl">
+            Cada estação funciona apenas em um aparelho autorizado. Autorize o aparelho que ficará
+            fixo na estação: ele guarda uma chave própria (header X-Estacao-Chave) e dispensa QR ou
+            token diário. Se outro aparelho estiver autorizado, ele deixa de funcionar na hora.
+          </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {estacoes.map((est) => {
-              const urlPonto = getPontoUrl(est)
-
-              return (
-                <Card key={est.id} className="border border-border/80 bg-white shadow-xs">
-                  <CardHeader className="pb-3">
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <CardTitle className="text-base font-bold text-gray-900">
-                          {est.nome}
-                        </CardTitle>
-                        <CardDescription>
-                          {est.local_descricao || 'Estação física na empresa'}
-                        </CardDescription>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200"
-                        >
-                          Link Diário Rotativo
-                        </Badge>
-                        <Badge variant={est.ativa ? 'default' : 'secondary'}>
-                          {est.ativa ? 'Ativa' : 'Inativa'}
-                        </Badge>
-                      </div>
+            {estacoes.map((est) => (
+              <Card key={est.id} className="border border-border/80 bg-white shadow-xs">
+                <CardHeader className="pb-3">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <CardTitle className="text-base font-bold text-gray-900">
+                        {est.nome}
+                      </CardTitle>
+                      <CardDescription>
+                        {est.local_descricao || 'Estação física na empresa'}
+                      </CardDescription>
                     </div>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    <div className="flex items-center justify-center p-4 bg-gray-50 rounded-xl border border-gray-200">
-                      <LocalQRCode
-                        value={urlPonto}
-                        size={176}
-                        alt={`QR Code Estação ${est.nome}`}
-                        className="h-44 w-44 rounded-lg bg-white p-2 shadow-xs"
-                      />
-                    </div>
+                    <Badge variant={est.ativa ? 'default' : 'secondary'}>
+                      {est.ativa ? 'Ativa' : 'Inativa'}
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="rounded-xl border border-border/70 bg-gray-50 p-3 space-y-1">
+                    {est.aparelho_autorizado_em ? (
+                      <>
+                        <p className="text-xs font-semibold text-emerald-800 flex items-center gap-1.5">
+                          <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                          Aparelho autorizado
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {est.aparelho_descricao || 'Sem descrição'} em{' '}
+                          {formatarDataHora(est.aparelho_autorizado_em)}
+                          {est.aparelho_ultimo_uso
+                            ? ` · último uso ${formatarDataHora(est.aparelho_ultimo_uso)}`
+                            : ''}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="text-xs font-semibold text-amber-800 flex items-center gap-1.5">
+                        <AlertTriangle className="h-4 w-4 text-amber-600" />
+                        Nenhum aparelho autorizado
+                      </p>
+                    )}
+                  </div>
 
-                    <div className="space-y-1.5 text-xs">
-                      <div className="flex items-center justify-between">
-                        <Label className="text-muted-foreground font-semibold">
-                          Link Rotativo de Hoje (Expira à meia-noite):
-                        </Label>
-                        <span className="text-[10px] text-muted-foreground font-mono">
-                          Auto-renovável
-                        </span>
-                      </div>
-                      <div className="flex gap-1.5">
-                        <Input
-                          readOnly
-                          value={urlPonto}
-                          className="h-8 font-mono text-[11px] bg-muted/40"
-                        />
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8"
-                          onClick={() => {
-                            navigator.clipboard.writeText(urlPonto)
-                            toast({ title: 'Link diário copiado!' })
-                          }}
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </div>
-
-                    <div className="flex gap-2">
+                  {podeGerenciarAparelho && (
+                    <div className="flex flex-col gap-2">
                       <Button
-                        onClick={() => setSelectedEstacaoQR(est)}
-                        className="w-full bg-gray-900 hover:bg-black text-white text-xs font-bold gap-1.5"
+                        onClick={() => abrirAutorizarAparelho(est)}
+                        className="w-full bg-[#DF5830] hover:bg-[#c94b26] text-white text-xs font-bold gap-1.5"
                       >
-                        <Printer className="h-3.5 w-3.5" />
-                        Exibir QR em Tela Cheia / Imprimir
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        Autorizar ESTE aparelho
                       </Button>
+                      {est.aparelho_autorizado_em && (
+                        <Button
+                          onClick={() => revogarAparelho(est)}
+                          disabled={revogandoAparelhoId === est.id}
+                          variant="outline"
+                          className="w-full text-xs font-bold gap-1.5 border-red-200 text-red-700 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Revogar aparelho
+                        </Button>
+                      )}
                     </div>
-                  </CardContent>
-                </Card>
-              )
-            })}
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+            {estacoes.length === 0 && (
+              <p className="text-sm text-muted-foreground">Nenhuma estação cadastrada.</p>
+            )}
           </div>
         </TabsContent>
 
@@ -2764,76 +2772,99 @@ export default function FuncionariosPage() {
         </DialogContent>
       </Dialog>
 
-      {/* MODAL 4: QR CODE DA ESTAÇÃO PARA IMPRESSÃO EM FOLHA A4 */}
-      {selectedEstacaoQR && (
-        <Dialog open={Boolean(selectedEstacaoQR)} onOpenChange={() => setSelectedEstacaoQR(null)}>
-          <DialogContent className="sm:max-w-md text-center">
-            <DialogHeader>
-              <DialogTitle className="text-xl font-bold flex items-center justify-center gap-2">
-                <ShieldCheck className="h-6 w-6 text-[#DF5830]" />
-                Cartaz da Estação de Ponto
-              </DialogTitle>
-              <DialogDescription>
-                Imprima este QR Code e cole na entrada da empresa / parede da produção.
-              </DialogDescription>
-            </DialogHeader>
+      {/* MODAL: AUTORIZAR APARELHO DA ESTAÇÃO */}
+      <Dialog
+        open={Boolean(autorizarAparelhoEst)}
+        onOpenChange={(open) => {
+          if (!open) setAutorizarAparelhoEst(null)
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-gray-900 flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 text-[#DF5830]" />
+              Autorizar aparelho — {autorizarAparelhoEst?.nome}
+            </DialogTitle>
+            <DialogDescription>
+              Este aparelho (o que você está usando agora) passará a ser a estação{' '}
+              {autorizarAparelhoEst?.nome}.
+            </DialogDescription>
+          </DialogHeader>
 
-            <div className="p-6 bg-white rounded-2xl border-2 border-dashed border-gray-300 space-y-4 my-2">
-              <div className="text-center">
-                <h3 className="text-xl font-extrabold text-gray-900 tracking-tight">
-                  GKza Indústria
-                </h3>
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-widest mt-0.5">
-                  Estação: {selectedEstacaoQR.nome}
-                </p>
+          {aparelhoAutorizadoPronto ? (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-900 text-sm">
+                Pronto. Agora saia da sua conta neste aparelho e deixe-o aberto na tela de ponto.
               </div>
-
-              <div className="flex justify-center">
-                <LocalQRCode
-                  value={getPontoUrl(selectedEstacaoQR)}
-                  size={240}
-                  alt="QR Code Ponto Digital"
-                  className="h-56 w-56 rounded-xl border border-gray-200 p-2 shadow-sm"
+              <DialogFooter>
+                <Button
+                  onClick={() => {
+                    pb.authStore.clear()
+                    window.location.href = '/funcionarios/ponto'
+                  }}
+                  className="bg-[#DF5830] hover:bg-[#c94b26] text-white font-bold gap-1.5"
+                >
+                  <ExternalLink className="h-4 w-4" />
+                  Sair da conta e abrir a tela de ponto
+                </Button>
+              </DialogFooter>
+            </div>
+          ) : (
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void confirmarAutorizarAparelho()
+              }}
+            >
+              <div className="space-y-1">
+                <Label htmlFor="aparelho-descricao" className="font-semibold">
+                  Descrição do aparelho
+                </Label>
+                <Input
+                  id="aparelho-descricao"
+                  value={autorizarDescricao}
+                  onChange={(e) => setAutorizarDescricao(e.target.value)}
+                  placeholder="Ex: Tablet da produção"
+                  maxLength={80}
+                  autoComplete="off"
                 />
               </div>
 
-              <div className="text-center space-y-1">
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 text-[11px] font-semibold border border-emerald-200">
-                  <Clock className="h-3.5 w-3.5" />
-                  QR Code Digital Diário (Válido para hoje)
-                </div>
-                <p className="text-sm font-bold text-gray-900">Aponte a câmera do seu celular</p>
-                <p className="text-xs text-muted-foreground max-w-xs mx-auto">
-                  Registre Entrada, Intervalo e Saída. Este link atualiza automaticamente à
-                  meia-noite para segurança contra acessos salvos fora do dia.
-                </p>
-              </div>
-            </div>
+              <label className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autorizarConfirma}
+                  onChange={(e) => setAutorizarConfirma(e.target.checked)}
+                  className="mt-0.5 h-4 w-4"
+                />
+                <span>
+                  Este aparelho passará a ser a estação{' '}
+                  <strong>{autorizarAparelhoEst?.nome}</strong>. Se outro aparelho estiver
+                  autorizado nela, ele deixará de funcionar.
+                </span>
+              </label>
 
-            <DialogFooter className="sm:justify-between">
-              <Button
-                variant="outline"
-                onClick={() => {
-                  navigator.clipboard.writeText(getPontoUrl(selectedEstacaoQR))
-                  toast({ title: 'Link diário copiado!' })
-                }}
-                className="gap-1.5 text-xs"
-              >
-                <Copy className="h-3.5 w-3.5" />
-                Copiar Link
-              </Button>
-
-              <Button
-                onClick={() => window.print()}
-                className="bg-[#DF5830] hover:bg-[#c94b26] text-white gap-1.5 text-xs font-bold"
-              >
-                <Printer className="h-3.5 w-3.5" />
-                Imprimir Cartaz
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setAutorizarAparelhoEst(null)}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={!autorizarConfirma || !autorizarDescricao.trim() || autorizando}
+                  className="bg-[#DF5830] hover:bg-[#c94b26] text-white font-bold"
+                >
+                  {autorizando ? 'Autorizando…' : 'Autorizar'}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* MODAL 5: CONFIRMAR FECHAMENTO / QUITAÇÃO DA FOLHA */}
       {espelhoFolha && (

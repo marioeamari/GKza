@@ -45,11 +45,12 @@ export interface FuncionarioDividaRecord {
 export interface FuncionarioEstacaoRecord {
   id: string
   nome: string
-  token: string
-  token_diario?: string
-  token_diario_validade?: string
   ativa: boolean
   local_descricao?: string
+  // Aparelho autorizado (regra nova, mig 0157): chave só no header X-Estacao-Chave
+  aparelho_descricao?: string
+  aparelho_autorizado_em?: string
+  aparelho_ultimo_uso?: string
   created?: string
   updated?: string
 }
@@ -193,90 +194,23 @@ export const funcionariosService = {
     return await pb.collection('funcionarios_dividas').delete(id)
   },
 
-  // --- ESTAÇÕES (QR) ---
+  // --- ESTAÇÕES (aparelho autorizado) ---
   async listarEstacoes(): Promise<FuncionarioEstacaoRecord[]> {
-    // Fields mínimos (consumidor: FuncionariosPage — QR da estação + tokens diários)
+    // Fields mínimos (consumidor: FuncionariosPage — status do aparelho autorizado)
     return await pb.collection('funcionarios_estacoes').getFullList<FuncionarioEstacaoRecord>({
       sort: 'nome',
-      fields: 'id,nome,token,token_diario,token_diario_validade,ativa,local_descricao',
+      fields:
+        'id,nome,ativa,local_descricao,aparelho_descricao,aparelho_autorizado_em,aparelho_ultimo_uso',
     })
-  },
-
-  async buscarEstacaoPorToken(token: string): Promise<FuncionarioEstacaoRecord | null> {
-    if (!token) return null
-    const hojeStr = getLocalDateStr() // Data atual no fuso America/Sao_Paulo (YYYY-MM-DD)
-
-    try {
-      // 1. Busca por token_diario nas estações ativas
-      const estacao = await pb
-        .collection('funcionarios_estacoes')
-        .getFirstListItem<FuncionarioEstacaoRecord>(
-          pb.filter('token_diario = {:token} && ativa = true', { token }),
-        )
-
-      if (estacao) {
-        // Validação estrita de data: somente aceito se a validade bater com hoje
-        const validadeStr = estacao.token_diario_validade
-          ? dateOnly(estacao.token_diario_validade)
-          : ''
-        if (validadeStr === hojeStr) {
-          return estacao
-        }
-        // Token diário antigo / expirado -> rejeitado como "estação não localizada"
-        return null
-      }
-    } catch (_) {
-      // Nenhum registro encontrado com token_diario
-    }
-
-    // 2. Compatibilidade / Fallback de transição:
-    // Se ainda não tiver token_diario gerado no banco ou for a primeira leitura de estação antiga
-    try {
-      const estacaoLegada = await pb
-        .collection('funcionarios_estacoes')
-        .getFirstListItem<FuncionarioEstacaoRecord>(
-          pb.filter('token = {:token} && ativa = true', { token }),
-        )
-
-      if (estacaoLegada) {
-        // Se a estação ainda não possuía token_diario ou está expirada, gera na primeira leitura
-        const validadeLegada = estacaoLegada.token_diario_validade
-          ? dateOnly(estacaoLegada.token_diario_validade)
-          : ''
-
-        if (!estacaoLegada.token_diario || validadeLegada !== hojeStr) {
-          const novoToken = crypto.randomUUID().replace(/-/g, '')
-          const tokenDiario = `ponto_${novoToken}`
-          const agoraIso = new Date().toISOString()
-          try {
-            const atualizada = await pb
-              .collection('funcionarios_estacoes')
-              .update<FuncionarioEstacaoRecord>(estacaoLegada.id, {
-                token_diario: tokenDiario,
-                token_diario_validade: agoraIso,
-              })
-            return atualizada
-          } catch {
-            return estacaoLegada
-          }
-        }
-        // Se a estação legada já tinha token_diario gerado para hoje, o acesso pelo token fixo antigo
-        // não é mais aceito (somente o token_diario de hoje é aceito)
-        return null
-      }
-    } catch (_) {
-      // Estação não localizada
-    }
-
-    return null
   },
 
   async criarEstacao(dados: {
     nome: string
-    token: string
     ativa: boolean
     local_descricao?: string
   }): Promise<FuncionarioEstacaoRecord> {
+    // Regra nova (mig 0157): a estação não tem mais token nem token_diário — o
+    // aparelho autoriza via /aparelho-autorizar e usa o header X-Estacao-Chave.
     return await pb.collection('funcionarios_estacoes').create<FuncionarioEstacaoRecord>(dados)
   },
 
