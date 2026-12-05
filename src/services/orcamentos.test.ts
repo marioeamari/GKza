@@ -65,14 +65,22 @@ describe('Ajustes no Módulo de Orçamentos - Regras e Integração de Serviços
         totalPages: 1,
       } as any)
 
+      const spyGetItens = vi
+        .spyOn(pb.collection('orcamento_itens'), 'getFullList')
+        .mockResolvedValueOnce(((mockOrcamento.expand as any)?.itens || []) as any)
+
       const resultado = await orcamentosService.getOrcamentoPublico('token_valido_xyz')
 
+      // O filtro é montado com pb.filter parametrizado (nunca string com ${})
+      const filtroEsperado = pb.filter('public_token = {:t} && link_publico_ativo = true', {
+        t: 'token_valido_xyz',
+      })
       expect(spyGetList).toHaveBeenCalledWith(
         1,
         1,
         expect.objectContaining({
-          filter: 'public_token = "token_valido_xyz" && link_publico_ativo = true',
-          token: 'token_valido_xyz',
+          filter: filtroEsperado,
+          query: { token: 'token_valido_xyz' },
         }),
       )
 
@@ -84,9 +92,10 @@ describe('Ajustes no Módulo de Orçamentos - Regras e Integração de Serviços
       expect(resultado?.expand?.canais_comparados?.[1].nome).toBe('Site Próprio GKza')
 
       spyGetList.mockRestore()
+      spyGetItens.mockRestore()
     })
 
-    it('retorna null se token for inválido, link estiver desativado ou orçamento não for encontrado', async () => {
+    it('lança erro se token for inválido, link estiver desativado ou orçamento não for encontrado', async () => {
       const spyGetList = vi.spyOn(pb.collection('orcamentos'), 'getList').mockResolvedValueOnce({
         items: [],
         page: 1,
@@ -95,8 +104,14 @@ describe('Ajustes no Módulo de Orçamentos - Regras e Integração de Serviços
         totalPages: 0,
       } as any)
 
-      const resultado = await orcamentosService.getOrcamentoPublico('token_inexistente')
-      expect(resultado).toBeNull()
+      // Token inexistente/desativado: o serviço lança erro (não retorna null)
+      await expect(orcamentosService.getOrcamentoPublico('token_inexistente')).rejects.toThrow(
+        'Orçamento não encontrado ou link expirado/desativado.',
+      )
+      // Token vazio é recusado sem ao menos consultar o banco
+      await expect(orcamentosService.getOrcamentoPublico('')).rejects.toThrow(
+        'Token de orçamento não informado',
+      )
 
       spyGetList.mockRestore()
     })
@@ -198,8 +213,11 @@ describe('Ajustes no Módulo de Orçamentos - Regras e Integração de Serviços
 
       expect(spyGetFullList).toHaveBeenCalledWith(
         expect.objectContaining({
-          filter:
-            'canal="canal_shopee" && preco_aprovado > 0 && (status="aprovada" || status="desatualizada")',
+          // Filtro parametrizado via pb.filter (regra do projeto: nunca ${})
+          filter: pb.filter(
+            'canal = {:canal} && preco_aprovado > 0 && (status = "aprovada" || status = "desatualizada")',
+            { canal: 'canal_shopee' },
+          ),
           sort: '-aprovado_em,-updated,-created',
         }),
       )
