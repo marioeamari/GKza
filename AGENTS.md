@@ -8,3 +8,13 @@
 - É PROIBIDO apagar, pular (.skip), comentar ou afrouxar um teste existente para fazer a suíte passar. Se um teste antigo ficou errado por uma mudança pedida, ajustar o teste e explicar o motivo no resumo.
 - Antes de concluir qualquer pedido: rodar npm run test e npm run build; os dois têm que passar. No resumo final, informar: testes criados, total de testes e total de falhas (deve ser zero).
 - Registrar cada teste de regressão em REGRESSOES.md: data, versão, bug, arquivo do teste.
+
+## Notas de ambiente (convenções, não regras da Skip)
+
+- O AGENTS.md não é lido automaticamente pela plataforma Skip no início de cada
+  sessão: a memória persistente do projeto na Skip é a memória do agente
+  (gerenciada pelas chamadas `remember`/`forget` do agente, não editável
+  diretamente pelo usuário). Este arquivo existe para que QUALQUER agente
+  (ou pessoa) que abra o repositório leia as regras acordadas — ele deve ser
+  citado explicitamente nos pedidos ou mantido vivo nas notas de memória do
+  agente para ter efeito em toda sessão.
