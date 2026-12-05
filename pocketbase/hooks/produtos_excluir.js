@@ -1,5 +1,11 @@
 // Exclusão completa de produto (prec_produtos) com backup em backup_remocoes.
-// ETAPA 3 — spec prescritivo do usuário.
+// ETAPA 3 — spec prescritivo do usuário. AJUSTES PRÉ-4 (desempenho):
+//   - prec_kits, prec_triagem_grupos e orcamento_itens são lidos UMA VEZ por
+//     chamada (paginação até o fim, SEM teto de 5000/10000) ANTES do laço de
+//     ids, e a lista é reaproveitada em memória para todos os ids — a cópia é
+//     atualizada em memória quando um registro muda (kit apagado, item sem
+//     mais vínculos etc.). A transação continua sendo POR PRODUTO.
+//   - Mesma leitura única na rota GET /backend/v1/produtos/excluir/previa.
 //
 // IMPORTANTÍSSIMO (JSVM): cada callback de routerAdd roda em pool separado —
 // TODA a lógica vive 100% inline no callback (sem require de __hooks e sem
@@ -98,7 +104,44 @@ routerAdd(
         (item.id !== undefined && String(item.id) === produtoId && item.nome === undefined)
       )
     }
+
+    // Leitura paginada ATÉ O FIM (sem teto fixo) — lista de Records em memória.
+    function lerTudo(colecao, filtro, params) {
+      const saida = []
+      const tamanhoPagina = 500
+      let pagina = 1
+      for (;;) {
+        let lote = []
+        try {
+          lote = txApp().findRecordsByFilter(
+            colecao,
+            filtro || '',
+            '',
+            tamanhoPagina,
+            (pagina - 1) * tamanhoPagina,
+            params || {},
+          )
+        } catch (_) {
+          lote = []
+        }
+        if (!lote || lote.length === 0) break
+        for (let i = 0; i < lote.length; i++) saida.push(lote[i])
+        if (lote.length < tamanhoPagina) break
+        pagina++
+      }
+      return saida
+    }
+
+    function txApp() {
+      return $app
+    }
     // ---------- fim helpers ----------
+
+    // ---------- Cargas únicas (uma vez por chamada, antes do laço) ----------
+    // cópia em memória; atualizada quando um registro é alterado/apagado.
+    const todosKits = lerTudo('prec_kits', '', {})
+    const grupos = lerTudo('prec_triagem_grupos', '', {})
+    const itensOrc = lerTudo('orcamento_itens', '', {})
 
     const kitsAlterados = []
     const vistosKits = {}
@@ -168,9 +211,9 @@ routerAdd(
           if (origem) gravarBackup(tx, 'produtos', origem.id, origem)
 
           // ---------- 3. Limpar referências em JSON/campos opcionais ----------
-          // 3a. itens de OUTROS kits que contenham este produto
-          const todosKits = tx.findRecordsByFilter('prec_kits', '', '', 5000, 0)
-          for (let i = 0; i < todosKits.length; i++) {
+          // 3a. itens de OUTROS kits que contenham este produto — usa a cópia
+          // em memória (sem reler a coleção a cada id).
+          for (let i = todosKits.length - 1; i >= 0; i--) {
             const kit = todosKits[i]
             if (kit.getString('produto_pai') === id) continue
             const itensBrutos = kit.get('itens')
@@ -208,9 +251,8 @@ routerAdd(
             }
           }
 
-          // 3b. prec_triagem_grupos.membros — remover o id
-          const grupos = tx.findRecordsByFilter('prec_triagem_grupos', '', '', 5000, 0)
-          for (let i = 0; i < grupos.length; i++) {
+          // 3b. prec_triagem_grupos.membros — remover o id (cópia em memória)
+          for (let i = grupos.length - 1; i >= 0; i--) {
             const grupo = grupos[i]
             const membrosBrutos = grupo.get('membros')
             let membros = membrosBrutos
@@ -232,9 +274,9 @@ routerAdd(
             tx.save(grupo)
           }
 
-          // 3c. orcamento_itens.produtos_canais — remover vínculos deste produto
-          const itensOrc = tx.findRecordsByFilter('orcamento_itens', '', '', 10000, 0)
-          for (let i = 0; i < itensOrc.length; i++) {
+          // 3c. orcamento_itens.produtos_canais — remover vínculos deste
+          // produto (cópia em memória)
+          for (let i = itensOrc.length - 1; i >= 0; i--) {
             const item = itensOrc[i]
             const pcBrutos = item.get('produtos_canais')
             let pc = pcBrutos
@@ -293,6 +335,19 @@ routerAdd(
           for (let i = 0; i < matriz.length; i++) tx.delete(matriz[i])
           for (let i = 0; i < perfis.length; i++) tx.delete(perfis[i])
           for (let i = 0; i < kitsPai.length; i++) tx.delete(kitsPai[i])
+
+          // Cópia em memória acompanha o banco: kit apagado sai da lista
+          // (para o próximo id do lote não tentar gravar registro já apagado).
+          if (kitsPai.length > 0) {
+            const apagados = {}
+            for (let i = 0; i < kitsPai.length; i++) apagados[kitsPai[i].id] = true
+            const restantes = []
+            for (let i = 0; i < todosKits.length; i++) {
+              if (!apagados[todosKits[i].id]) restantes.push(todosKits[i])
+            }
+            todosKits.length = 0
+            for (let i = 0; i < restantes.length; i++) todosKits.push(restantes[i])
+          }
 
           // ---------- 5. Apagar o produto e a origem ----------
           tx.delete(produto)
@@ -407,6 +462,32 @@ routerAdd(
       }).length
     } catch (_) {}
 
+    // Leitura paginada ATÉ O FIM (sem teto fixo) — uma vez por chamada.
+    function lerTudo(colecao) {
+      const saida = []
+      const tamanhoPagina = 500
+      let pagina = 1
+      for (;;) {
+        let lote = []
+        try {
+          lote = $app.findRecordsByFilter(
+            colecao,
+            '',
+            '',
+            tamanhoPagina,
+            (pagina - 1) * tamanhoPagina,
+          )
+        } catch (_) {
+          lote = []
+        }
+        if (!lote || lote.length === 0) break
+        for (let i = 0; i < lote.length; i++) saida.push(lote[i])
+        if (lote.length < tamanhoPagina) break
+        pagina++
+      }
+      return saida
+    }
+
     // kits em que é ITEM de outro kit
     let kitsComoItem = 0
     function jsonReferenciaProduto(item, produtoId) {
@@ -419,7 +500,7 @@ routerAdd(
       )
     }
     try {
-      const todosKits = $app.findRecordsByFilter('prec_kits', '', '', 5000, 0)
+      const todosKits = lerTudo('prec_kits')
       for (let i = 0; i < todosKits.length; i++) {
         const kit = todosKits[i]
         if (kit.getString('produto_pai') === id) continue
@@ -445,7 +526,7 @@ routerAdd(
     let orcamentos = 0
     const orcamentosVistos = {}
     try {
-      const itensOrc = $app.findRecordsByFilter('orcamento_itens', '', '', 10000, 0)
+      const itensOrc = lerTudo('orcamento_itens')
       for (let i = 0; i < itensOrc.length; i++) {
         const item = itensOrc[i]
         let pc = item.get('produtos_canais')

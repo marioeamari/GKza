@@ -156,8 +156,11 @@ routerAdd('POST', '/backend/v1/ponto/login', (e) => {
     })
   }
 
+  // PIN é comparado por HASH (migration 0158): o banco guarda
+  // sha256(id + ':' + pin) — nunca o PIN em texto puro.
   const pinCorreto = funcionario.getString('pin') || ''
-  if (pin !== pinCorreto) {
+  const pinDigitadoHash = $security.sha256(funcionario.id + ':' + pin)
+  if (pinDigitadoHash !== pinCorreto) {
     const tentativas = (funcionario.getInt('pin_tentativas') || 0) + 1
     funcionario.set('pin_tentativas', tentativas)
     if (tentativas >= 5) {

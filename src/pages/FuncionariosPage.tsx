@@ -479,11 +479,22 @@ export default function FuncionariosPage() {
     }
 
     try {
+      // PIN é SÓ-ESCRITA e vai ao servidor SEMPRE hasheado (hook funcionarios_pin
+      // + migration 0158): o front envia o campo somente quando o usuário digitou
+      // um novo PIN — corpo sem pin = manter o atual (o campo agora é hidden,
+      // nunca volta em resposta de API).
+      const dados = { ...funcForm } as Record<string, unknown>
+      if (!String(dados.pin || '').trim()) delete dados.pin
       if (editingFuncionario) {
-        await funcionariosService.atualizarFuncionario(editingFuncionario.id, funcForm)
+        await funcionariosService.atualizarFuncionario(
+          editingFuncionario.id,
+          dados as Partial<FuncionarioRecord>,
+        )
         toast({ title: 'Funcionário atualizado com sucesso!' })
       } else {
-        const novo = await funcionariosService.criarFuncionario(funcForm)
+        const novo = await funcionariosService.criarFuncionario(
+          dados as Omit<FuncionarioRecord, 'id' | 'created' | 'updated'>,
+        )
         toast({ title: 'Funcionário cadastrado com sucesso!' })
         setSelectedFuncionarioId(novo.id)
       }

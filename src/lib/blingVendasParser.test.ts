@@ -332,7 +332,7 @@ describe('blingVendasParser - Agrupamento e Reimportação', () => {
 })
 
 describe('blingVendasParser - Leitura de Planilha Real via SheetJS', () => {
-  it('deve gerar e ler uma planilha binária XLSX com as colunas reais do Bling', () => {
+  it('deve gerar e ler uma planilha binária XLSX com as colunas reais do Bling', async () => {
     // Cria uma planilha sintética em memória com a mesma estrutura fornecida pelo Bling
     const dados = [
       [
@@ -391,7 +391,8 @@ describe('blingVendasParser - Leitura de Planilha Real via SheetJS', () => {
     XLSX.utils.book_append_sheet(wb, ws, 'Vendas Bling')
     const buffer = XLSX.write(wb, { type: 'array', bookType: 'xlsx' })
 
-    const linhasLidas = lerPlanilhaBling(buffer)
+    // lerPlanilhaBling agora é async (xlsx carregado com import() dinâmico)
+    const linhasLidas = await lerPlanilhaBling(buffer)
 
     // Deve ignorar a linha de rodapé "Total" e ler as 2 linhas de dados
     expect(linhasLidas).toHaveLength(2)

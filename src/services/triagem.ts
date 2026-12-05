@@ -61,19 +61,36 @@ type FontesTriagem = {
 }
 
 let cacheTriagem: { dados: FontesTriagem; expiraEm: number } | null = null
+// Promessa da carga EM ANDAMENTO: chamadas simultâneas (remount, navegação
+// rápida, StrictMode) compartilham a MESMA promessa em vez de disparar outra
+// carga completa (~8 consultas) — proteção extra contra 429 junto ao comRetry429.
+let cargaEmAndamento: Promise<FontesTriagem> | null = null
 
 /** Descarta o cache da Triagem (chamar após salvar produto/cenário/matriz/kit). */
 export function invalidarCacheTriagem(): void {
   cacheTriagem = null
+  // Nova chamada após invalidar deve reler o banco, não receber a promessa
+  // da carga antiga (que pode trazer dados já alterados).
+  cargaEmAndamento = null
 }
 
 export async function carregarFontesTriagem(): Promise<FontesTriagem> {
   if (cacheTriagem && Date.now() < cacheTriagem.expiraEm) {
     return cacheTriagem.dados
   }
-  const dados = await carregarFontesTriagemDoBanco()
-  cacheTriagem = { dados, expiraEm: Date.now() + DURACAO_CACHE_MS }
-  return dados
+  // Segunda chamada enquanto a primeira carrega: devolve a MESMA promessa.
+  if (cargaEmAndamento) {
+    return cargaEmAndamento
+  }
+  cargaEmAndamento = carregarFontesTriagemDoBanco()
+  try {
+    const dados = await cargaEmAndamento
+    cacheTriagem = { dados, expiraEm: Date.now() + DURACAO_CACHE_MS }
+    return dados
+  } finally {
+    // Terminou (com sucesso ou erro): a próxima chamada decide sozinha.
+    cargaEmAndamento = null
+  }
 }
 
 async function carregarFontesTriagemDoBanco(): Promise<FontesTriagem> {

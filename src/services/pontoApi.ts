@@ -5,10 +5,11 @@
  * A tela de ponto (/funcionarios/ponto) roda SEM usuário PocketBase logado e
  * SEM token na URL: o aparelho se identifica pelo header X-Estacao-Chave (a
  * chave opaca devolvida uma única vez por /ponto/aparelho-autorizar, guardada
- * em localStorage 'gkza_estacao_chave'). O token_sessao do colaborador vive
- * SOMENTE em memória (espelho do estado React da tela) e vai no header
+ * em localStorage 'gkza_estacao_chave'). O token_sessao do colaborador (campo
+ * HIDDEN da coleção funcionarios, mig 0158) vive SOMENTE em memória na tela e
+ * vai no header
  * X-Ponto-Token — nunca em localStorage/sessionStorage nem no corpo. O PIN
- * nunca é comparado no navegador.
+ * nunca é comparado no navegador e o banco guarda só o hash (mig 0158).
  *
  * Erros são lançados como PontoApiError com mensagem em português pronta para
  * exibição e com `codigo` propagado (ex.: 'aparelho_nao_autorizado' na 401 de

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T03:53:11.263Z",
+  "generatedAt": "2026-12-05T04:25:41.745Z",
   "collections": [
     {
       "name": "users",
@@ -5499,18 +5499,6 @@
           "system": false
         },
         {
-          "name": "token_sessao",
-          "type": "text",
-          "required": false,
-          "system": false
-        },
-        {
-          "name": "pin",
-          "type": "text",
-          "required": false,
-          "system": false
-        },
-        {
           "name": "created",
           "type": "autodate",
           "required": false,
@@ -5530,18 +5518,6 @@
           "required": false,
           "system": false,
           "collectionRef": "funcionarios_funcoes"
-        },
-        {
-          "name": "pin_tentativas",
-          "type": "number",
-          "required": false,
-          "system": false
-        },
-        {
-          "name": "pin_bloqueio_ate",
-          "type": "date",
-          "required": false,
-          "system": false
         }
       ],
       "indexes": [
