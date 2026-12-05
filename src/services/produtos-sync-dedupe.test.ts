@@ -5,6 +5,7 @@ import pb from '@/lib/pocketbase/client'
 describe('Deduplicação de Produtos Compostos no Sync para Precificação (prec_produtos)', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
 
   it('deve atualizar o espelho legado existente em vez de criar duplicata quando houver correspondência por fornecedor_produto', async () => {
@@ -175,145 +176,65 @@ describe('Deduplicação de Produtos Compostos no Sync para Precificação (prec
     expect(resultado.id).toBe('prec_existente_abc')
   })
 
-  it('excluir composto sem histórico aprovado deve remover a sombra em prec_produtos na mesma operação', async () => {
-    const deleteCompostoMock = vi.fn().mockResolvedValue(true)
-    const deletePrecMock = vi.fn().mockResolvedValue(true)
-    const updatePrecMock = vi.fn().mockResolvedValue({})
-
-    vi.spyOn(pb, 'collection').mockImplementation((col: string) => {
-      if (col === 'produtos') {
-        return {
-          delete: deleteCompostoMock,
-        } as any
-      }
-      if (col === 'prec_produtos') {
-        return {
-          getList: vi.fn().mockResolvedValue({
-            items: [{ id: 'sombra_sem_aprovados', origem_id: 'prod_excluido_1', status: 'ativo' }],
-          }),
-          delete: deletePrecMock,
-          update: updatePrecMock,
-        } as any
-      }
-      if (col === 'prec_precificacoes') {
-        return {
-          getList: vi.fn().mockResolvedValue({ items: [], totalItems: 0 }),
-        } as any
-      }
-      if (col === 'prec_matriz_classificacoes') {
-        return {
-          getList: vi.fn().mockResolvedValue({ items: [], totalItems: 0 }),
-        } as any
-      }
-      return {} as any
-    })
+  // ETAPA 3 (v0.0.359+): a exclusão NÃO usa mais pb.collection('produtos').delete
+  // nem poda local em prec_produtos — passa pela rota do servidor
+  // POST /backend/v1/produtos/excluir (pocketbase/hooks/produtos_excluir.js),
+  // que faz transação, backup em backup_remocoes e limpa espelho/cenários/kits.
+  it('excluir composto deve chamar a rota do servidor /backend/v1/produtos/excluir e NÃO tocar pb.collection diretamente', async () => {
+    const collectionSpy = vi.spyOn(pb, 'collection')
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ excluidos: 1, kits_alterados: [], erros: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
 
     const result = await produtosCompostosService.delete('prod_excluido_1')
 
     expect(result).toBe(true)
-    expect(deletePrecMock).toHaveBeenCalledWith('sombra_sem_aprovados')
-    expect(updatePrecMock).not.toHaveBeenCalled()
-    expect(deleteCompostoMock).toHaveBeenCalledWith('prod_excluido_1')
+    // Rota do servidor chamada com o id no corpo
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/backend/v1/produtos/excluir'),
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ ids: ['prod_excluido_1'] }),
+      }),
+    )
+    // Exclusão direta no cliente PocketBase NUNCA acontece
+    expect(collectionSpy).not.toHaveBeenCalledWith('produtos')
   })
 
-  it('excluir composto COM cenários aprovados deve desativar (status=inativo) a sombra para preservar histórico', async () => {
-    const deleteCompostoMock = vi.fn().mockResolvedValue(true)
-    const deletePrecMock = vi.fn().mockResolvedValue(true)
-    const updatePrecMock = vi.fn().mockResolvedValue({})
+  it('excluir composto com erro reportado pela rota (ex.: sem permissão) deve propagar a mensagem e NÃO retornar true', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          excluidos: 0,
+          kits_alterados: [],
+          erros: [
+            { id: 'prod_excluido_2', mensagem: 'Apenas admin ou gestor pode excluir produtos.' },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    )
+    vi.stubGlobal('fetch', fetchMock)
 
-    vi.spyOn(pb, 'collection').mockImplementation((col: string) => {
-      if (col === 'produtos') {
-        return {
-          delete: deleteCompostoMock,
-        } as any
-      }
-      if (col === 'prec_produtos') {
-        return {
-          getList: vi.fn().mockResolvedValue({
-            items: [{ id: 'sombra_com_aprovados', origem_id: 'prod_excluido_2', status: 'ativo' }],
-          }),
-          delete: deletePrecMock,
-          update: updatePrecMock,
-        } as any
-      }
-      if (col === 'prec_precificacoes') {
-        return {
-          getList: vi.fn().mockResolvedValue({
-            items: [{ id: 'prec_aprovada_1', status: 'aprovada', preco_aprovado: 29.9 }],
-            totalItems: 1,
-          }),
-        } as any
-      }
-      if (col === 'prec_matriz_classificacoes') {
-        return {
-          getList: vi.fn().mockResolvedValue({ items: [], totalItems: 0 }),
-        } as any
-      }
-      return {} as any
-    })
-
-    const result = await produtosCompostosService.delete('prod_excluido_2')
-
-    expect(result).toBe(true)
-    // NÃO deve deletar para não perder histórico/cascade
-    expect(deletePrecMock).not.toHaveBeenCalled()
-    // DEVE desativar imediatamente
-    expect(updatePrecMock).toHaveBeenCalledWith('sombra_com_aprovados', { status: 'inativo' })
-    expect(deleteCompostoMock).toHaveBeenCalledWith('prod_excluido_2')
+    await expect(produtosCompostosService.delete('prod_excluido_2')).rejects.toThrow(
+      'Apenas admin ou gestor pode excluir produtos.',
+    )
   })
 
-  it('sync e podarOrfaosPrecificacao removem sombras de produtos deletados mas NÃO tocam em produtos_base', async () => {
-    const deletePrecMock = vi.fn().mockResolvedValue(true)
-    const updatePrecMock = vi.fn().mockResolvedValue({})
-    const deleteProdutosBaseMock = vi.fn().mockResolvedValue(true)
-
-    const sombrasNoBanco = [
-      { id: 'prec_orfao_1', origem_id: 'prod_deletado_antigo', status: 'ativo' },
-      { id: 'prec_vivo_1', origem_id: 'prod_vivo_999', status: 'ativo' },
-    ]
-
-    vi.spyOn(pb, 'collection').mockImplementation((col: string) => {
-      if (col === 'produtos') {
-        return {
-          getFullList: vi.fn().mockResolvedValue([{ id: 'prod_vivo_999' }]),
-        } as any
-      }
-      if (col === 'prec_produtos') {
-        return {
-          getFullList: vi.fn().mockResolvedValue(sombrasNoBanco),
-          delete: deletePrecMock,
-          update: updatePrecMock,
-        } as any
-      }
-      if (col === 'produtos_base') {
-        return {
-          delete: deleteProdutosBaseMock,
-        } as any
-      }
-      if (col === 'prec_precificacoes') {
-        return {
-          getList: vi.fn().mockResolvedValue({ items: [], totalItems: 0 }),
-        } as any
-      }
-      if (col === 'prec_matriz_classificacoes') {
-        return {
-          getList: vi.fn().mockResolvedValue({ items: [], totalItems: 0 }),
-        } as any
-      }
-      return {} as any
-    })
+  // ETAPA 3: podarOrfaosPrecificacao virou no-op (assino-compatível) — a limpeza
+  // de sombras órfãs é feita pela rota do servidor, com backup em backup_remocoes.
+  it('podarOrfaosPrecificacao é no-op: retorna contagem zero e não consulta nem apaga nada', async () => {
+    const collectionSpy = vi.spyOn(pb, 'collection')
 
     const resultadoPoda = await produtosCompostosService.podarOrfaosPrecificacao()
 
-    // Órfão prod_deletado_antigo foi podado
-    expect(resultadoPoda.removidos).toBe(1)
-    expect(deletePrecMock).toHaveBeenCalledWith('prec_orfao_1')
-    // Produto vivo não foi tocado
-    expect(deletePrecMock).not.toHaveBeenCalledWith('prec_vivo_1')
-    // produtos_base de aquisição/revenda NUNCA é tocado pela poda
-    expect(deleteProdutosBaseMock).not.toHaveBeenCalled()
+    expect(resultadoPoda).toEqual({ removidos: 0, desativados: 0 })
+    expect(collectionSpy).not.toHaveBeenCalled()
   })
-
   it('quando um produto é recriado após ter sido inativado, sync reativa o espelho preservando cenários anteriores', async () => {
     const mockProdutoRecriado = {
       id: 'prod_recriado_1',
