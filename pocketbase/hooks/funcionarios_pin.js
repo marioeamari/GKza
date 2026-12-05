@@ -7,19 +7,31 @@
 // (pocketbase/hooks/ponto_api.js) compara o hash do PIN digitado com o hash
 // salvo — o PIN nunca sai em resposta de API.
 //
+// CORREÇÃO (create): no onRecordCreateRequest o e.record.id ainda está vazio
+// antes do save. Se o id estiver vazio, define-se um id aqui (mesmo formato de
+// id do PocketBase: 15 caracteres minúsculos/dígitos) e só então calcula-se o
+// hash. Assim o hash gravado é sha256(id + ':' + pin), igual ao do login.
+//
+// PIN já no formato de hash (64 hex) vindo do corpo é IGNORADO: não é
+// re-hasheado nem gravado. No create ele vira vazio; no update mantém o
+// valor atual do banco.
+//
 // IMPORTANTÍSSIMO (JSVM): callbacks rodam em pool separado — TODA a lógica
 // vive inline no callback (sem require de __hooks, sem declarações de topo
 // compartilhadas). Body lido com e.requestInfo().body || {} (e.readBody não
 // existe no JSVM).
 //
-// Como distinguir "PIN definido/trocado" de "qualquer outro update": a tela
-// de Funcionários envia pin SOMENTE quando o usuário digitou um novo; quando
-// deixa em branco o campo nem vai no corpo (e, por compatibilidade, um
-// pin: '' no corpo também é tratado como "sem troca"). Então:
-//   - create com pin não vazio  → grava hash
-//   - update com pin não vazio  → grava hash (troca)
-//   - pin vazio / ausente       → mantém o valor atual (não zera o PIN)
+// Regras de troca:
+//   - create com pin não vazio (texto puro) → grava hash com o id definido
+//   - update com pin não vazio (texto puro) → grava hash (troca)
+//   - pin vazio / ausente / formato de hash → mantém o valor atual do banco
 onRecordCreateRequest((e) => {
+  if (!e.record.id) {
+    e.record.set(
+      'id',
+      $security.randomStringWithAlphabet(15, 'abcdefghijklmnopqrstuvwxyz0123456789'),
+    )
+  }
   let pin = ''
   try {
     const body = (e.requestInfo() && e.requestInfo().body) || {}
@@ -28,8 +40,10 @@ onRecordCreateRequest((e) => {
     pin = ''
   }
   if (!pin) pin = String((e.record && e.record.getString('pin')) || '').trim()
-  if (pin) {
-    // Em create o id já existe no record antes do save.
+  // Já é hash (64 hexadecimais) → ignorado, nunca hasheado de novo.
+  if (/^[a-f0-9]{64}$/i.test(pin)) {
+    e.record.set('pin', '')
+  } else if (pin) {
     e.record.set('pin', $security.sha256(e.record.id + ':' + pin))
   }
   e.next()
@@ -43,11 +57,18 @@ onRecordUpdateRequest((e) => {
   } catch (_) {
     pin = ''
   }
-  if (pin) {
-    // TROCA de PIN vinda da tela: grava o hash; o id do registro é o do
-    // funcionário existente.
+  if (pin && !/^[a-f0-9]{64}$/i.test(pin)) {
+    // TROCA de PIN vinda da tela: grava o hash com o id do funcionário existente.
     e.record.set('pin', $security.sha256(e.record.id + ':' + pin))
+  } else {
+    // pin vazio/ausente/formato de hash: mantém o que está no banco.
+    let atual = ''
+    try {
+      atual = $app.findRecordById('funcionarios', e.record.id).getString('pin') || ''
+    } catch (_) {
+      atual = ''
+    }
+    e.record.set('pin', atual)
   }
-  // pin vazio/ausente no corpo: mantém o que está no banco (não zera o PIN).
   e.next()
 }, 'funcionarios')
