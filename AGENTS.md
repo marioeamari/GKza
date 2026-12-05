@@ -1,0 +1,10 @@
+# AGENTS.md — ERP GKza
+
+## Regra de testes de regressão (obrigatória em toda sessão)
+
+- Todo bug corrigido ganha um teste de regressão que reproduz o bug: o teste deve falhar com o código antigo e passar com a correção. Nome do teste: 'regressão: <descrição curta do bug> (vX.Y.Z)'.
+- Toda instrução nova concluída ganha testes das regras de negócio que ela criou.
+- Testes ficam AO LADO do arquivo testado (src/\*\*/arquivo.test.ts) ou em pocketbase/tests/ para hooks do servidor. Nunca na pasta tests/ da raiz (ela fica fora do contexto da Skip).
+- É PROIBIDO apagar, pular (.skip), comentar ou afrouxar um teste existente para fazer a suíte passar. Se um teste antigo ficou errado por uma mudança pedida, ajustar o teste e explicar o motivo no resumo.
+- Antes de concluir qualquer pedido: rodar npm run test e npm run build; os dois têm que passar. No resumo final, informar: testes criados, total de testes e total de falhas (deve ser zero).
+- Registrar cada teste de regressão em REGRESSOES.md: data, versão, bug, arquivo do teste.
