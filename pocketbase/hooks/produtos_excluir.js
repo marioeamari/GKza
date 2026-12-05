@@ -1,7 +1,7 @@
 // Exclusão completa de produto (prec_produtos) com backup em backup_remocoes.
 // ETAPA 3 — spec prescritivo do usuário. AJUSTES PRÉ-4 (desempenho):
-//   - prec_kits, prec_triagem_grupos e orcamento_itens são lidos UMA VEZ por
-//     chamada (paginação até o fim, SEM teto de 5000/10000) ANTES do laço de
+//   - prec_kits, prec_triagem_grupos, orcamento_itens e kit_pedidos são lidos
+//     UMA VEZ por chamada (paginação até o fim, SEM teto de 5000/10000) ANTES do laço de
 //     ids, e a lista é reaproveitada em memória para todos os ids — a cópia é
 //     atualizada em memória quando um registro muda (kit apagado, item sem
 //     mais vínculos etc.). A transação continua sendo POR PRODUTO.
@@ -142,6 +142,7 @@ routerAdd(
     const todosKits = lerTudo('prec_kits', '', {})
     const grupos = lerTudo('prec_triagem_grupos', '', {})
     const itensOrc = lerTudo('orcamento_itens', '', {})
+    const pedidosKit = lerTudo('kit_pedidos', '', {})
 
     const kitsAlterados = []
     const vistosKits = {}
@@ -314,17 +315,11 @@ routerAdd(
             tx.save(item)
           }
 
-          // 3d. kit_pedidos.produto_referencia — deixar vazio
-          const pedidos = tx.findRecordsByFilter(
-            'kit_pedidos',
-            'produto_referencia = {:p}',
-            '',
-            5000,
-            0,
-            { p: id },
-          )
-          for (let i = 0; i < pedidos.length; i++) {
-            const pedido = pedidos[i]
+          // 3d. kit_pedidos.produto_referencia — deixar vazio (cópia em
+          // memória; o set já deixa a cópia atualizada para o próximo id)
+          for (let i = 0; i < pedidosKit.length; i++) {
+            const pedido = pedidosKit[i]
+            if (pedido.getString('produto_referencia') !== id) continue
             gravarBackup(tx, 'kit_pedidos', pedido.id, pedido)
             pedido.set('produto_referencia', '')
             tx.save(pedido)
