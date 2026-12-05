@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CheckCircle2, ExternalLink, X } from 'lucide-react'
+import { CheckCircle2, ExternalLink, Trash2, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -48,6 +48,9 @@ interface TriagemDetalheDialogProps {
   onClose: () => void
   /** Url da foto do produto (thumb); ausente = placeholder. */
   getUrlImagem?: GetFileUrlFn
+  /** Exclusão completa (ETAPA 3): visível só para admin/gestor. */
+  podeExcluir?: boolean
+  onExcluir?: (avaliacao: TriagemAvaliacao) => void
 }
 
 /**
@@ -59,6 +62,8 @@ export function TriagemDetalheDialog({
   avaliacao,
   onClose,
   getUrlImagem,
+  podeExcluir = false,
+  onExcluir,
 }: TriagemDetalheDialogProps) {
   const navigate = useNavigate()
   const botaoRetomarRef = useRef<HTMLButtonElement>(null)
@@ -177,6 +182,21 @@ export function TriagemDetalheDialog({
                   ))}
                 </ul>
               </div>
+            )}
+
+            {podeExcluir && onExcluir && avaliacao && (
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-4 w-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onExcluir(avaliacao)
+                }}
+              >
+                <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
+                Excluir produto
+              </Button>
             )}
 
             {urlRetomar && chavePendente && (

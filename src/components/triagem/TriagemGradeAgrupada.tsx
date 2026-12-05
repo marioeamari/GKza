@@ -60,6 +60,9 @@ export interface TriagemGradeAgrupadaProps {
   onDesagruparTudo: (grupoId: string) => void
   aoSoltar: (arrastadoKey: string, alvoKey: string, zona: ZonaSoltar) => void
   getUrlImagem?: GetFileUrlFn
+  /** Exclusão completa (ETAPA 3): visível só para admin/gestor. */
+  podeExcluir?: boolean
+  onExcluir?: (avaliacao: TriagemAvaliacao) => void
 }
 
 /** Rótulo dos botões da base: tooltip (title) e aria-label usam o mesmo texto. */
@@ -82,6 +85,8 @@ export function TriagemGradeAgrupada({
   onDesagruparTudo,
   aoSoltar,
   getUrlImagem,
+  podeExcluir = false,
+  onExcluir,
 }: TriagemGradeAgrupadaProps) {
   const arrasto = useArrastoGrade(aoSoltar)
   if (posicoes.length === 0) {
@@ -124,6 +129,8 @@ export function TriagemGradeAgrupada({
                 onAbrir={onAbrir}
                 getUrlImagem={getUrlImagem}
                 cliqueSuprimido={arrasto.suprimirClique}
+                podeExcluir={podeExcluir}
+                onExcluir={onExcluir}
               />
             ) : (
               <CardGrupo
@@ -138,6 +145,8 @@ export function TriagemGradeAgrupada({
                 onAbrir={onAbrir}
                 getUrlImagem={getUrlImagem}
                 cliqueSuprimido={arrasto.suprimirClique}
+                podeExcluir={podeExcluir}
+                onExcluir={onExcluir}
               />
             )}
           </div>
@@ -186,12 +195,16 @@ function CardSolto({
   getUrlImagem,
   cliqueSuprimido,
   alca,
+  podeExcluir = false,
+  onExcluir,
 }: {
   avaliacao?: TriagemAvaliacao
   onAbrir: (avaliacao: TriagemAvaliacao) => void
   getUrlImagem?: GetFileUrlFn
   cliqueSuprimido: () => boolean
   alca?: ReactNode
+  podeExcluir?: boolean
+  onExcluir?: (avaliacao: TriagemAvaliacao) => void
 }) {
   if (!avaliacao) return null
   return (
@@ -202,6 +215,8 @@ function CardSolto({
         if (!cliqueSuprimido()) onAbrir(av)
       }}
       getUrlImagem={getUrlImagem}
+      podeExcluir={podeExcluir}
+      onExcluir={onExcluir}
     />
   )
 }
@@ -220,6 +235,8 @@ function CardGrupo({
   getUrlImagem,
   cliqueSuprimido,
   alca,
+  podeExcluir = false,
+  onExcluir,
 }: {
   grupo?: TriagemGrupo
   avaliacaoPorId: Map<string, TriagemAvaliacao>
@@ -232,6 +249,8 @@ function CardGrupo({
   getUrlImagem?: GetFileUrlFn
   cliqueSuprimido: () => boolean
   alca?: ReactNode
+  podeExcluir?: boolean
+  onExcluir?: (avaliacao: TriagemAvaliacao) => void
 }) {
   const [editandoTitulo, setEditandoTitulo] = useState(false)
   const [rascunhoTitulo, setRascunhoTitulo] = useState('')
@@ -326,6 +345,8 @@ function CardGrupo({
               else onTrazerParaFrente(grupo.id, av.produto.id)
             }}
             getUrlImagem={getUrlImagem}
+            podeExcluir={podeExcluir}
+            onExcluir={onExcluir}
           />
         )}
 

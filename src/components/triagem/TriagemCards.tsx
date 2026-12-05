@@ -1,5 +1,6 @@
 import { useContext, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { Trash2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -232,12 +233,17 @@ export function TriagemCardProduto({
   onAbrir,
   getUrlImagem,
   alca,
+  podeExcluir = false,
+  onExcluir,
 }: {
   avaliacao: TriagemAvaliacao
   onAbrir: (av: TriagemAvaliacao) => void
   getUrlImagem?: GetFileUrlFn
   /** Alça de arraste opcional (grip), renderizada no canto superior esquerdo. */
   alca?: ReactNode
+  /** Exclusão completa (ETAPA 3): visível só para admin/gestor. */
+  podeExcluir?: boolean
+  onExcluir?: (avaliacao: TriagemAvaliacao) => void
 }) {
   const p = avaliacao.produto
   const urlImagem = getUrlImagem?.(p)
@@ -313,6 +319,22 @@ export function TriagemCardProduto({
           >
             Ver detalhe
           </Button>
+          {podeExcluir && onExcluir && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs text-red-600 hover:bg-red-50 hover:text-red-700"
+              onClick={(e) => {
+                e.stopPropagation()
+                onExcluir(avaliacao)
+              }}
+              aria-label={`Excluir produto ${p.nome}`}
+              title="Excluir produto (com backup no servidor)"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Excluir produto
+            </Button>
+          )}
           {urlRetomar && (
             <a
               href={urlRetomar}

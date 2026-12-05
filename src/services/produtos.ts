@@ -1,6 +1,7 @@
 import pb from '@/lib/pocketbase/client'
 import { withRetry } from '@/lib/pocketbase/retry'
 import { invalidarCacheTriagem } from '@/services/triagem'
+import { excluirProdutos } from '@/services/produtosExcluir'
 import type {
   ProdutoBaseRecord,
   ProdutoBaseTipo,
@@ -255,107 +256,32 @@ export const produtosCompostosService = {
   },
 
   async delete(id: string): Promise<boolean> {
-    // Ao excluir/desativar um produto composto, sincronizar o registro correspondente
-    // em prec_produtos imediatamente na mesma operação:
-    // Se possuir cenários de precificação aprovados ou vínculos de canal, desativa (status='inativo')
-    // para preservar o histórico e links caso seja recriado depois; caso contrário, remove.
+    // ETAPA 3: exclusão passa pela MESMA rota do servidor usada pela Triagem
+    // (POST /backend/v1/produtos/excluir): transação, backup em backup_remocoes
+    // (motivo 'exclusao_produto'), limpeza de cenários/canais/kits/orçamentos.
+    // O hook exige role admin/gestor (403 para os demais) e o espelho em
+    // prec_produtos (origem_id = produto) é apagado pelo próprio hook.
     try {
-      const precs = await pb.collection('prec_produtos').getList(1, 50, {
-        filter: pb.filter('origem_id = {:id}', { id }),
-      })
-      for (const prec of precs.items) {
-        let temAprovadosOuVinculos = false
-        try {
-          const [precsAprovadas, matriz] = await Promise.all([
-            pb.collection('prec_precificacoes').getList(1, 1, {
-              filter: pb.filter('produto = {:p} && (status = "aprovada" || preco_aprovado > 0)', {
-                p: prec.id,
-              }),
-            }),
-            pb.collection('prec_matriz_classificacoes').getList(1, 1, {
-              filter: pb.filter('produto = {:p}', { p: prec.id }),
-            }),
-          ])
-          temAprovadosOuVinculos = precsAprovadas.totalItems > 0 || matriz.totalItems > 0
-        } catch (e) {
-          console.warn(
-            '[produtosCompostosService.delete] Erro ao verificar vínculos de precificação:',
-            e,
-          )
-        }
-
-        if (temAprovadosOuVinculos) {
-          if (prec.status !== 'inativo') {
-            await pb.collection('prec_produtos').update(prec.id, { status: 'inativo' })
-          }
-        } else {
-          await pb.collection('prec_produtos').delete(prec.id)
-        }
+      const res = await excluirProdutos([id])
+      if (res.erros.length > 0) {
+        throw new Error(res.erros.map((e) => e.mensagem).join('; '))
       }
+      invalidarCacheTriagem()
+      return true
     } catch (e) {
-      console.warn(
-        '[produtosCompostosService.delete] Erro ao tratar prec_produtos correspondente:',
-        e,
-      )
+      console.warn('[produtosCompostosService.delete] Falha na exclusão via rota:', e)
+      throw e
     }
-
-    const ok = await pb.collection('produtos').delete(id)
-    invalidarCacheTriagem()
-    return ok
   },
 
   /**
-   * Poda registros órfãos em prec_produtos (origem_id sem correspondente em produtos).
-   * Registros com histórico aprovado ou vínculos de canal são desativados (status='inativo');
-   * sem vínculos são removidos. produtos_base de catálogo permanece intocado.
+   * ETAPA 3: poda própria foi REMOVIDA — toda exclusão de espelho/registros de
+   * precificação passa pela rota do servidor (POST /backend/v1/produtos/excluir),
+   * que faz backup em backup_remocoes antes de apagar. Mantida como no-op para
+   * compatibilidade de assinatura com chamadores existentes.
    */
   async podarOrfaosPrecificacao(): Promise<{ removidos: number; desativados: number }> {
-    let removidos = 0
-    let desativados = 0
-    try {
-      const precs = await pb.collection('prec_produtos').getFullList({
-        filter: 'origem_id != ""',
-      })
-      if (!precs || precs.length === 0) return { removidos, desativados }
-
-      const produtosVivos = await pb.collection('produtos').getFullList({ fields: 'id' })
-      const idsVivosSet = new Set(produtosVivos.map((p) => p.id))
-
-      for (const prec of precs) {
-        if (!prec.origem_id || idsVivosSet.has(prec.origem_id)) continue
-
-        // É uma sombra órfã: verificar histórico aprovado e vínculos
-        let temAprovadosOuVinculos = false
-        try {
-          const [precsAprovadas, matriz] = await Promise.all([
-            pb.collection('prec_precificacoes').getList(1, 1, {
-              filter: pb.filter('produto = {:p} && (status = "aprovada" || preco_aprovado > 0)', {
-                p: prec.id,
-              }),
-            }),
-            pb.collection('prec_matriz_classificacoes').getList(1, 1, {
-              filter: pb.filter('produto = {:p}', { p: prec.id }),
-            }),
-          ])
-          temAprovadosOuVinculos = precsAprovadas.totalItems > 0 || matriz.totalItems > 0
-        } catch {
-          /* intentionally ignored */
-        }
-
-        if (temAprovadosOuVinculos) {
-          if (prec.status !== 'inativo') {
-            await pb.collection('prec_produtos').update(prec.id, { status: 'inativo' })
-            desativados++
-          }
-        } else {
-          await pb.collection('prec_produtos').delete(prec.id)
-          removidos++
-        }
-      }
-    } catch (e) {
-      console.warn('[produtosCompostosService.podarOrfaosPrecificacao] Falha na poda:', e)
-    }
-    return { removidos, desativados }
+    return { removidos: 0, desativados: 0 }
   },
 
   /**

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { RefreshCw, Trash2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/PageHeader'
@@ -12,7 +12,10 @@ import {
 } from '@/components/triagem/TriagemCards'
 import { TriagemGradeAgrupada } from '@/components/triagem/TriagemGradeAgrupada'
 import { TriagemDetalheDialog } from '@/components/triagem/TriagemDetalheDialog'
-import { carregarFontesTriagem } from '@/services/triagem'
+import { TriagemExcluirProdutoDialog } from '@/components/triagem/TriagemExcluirProdutoDialog'
+import { carregarFontesTriagem, invalidarCacheTriagem } from '@/services/triagem'
+import { excluirProdutos, type ExclusaoResultado } from '@/services/produtosExcluir'
+import { useAuth } from '@/contexts/AuthContext'
 import { precificacaoService } from '@/services/precificacao'
 import { TriagemIconesContext } from '@/components/triagem/triagemIconesContext'
 import {
@@ -54,7 +57,12 @@ export default function TriagemProdutosPage() {
   })
   const [canais, setCanais] = useState<CanalLite[]>([])
   const [mapaCanais, setMapaCanais] = useState<MapaPrecoPorProdCanal>({})
+  const [alvoExclusao, setAlvoExclusao] = useState<TriagemAvaliacao | null>(null)
   const { toast } = useToast()
+  const { user } = useAuth()
+  // ETAPA 3 — Parte 2: botão Excluir só para admin/gestor (campo role;
+  // NUNCA user.perfil). A rota do servidor também devolve 403 para os demais.
+  const podeExcluir = user?.role === 'admin' || user?.role === 'gestor'
 
   // Canais de venda ativos + classificação oficial (mesmo mapa da Matriz).
   // Falha aqui não derruba a triagem: só os círculos ficam sem dados.
@@ -208,6 +216,8 @@ export default function TriagemProdutosPage() {
             avaliacaoPorId={avaliacaoPorId}
             grupos={grupos.gruposVisiveis}
             onAbrir={setSelecionado}
+            podeExcluir={podeExcluir}
+            onExcluir={podeExcluir ? (av) => setAlvoExclusao(av) : undefined}
             onTitulo={grupos.renomearGrupo}
             onTrazerParaFrente={grupos.trazerFrente}
             onNavegar={grupos.girar}
@@ -224,8 +234,37 @@ export default function TriagemProdutosPage() {
           avaliacao={selecionado}
           onClose={() => setSelecionado(null)}
           getUrlImagem={urlImagemProdutoTriagem}
+          podeExcluir={podeExcluir}
+          onExcluir={(av) => setAlvoExclusao(av)}
         />
       </TriagemIconesContext.Provider>
+
+      {/* ETAPA 3 — Parte 2: exclusão completa (diálogo pede SKU; prévia só
+          quando abre; kits_alterados mostrados após o sucesso). */}
+      <TriagemExcluirProdutoDialog
+        produto={
+          alvoExclusao
+            ? {
+                id: alvoExclusao.produto.id,
+                sku: alvoExclusao.produto.sku,
+                nome: alvoExclusao.produto.nome,
+              }
+            : null
+        }
+        onClose={() => setAlvoExclusao(null)}
+        onExcluido={(resultado: ExclusaoResultado) => {
+          setSelecionado(null)
+          // card sai da tela: invalida o cache da Triagem e recarrega
+          invalidarCacheTriagem()
+          void carregar()
+          if (resultado.kits_alterados.length > 0) {
+            // diálogo PERMANECE aberto mostrando a lista de kits p/ revisão
+          } else {
+            setAlvoExclusao(null)
+            toast({ title: 'Produto excluído com backup no servidor.' })
+          }
+        }}
+      />
     </div>
   )
 }
