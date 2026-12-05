@@ -147,24 +147,23 @@ export default function PrecificacaoProdutos() {
       setCanais(canaisList)
       setProdutosBaseLista(pBaseList)
 
-      // Carregar prec_kits vinculados para kits e combos
+      // Carregar prec_kits vinculados para kits e combos.
+      // UMA única consulta de prec_kits (id, produto_pai, itens, custos_adicionais)
+      // alimenta o mapa local — antes eram N consultas (uma por kit), o que
+      // estourava o rate limit do servidor com HTTP 429.
       const kitsOuCombos = filtrarApenasKitsECombos(prods)
+      const mapa: Record<string, PrecKitRecord> = {}
       if (kitsOuCombos.length > 0) {
-        const mapa: Record<string, PrecKitRecord> = {}
-        await Promise.all(
-          kitsOuCombos.map(async (k) => {
-            try {
-              const kitRec = await precificacaoService.getKitByProdutoPai(k.id)
-              if (kitRec) mapa[k.id] = kitRec
-            } catch (err) {
-              console.warn(`Erro ao carregar prec_kit para ${k.id}:`, err)
-            }
-          }),
-        )
-        setKitsMap(mapa)
-      } else {
-        setKitsMap({})
+        try {
+          const todosKits = await precificacaoService.listKitsMinimos()
+          for (const kit of todosKits) {
+            if (kit.produto_pai) mapa[kit.produto_pai] = kit as PrecKitRecord
+          }
+        } catch (err) {
+          console.warn('Erro ao carregar prec_kits:', err)
+        }
       }
+      setKitsMap(mapa)
     } catch (err) {
       console.error('Erro ao carregar produtos:', err)
     } finally {

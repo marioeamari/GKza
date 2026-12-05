@@ -29,6 +29,32 @@ import type {
 
 const DURACAO_CACHE_MS = 60_000
 
+/**
+ * Executa uma consulta de leitura da carga da Triagem com retry curto quando o
+ * servidor responde 429 (Too Many Requests). A carga inicial dispara ~8
+ * consultas em Promise.all; se sobrepuserem outra carga (remount/navegação
+ * rápida), algumas podem cair no rate limit — a consulta é refeita 2 vezes
+ * (espera de 300ms e 900ms) antes de propagar o erro.
+ */
+async function comRetry429<T>(consulta: () => Promise<T>): Promise<T> {
+  const esperasMs = [300, 900]
+  for (let tentativa = 0; ; tentativa++) {
+    try {
+      return await consulta()
+    } catch (err) {
+      const status =
+        (err as { status?: number; response?: { status?: number } })?.status ??
+        (err as { response?: { status?: number } })?.response?.status
+      const podeTentar = tentativa < esperasMs.length && (status === 429 || status === undefined)
+      if (!podeTentar) throw err
+      console.warn(
+        `[Triagem] Consulta recebeu ${status === 429 ? 'HTTP 429' : 'erro de rede'}; tentando novamente em ${esperasMs[tentativa]}ms...`,
+      )
+      await new Promise((r) => setTimeout(r, esperasMs[tentativa]))
+    }
+  }
+}
+
 type FontesTriagem = {
   produtos: TriagemProdutoInput[]
   fontes: TriagemFontes
@@ -53,62 +79,78 @@ export async function carregarFontesTriagem(): Promise<FontesTriagem> {
 async function carregarFontesTriagemDoBanco(): Promise<FontesTriagem> {
   const [produtos, produtosBase, canais, cenarios, matriz, orcamentoItens, orcamentos, kits] =
     await Promise.all([
-      pb
-        .collection('prec_produtos')
-        .getFullList<
-          Pick<
-            PrecProdutoRecord,
-            | 'id'
-            | 'nome'
-            | 'sku'
-            | 'tipo'
-            | 'categoria'
-            | 'status'
-            | 'imagem'
-            | 'origem_id'
-            | 'base_origem'
-            | 'fornecedor_produto'
-            | 'composicao'
-            | 'created'
-            | 'updated'
-          > & { expand?: { fornecedor_produto?: { imagem?: string } } }
-        >({
-          sort: 'nome',
-          // Espelhos inativos não aparecem na Triagem (filtro no servidor).
-          filter: pb.filter('status != {:v}', { v: 'inativo' }),
-          expand: 'fornecedor_produto',
-          fields:
-            'id,nome,sku,tipo,categoria,status,imagem,origem_id,base_origem,fornecedor_produto,composicao,created,updated,expand.fornecedor_produto.imagem',
-        }),
-      pb
-        .collection('produtos_base')
-        .getFullList<{ id: string; nome?: string }>({ fields: 'id,nome' }),
+      comRetry429(() =>
+        pb
+          .collection('prec_produtos')
+          .getFullList<
+            Pick<
+              PrecProdutoRecord,
+              | 'id'
+              | 'nome'
+              | 'sku'
+              | 'tipo'
+              | 'categoria'
+              | 'status'
+              | 'imagem'
+              | 'origem_id'
+              | 'base_origem'
+              | 'fornecedor_produto'
+              | 'composicao'
+              | 'created'
+              | 'updated'
+            > & { expand?: { fornecedor_produto?: { imagem?: string } } }
+          >({
+            sort: 'nome',
+            // Espelhos inativos não aparecem na Triagem (filtro no servidor).
+            filter: pb.filter('status != {:v}', { v: 'inativo' }),
+            expand: 'fornecedor_produto',
+            fields:
+              'id,nome,sku,tipo,categoria,status,imagem,origem_id,base_origem,fornecedor_produto,composicao,created,updated,expand.fornecedor_produto.imagem',
+          }),
+      ),
+      comRetry429(() =>
+        pb
+          .collection('produtos_base')
+          .getFullList<{ id: string; nome?: string }>({ fields: 'id,nome' }),
+      ),
       // Nomes de canal para os rótulos — substitui o expand 'canal' dos cenários.
-      pb.collection('prec_canais').getFullList<{ id: string; nome?: string }>({
-        fields: 'id,nome',
-      }),
-      pb.collection('prec_precificacoes').getFullList<TriagemCenarioInput>({
-        fields: 'id,produto,canal,status,preco_aprovado,aprovado_em,updated,created,modalidade',
-      }),
-      pb.collection('prec_matriz_classificacoes').getFullList<TriagemMatrizInput>({
-        fields: 'id,produto,canal,legenda,expand.legenda.nome,expand.legenda.ativo',
-        expand: 'legenda',
-      }),
-      pb.collection('orcamento_itens').getFullList<
-        Pick<TriagemOrcamentoItemInput, 'id' | 'orcamento' | 'quantidade'> & {
-          produtos_canais?: Record<string, { produto_id?: string } | undefined>
-        }
-      >({ fields: 'id,orcamento,produtos_canais,quantidade' }),
-      pb
-        .collection('orcamentos')
-        .getFullList<
-          Pick<TriagemOrcamentoInput, 'id' | 'codigo' | 'cliente_nome' | 'created' | 'status'>
-        >({ fields: 'id,codigo,cliente_nome,created,status' }),
-      pb.collection('prec_kits').getFullList<{
-        id: string
-        produto_pai?: string
-        itens?: Array<{ produto_id?: string; qtd?: number }>
-      }>({ fields: 'id,produto_pai,itens' }),
+      comRetry429(() =>
+        pb.collection('prec_canais').getFullList<{ id: string; nome?: string }>({
+          fields: 'id,nome',
+        }),
+      ),
+      comRetry429(() =>
+        pb.collection('prec_precificacoes').getFullList<TriagemCenarioInput>({
+          fields: 'id,produto,canal,status,preco_aprovado,aprovado_em,updated,created,modalidade',
+        }),
+      ),
+      comRetry429(() =>
+        pb.collection('prec_matriz_classificacoes').getFullList<TriagemMatrizInput>({
+          fields: 'id,produto,canal,legenda,expand.legenda.nome,expand.legenda.ativo',
+          expand: 'legenda',
+        }),
+      ),
+      comRetry429(() =>
+        pb.collection('orcamento_itens').getFullList<
+          Pick<TriagemOrcamentoItemInput, 'id' | 'orcamento' | 'quantidade'> & {
+            produtos_canais?: Record<string, { produto_id?: string } | undefined>
+          }
+        >({ fields: 'id,orcamento,produtos_canais,quantidade' }),
+      ),
+      comRetry429(() =>
+        pb
+          .collection('orcamentos')
+          .getFullList<
+            Pick<TriagemOrcamentoInput, 'id' | 'codigo' | 'cliente_nome' | 'created' | 'status'>
+          >({ fields: 'id,codigo,cliente_nome,created,status' }),
+      ),
+      comRetry429(() =>
+        pb.collection('prec_kits').getFullList<{
+          id: string
+          produto_pai?: string
+          itens?: Array<{ produto_id?: string; qtd?: number }>
+        }>({ fields: 'id,produto_pai,itens' }),
+      ),
     ])
 
   const basePorOrigem = new Map<string, { id: string; nome?: string }>()
@@ -197,12 +239,14 @@ async function carregarFontesTriagemDoBanco(): Promise<FontesTriagem> {
   const imagemProdutosPorOrigem = new Map<string, string>()
   const origens = [...new Set(produtos.map((p) => p.origem_id).filter(Boolean))] as string[]
   if (origens.length > 0) {
-    const registrosOrigem = await pb.collection('produtos').getFullList<{
-      id: string
-      imagem?: string
-    }>({
-      fields: 'id,imagem',
-    })
+    const registrosOrigem = await comRetry429(() =>
+      pb.collection('produtos').getFullList<{
+        id: string
+        imagem?: string
+      }>({
+        fields: 'id,imagem',
+      }),
+    )
     for (const ro of registrosOrigem) imagemProdutosPorOrigem.set(ro.id, ro.imagem || '')
   }
 

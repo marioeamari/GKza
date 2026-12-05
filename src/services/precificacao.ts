@@ -219,6 +219,22 @@ export const precificacaoService = {
   },
 
   // KITS
+  /**
+   * Lista mínima de TODOS os prec_kits (id, produto_pai, itens, custos_adicionais)
+   * em UMA única consulta — páginas que precisam do registro de vários kits ao
+   * mesmo tempo (ex.: /precificacao/produtos) usam isto em vez de um
+   * getKitByProdutoPai por kit, que causava rajada de N consultas (HTTP 429).
+   */
+  async listKitsMinimos(): Promise<
+    Array<Pick<PrecKitRecord, 'id' | 'produto_pai' | 'itens' | 'custos_adicionais'>>
+  > {
+    return pb
+      .collection('prec_kits')
+      .getFullList<Pick<PrecKitRecord, 'id' | 'produto_pai' | 'itens' | 'custos_adicionais'>>({
+        fields: 'id,produto_pai,itens,custos_adicionais',
+      })
+  },
+
   async getKitByProdutoPai(produtoPaiId: string): Promise<PrecKitRecord | null> {
     const records = await pb.collection('prec_kits').getList<PrecKitRecord>(1, 1, {
       filter: pb.filter('produto_pai = {:p}', { p: produtoPaiId }),
