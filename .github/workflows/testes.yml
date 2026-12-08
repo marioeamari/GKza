@@ -1,0 +1,59 @@
+# Testes de regressão — Parte C
+# Roda em todo push na main e em todo pull request.
+# Falha (X vermelho no commit / bloqueio de merge no PR) se lint, test ou build falharem.
+# Notificação: o GitHub envia e-mail ao dono do repositório automaticamente em falha de push na main.
+#
+# Nenhuma credencial neste arquivo. Segredos, quando um dia forem necessários,
+# entram apenas como secrets do GitHub (${{ secrets.NOME }}).
+
+name: Testes
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  frontend:
+    name: Lint, Testes e Build (src/**)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar pnpm 10
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Usar Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint (oxlint)
+        run: npm run lint
+
+      - name: Testes (vitest — suíte src/**, sem PocketBase)
+        run: npm run test
+
+      - name: Build (vite)
+        run: npm run build
+
+  # ---------------------------------------------------------------
+  # PENDENTE — Parte D: testes de servidor dos hooks PocketBase
+  # (pocketbase/hooks). A pasta pocketbase/tests/ ainda não existe.
+  # Este job entrará aqui quando a Parte D for implementada; até lá
+  # nada de servidor é executado neste workflow.
+  #
+  # servidor:
+  #   name: Testes de servidor (hooks PocketBase)
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - run: node --test pocketbase/tests/
+  # ---------------------------------------------------------------
