@@ -8,8 +8,10 @@ que reproduz o bug: falha com o código antigo, passa com a correção).
 
 ## Testes de regressão
 
-| Data | Versão | Bug | Arquivo do teste |
-| ---- | ------ | --- | ---------------- |
+| Data       | Versão               | Bug                                                                                                  | Arquivo do teste                                  |
+| ---------- | -------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| 2026-12-08 | v0.0.375+ (servidor) | regressão: visitante sem login não lista funcionários (list de `funcionarios` recusa acesso anônimo) | `pocketbase/tests/funcionarios-regressao.test.ts` |
+| 2026-12-08 | v0.0.375+ (servidor) | regressão: campos ocultos pin e token_sessao nunca aparecem na resposta (migração 0158)              | `pocketbase/tests/funcionarios-regressao.test.ts` |
 
 ## Bugs conhecidos a corrigir
 

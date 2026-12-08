@@ -1,10 +1,11 @@
-# Testes de regressão — Parte C
+# Testes de regressão — Parte C e D
 # Roda em todo push na main e em todo pull request.
-# Falha (X vermelho no commit / bloqueio de merge no PR) se lint, test ou build falharem.
+# Falha (X vermelho no commit / bloqueio de merge no PR) se lint, test, build
+# ou os testes de servidor falharem.
 # Notificação: o GitHub envia e-mail ao dono do repositório automaticamente em falha de push na main.
 #
-# Nenhuma credencial neste arquivo. Segredos, quando um dia forem necessários,
-# entram apenas como secrets do GitHub (${{ secrets.NOME }}).
+# Nenhuma credencial real neste arquivo. As credenciais do superusuário de teste
+# são FALSAS e ficam aqui apenas porque só existem dentro do job efêmero.
 
 name: Testes
 
@@ -44,16 +45,33 @@ jobs:
       - name: Build (vite)
         run: npm run build
 
-  # ---------------------------------------------------------------
-  # PENDENTE — Parte D: testes de servidor dos hooks PocketBase
-  # (pocketbase/hooks). A pasta pocketbase/tests/ ainda não existe.
-  # Este job entrará aqui quando a Parte D for implementada; até lá
-  # nada de servidor é executado neste workflow.
-  #
-  # servidor:
-  #   name: Testes de servidor (hooks PocketBase)
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - run: node --test pocketbase/tests/
-  # ---------------------------------------------------------------
+  servidor:
+    name: Testes de servidor (hooks PocketBase)
+    runs-on: ubuntu-latest
+    env:
+      PB_TEST_PORT: '8090'
+      PB_TEST_ADMIN_EMAIL: teste@example.invalid
+      PB_TEST_ADMIN_SENHA: senha-falsa-de-teste-123
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar pnpm 10
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Usar Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+
+      # O setup baixa o PocketBase na versão fixada em pocketbase/tests/setup.ts
+      # (PB_VERSION), sobe um servidor de teste com migrations e hooks do repo
+      # e o desliga ao final dos testes.
+      - name: Testes de servidor (vitest — pocketbase/tests)
+        run: npx vitest run pocketbase/tests

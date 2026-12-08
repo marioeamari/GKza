@@ -9,6 +9,13 @@
 - Antes de concluir qualquer pedido: rodar npm run test e npm run build; os dois têm que passar. No resumo final, informar: testes criados, total de testes e total de falhas (deve ser zero).
 - Registrar cada teste de regressão em REGRESSOES.md: data, versão, bug, arquivo do teste.
 
+## Ambiente de servidor
+
+- PocketBase usado pelos testes de servidor (pocketbase/tests/): **v0.23.12**, fixada em `pocketbase/tests/setup.ts` (constante `PB_VERSION`). Escolha de LTS compatível com os hooks JSVM usados (`$apis.requireAuth`, `$app.runInTransaction`, `$security.sha256`, `e.requestInfo()`).
+- Versão do PocketBase que o Skip Cloud roda: NÃO confirmada pelo agente. Antes de fechar qualquer mudança de servidor, confirmar a versão real e, se diferente, alinhar `PB_VERSION`.
+- O binário é baixado do GitHub Releases na primeira execução e guardado em cache no diretório temporário do sistema. Nenhuma credencial real: o superusuário de teste usa variáveis `PB_TEST_ADMIN_EMAIL` / `PB_TEST_ADMIN_SENHA` com valores falsos (padrões no próprio setup).
+- Hooks do servidor: o JSVM roda callbacks de router/cron em pool separado; ler o corpo com `e.requestInfo().body` (`readBody` não existe).
+
 ## Notas de ambiente (convenções, não regras da Skip)
 
 - O AGENTS.md não é lido automaticamente pela plataforma Skip no início de cada
