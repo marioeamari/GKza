@@ -1,5 +1,6 @@
 // Helper dos testes de servidor (hooks PocketBase).
-// Baixa o binário do PocketBase na versão fixada (cache), sobe um servidor
+// Baixa o binário do PocketBase na versão fixada (v0.36.0 — mesma linha da
+// versão real do Skip Cloud, ver AGENTS.md), sobe um servidor
 // real com dados temporários, migrations e hooks do repositório, e cria um
 // superusuário de teste com credenciais FALSAS vindas de variáveis de ambiente.
 
@@ -9,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const PB_VERSION = '0.23.12'
+export const PB_VERSION = '0.36.0'
 
 const RAIZ = fileURLToPath(new URL('../../', import.meta.url))
 const MIGRATIONS_DIR = join(RAIZ, 'pocketbase', 'migrations')

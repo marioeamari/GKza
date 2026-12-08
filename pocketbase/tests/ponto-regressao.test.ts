@@ -101,7 +101,7 @@ describe('ponto — rotas de servidor (PIN, readBody, X-Ponto-Token, bloqueio)',
     expect(funcionario.json).not.toHaveProperty('pin')
   }, 60000)
 
-  it('regressão: login do ponto aceita PIN correto e recusa PIN errado (v0.0.366)', async () => {
+  it('regressão: PIN de funcionário criado com id definido casa com o hash do login (v0.0.366)', async () => {
     // PIN errado primeiro (não suja o bloqueio — só 1 tentativa, abaixo das 5).
     const recusa = await api('/backend/v1/ponto/login', {
       metodo: 'POST',
@@ -156,7 +156,7 @@ describe('ponto — rotas de servidor (PIN, readBody, X-Ponto-Token, bloqueio)',
     expect((batida as any).origem).toBe('estacao_qr')
   })
 
-  it('regressão: X-Ponto-Token autentica chamada seguinte; sem header ou token inválido recusa (v0.0.357)', async () => {
+  it('regressão: X-Ponto-Token autentica chamada seguinte, sem header ou token inválido é recusado (v0.0.357)', async () => {
     const login = await api('/backend/v1/ponto/login', {
       metodo: 'POST',
       headers: { 'X-Estacao-Chave': CHAVE_ESTACAO },

@@ -130,7 +130,7 @@ describe('produtos/excluir — exclusão com backup (v0.0.359)', () => {
     producaoId = producao.json.id
   }, 60000)
 
-  it('regressão: prévia de exclusão devolve contagens (v0.0.359)', async () => {
+  it('regressão: prévia de exclusão devolve contagens de cenários e kits (v0.0.359)', async () => {
     const r = await api(`/backend/v1/produtos/excluir/previa?id=${produtoId}`, {
       headers: { Authorization: tokenAdmin },
     })
@@ -140,7 +140,7 @@ describe('produtos/excluir — exclusão com backup (v0.0.359)', () => {
     expect(r.json.kits_como_item).toBe(1)
   })
 
-  it('regressão: exclusão recusada para quem não é admin nem gestor (v0.0.359)', async () => {
+  it('regressão: exclusão de produto é recusada para quem não é admin nem gestor (v0.0.359)', async () => {
     const operador = await api('/backend/v1/produtos/excluir', {
       metodo: 'POST',
       headers: { Authorization: tokenOperador },
@@ -163,7 +163,7 @@ describe('produtos/excluir — exclusão com backup (v0.0.359)', () => {
     expect(gestor.status).toBe(400)
   })
 
-  it('regressão: exclusão grava backup, limpa kits/grupos e preserva produção (v0.0.359)', async () => {
+  it('regressão: exclusão de produto grava backup, limpa kits/grupos e preserva produção (v0.0.359)', async () => {
     const r = await api('/backend/v1/produtos/excluir', {
       metodo: 'POST',
       headers: { Authorization: tokenAdmin },

@@ -8,10 +8,21 @@ que reproduz o bug: falha com o código antigo, passa com a correção).
 
 ## Testes de regressão
 
-| Data       | Versão               | Bug                                                                                                  | Arquivo do teste                                  |
-| ---------- | -------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| 2026-12-08 | v0.0.375+ (servidor) | regressão: visitante sem login não lista funcionários (list de `funcionarios` recusa acesso anônimo) | `pocketbase/tests/funcionarios-regressao.test.ts` |
-| 2026-12-08 | v0.0.375+ (servidor) | regressão: campos ocultos pin e token_sessao nunca aparecem na resposta (migração 0158)              | `pocketbase/tests/funcionarios-regressao.test.ts` |
+| Data       | Versão   | Bug                                                                                                                         | Arquivo do teste                                      |
+| ---------- | -------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| 2026-12-08 | v0.0.354 | regressão: visitante sem login é recusado no list de funcionarios (v0.0.354) — migração 0154 fechou as regras públicas      | `pocketbase/tests/funcionarios-regressao.test.ts`     |
+| 2026-12-08 | v0.0.354 | regressão: visitante sem login é recusado no list de telegram_sessions (v0.0.354) — migração 0154 fechou as regras públicas | `pocketbase/tests/funcionarios-regressao.test.ts`     |
+| 2026-12-08 | v0.0.354 | regressão: visitante sem login é recusado no view de funcionarios (v0.0.354) — migração 0154 fechou as regras públicas      | `pocketbase/tests/funcionarios-regressao.test.ts`     |
+| 2026-12-08 | v0.0.358 | regressão: campos ocultos pin e token_sessao nunca aparecem na resposta (v0.0.358) — migração 0158                          | `pocketbase/tests/funcionarios-regressao.test.ts`     |
+| 2026-12-08 | v0.0.358 | regressão: campos ocultos não vazam mesmo com auth de usuário comum (v0.0.358) — migração 0158                              | `pocketbase/tests/funcionarios-regressao.test.ts`     |
+| 2026-12-08 | v0.0.366 | regressão: PIN de funcionário criado com id definido casa com o hash do login (v0.0.366) — antes, id vazio invalidava o PIN | `pocketbase/tests/ponto-regressao.test.ts`            |
+| 2026-12-08 | v0.0.356 | regressão: rotas do ponto leem campos do corpo com requestInfo().body (v0.0.356) — readBody não existe no JSVM              | `pocketbase/tests/ponto-regressao.test.ts`            |
+| 2026-12-08 | v0.0.357 | regressão: X-Ponto-Token autentica chamada seguinte, sem header ou token inválido é recusado (v0.0.357)                     | `pocketbase/tests/ponto-regressao.test.ts`            |
+| 2026-12-08 | v0.0.357 | regressão: 5 PINs errados bloqueiam novas tentativas por 15 minutos (v0.0.357)                                              | `pocketbase/tests/ponto-regressao.test.ts`            |
+| 2026-12-08 | v0.0.357 | regressão: login sem aparelho autorizado é recusado antes de tudo (v0.0.357) — migração 0157                                | `pocketbase/tests/ponto-regressao.test.ts`            |
+| 2026-12-08 | v0.0.359 | regressão: prévia de exclusão devolve contagens de cenários e kits (v0.0.359)                                               | `pocketbase/tests/produtos-excluir-regressao.test.ts` |
+| 2026-12-08 | v0.0.359 | regressão: exclusão de produto é recusada para quem não é admin nem gestor (v0.0.359)                                       | `pocketbase/tests/produtos-excluir-regressao.test.ts` |
+| 2026-12-08 | v0.0.359 | regressão: exclusão de produto grava backup, limpa kits/grupos e preserva produção (v0.0.359)                               | `pocketbase/tests/produtos-excluir-regressao.test.ts` |
 
 ## Bugs conhecidos a corrigir
 
