@@ -150,21 +150,30 @@ describe('funcionariosService - bloqueio de batida fora da estação QR', () => 
     ).rejects.toThrow('Escaneie o QR Code da estação')
   })
 
-  it('origem admin NÃO passa pela validação de ponto já registrado (retroativo permitido)', async () => {
+  // ATUALIZADO (Parte B, testes de regressão): o lançamento admin passou a
+  // consultar os pontos do dia para bloquear duplicata idêntica (mesma entrada
+  // e saída — clique duplo/retry), mantendo o retroativo com horário
+  // diferente permitido. O teste antigo esperava que o admin NÃO consultasse
+  // nada, o que não é mais o comportamento do serviço.
+  it('origem admin consulta os pontos do dia apenas para bloquear duplicata idêntica (retroativo com horário diferente permitido)', async () => {
     const collection = montarCollection()
     collection.getFullList.mockResolvedValue([
       { id: 'p_antigo', data: '2026-01-01 12:00:00.000Z', entrada: '08:00' },
     ])
 
-    // admin não consulta pontos existentes do dia
     await funcionariosService.registrarEntrada({
       funcionarioId: 'f1',
       data: '2026-01-01',
       hora: '07:00',
       origem: 'admin',
     })
-    expect(collection.getFullList).not.toHaveBeenCalled()
+    expect(collection.getFullList).toHaveBeenCalled()
+    expect(collection.create).toHaveBeenCalledWith(expect.objectContaining({ entrada: '07:00' }))
   })
+
+  it.todo(
+    'BUG CONHECIDO: funcionários criados antes da v0.0.366 têm o PIN gravado com o hash calculado sobre o id vazio (hash de create incorreto) — a autenticação com o PIN informado falha até o PIN ser redefinido pelo administrador',
+  )
 
   it('batida estacao_qr valida ponto já registrado no dia (anti-duplicidade mantida)', async () => {
     const collection = montarCollection()
