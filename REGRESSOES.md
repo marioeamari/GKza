@@ -18,11 +18,12 @@ que reproduz o bug: falha com o código antigo, passa com a correção).
      criado. Se um bug já tem teste it.todo 'BUG CONHECIDO' no código, copiar a
      linha do teste aqui até a correção existir. -->
 
-(nenhum bug conhecido registrado até agora)
+| Data       | Versão      | Bug                                                                                                                                                                                                                                                                                                                         | Onde consta                                                                            |
+| ---------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| 2026-12-08 | pré-0.0.366 | PIN de funcionário criado com hash calculado sobre id vazio no create (hook `funcionarios_pin.js` gravava sha256(':pin') antes de o registro ter id), invalidando o PIN de todo funcionário criado antes da v0.0.366 — precisa redefinir o PIN desses registros. Corrigido a partir da 0.0.366 (id definido antes do hash). | it.todo 'BUG CONHECIDO' em `src/services/funcionarios.ponto.test.ts` (~linhas 174-176) |
 
 ## Testes marcados como "BUG CONHECIDO" no código
 
-<!-- it.todo / it.skip 'BUG CONHECIDO' encontrados na suíte. Vazio hoje:
-     nenhuma suíte tem testes pendentes marcados assim. -->
+<!-- it.todo / it.skip 'BUG CONHECIDO' encontrados na suíte. -->
 
-(nenhum)
+- `src/services/funcionarios.ponto.test.ts` (~linhas 174-176): it.todo 'BUG CONHECIDO: PIN de funcionário criado antes da v0.0.366 teve hash calculado sobre id vazio — PIN inválido, precisa redefinição manual.'
