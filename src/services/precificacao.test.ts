@@ -161,13 +161,30 @@ describe('Regra de Gestão de Kits & Combos (/precificacao/produtos)', () => {
 
     const prods = await precificacaoService.listKitsECombos()
 
+    // Ajuste (teste desatualizado): listKitsECombos ganhou o parâmetro apenasAtivos
+    // (default true) — o filtro passa a excluir kits/combos inativos, e o expand
+    // não inclui mais fornecedor_produto. Travando o contrato atual do serviço.
     expect(getFullListSpy).toHaveBeenCalledTimes(1)
+    expect(getFullListSpy).toHaveBeenCalledWith({
+      filter: '(tipo = "kit" || tipo = "combo") && status != "inativo"',
+      sort: '-created',
+      expand: 'empresa,fornecedor',
+    })
+    expect(prods).toEqual(mockRetorno)
+  })
+
+  it('listKitsECombos(false) lista kits e combos de TODOS os status (sem guarda de inativo)', async () => {
+    const getFullListSpy = vi
+      .spyOn(pb.collection('prec_produtos'), 'getFullList')
+      .mockResolvedValue([] as any)
+
+    await precificacaoService.listKitsECombos(false)
+
     expect(getFullListSpy).toHaveBeenCalledWith({
       filter: 'tipo = "kit" || tipo = "combo"',
       sort: '-created',
-      expand: 'empresa,fornecedor,fornecedor_produto',
+      expand: 'empresa,fornecedor',
     })
-    expect(prods).toEqual(mockRetorno)
   })
 })
 
@@ -230,8 +247,15 @@ describe('Regras da Matriz de Presença por Canal (Serviço & Idempotência)', (
       },
     ]
 
-    vi.spyOn(precificacaoService, 'listProdutos').mockResolvedValue(mockProdutos as any)
-    vi.spyOn(precificacaoService, 'listPrecificacoes').mockResolvedValue(mockPrecificacoes as any)
+    // Ajuste (teste desatualizado): getMapaProdutosAprovadosPorCanal hoje consulta o
+    // PocketBase DIRETAMENTE por coleção (com filtro de preço aprovado no servidor e
+    // lista de modalidades), não mais via listProdutos/listPrecificacoes.
+    // Mockando as três coleções usadas pela implementação atual.
+    vi.spyOn(pb.collection('prec_produtos'), 'getFullList').mockResolvedValue(mockProdutos as any)
+    vi.spyOn(pb.collection('prec_precificacoes'), 'getFullList').mockResolvedValue(
+      mockPrecificacoes as any,
+    )
+    vi.spyOn(pb.collection('prec_canal_modalidades'), 'getFullList').mockResolvedValue([] as any)
 
     const resultado = await precificacaoService.getMapaProdutosAprovadosPorCanal()
 
@@ -324,13 +348,15 @@ describe('Regras da Matriz de Presença por Canal (Serviço & Idempotência)', (
     })
 
     expect(createSpy).toHaveBeenCalledTimes(1)
+    // Ajuste (teste desatualizado): o create/update da matriz agora expande
+    // 'legenda,modalidade' (modalidade virou campo da célula da matriz).
     expect(createSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         produto: 'prod_1',
         canal: 'canal_shopee',
         legenda: 'leg_ativo',
       }),
-      { expand: 'legenda' },
+      { expand: 'legenda,modalidade' },
     )
     expect(res?.id).toBe('classif_nova')
   })
@@ -366,10 +392,11 @@ describe('Regras da Matriz de Presença por Canal (Serviço & Idempotência)', (
     })
 
     expect(updateSpy).toHaveBeenCalledTimes(1)
+    // Ajuste (teste desatualizado): expand 'legenda,modalidade' (ver teste anterior).
     expect(updateSpy).toHaveBeenCalledWith(
       'classif_existente',
       expect.objectContaining({ legenda: 'leg_rejeitado' }),
-      { expand: 'legenda' },
+      { expand: 'legenda,modalidade' },
     )
     expect(createSpy).not.toHaveBeenCalled()
     expect(res?.id).toBe('classif_existente')

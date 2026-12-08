@@ -81,10 +81,17 @@ describe('menuNav — páginas que faltavam na reorganização A+B', () => {
       '/empresas',
       '/pessoas',
       '/fornecedores',
+      // Itens incluídos depois da reorganização A+B (Triagem de Produtos,
+      // Clientes dos Orçamentos, Insumos em Cadastros e Composição de Produtos
+      // movida para /produtos) — contagem atualizada de 24 para 30.
+      '/precificacao/triagem',
+      '/precificacao/clientes',
+      '/produtos',
+      '/insumos',
     ]) {
       expect(rotas).toContain(rota)
     }
-    expect(rotas).toHaveLength(24)
+    expect(rotas).toHaveLength(30)
   })
 })
 

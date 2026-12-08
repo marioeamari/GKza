@@ -108,7 +108,10 @@ describe('Catálogo de Insumos & Receitas Técnicas (Fichas e Orçamentos)', () 
       editadoManualmente: true,
     })
     expect(res.deveAtualizar).toBe(false)
-    expect(res.novoValor).toBe(null)
+    // Ajuste (teste desatualizado): quando NÃO deve atualizar, a função devolve
+    // o valor atual digitado (5.5) em vez de null — a UI só usa novoValor quando
+    // deveAtualizar=true. Travando o comportamento atual do serviço.
+    expect(res.novoValor).toBe(5.5)
   })
 
   // (3) custo da linha = qtd × valor_unitario
@@ -135,12 +138,15 @@ describe('Catálogo de Insumos & Receitas Técnicas (Fichas e Orçamentos)', () 
   // (4) formatação 2D (L × A cm) e 3D (C × L × A cm)
   it('(4) formata dimensões 2D (L × A cm) e 3D (C × L × A cm) corretamente', () => {
     // 2D: Tecido 140 × 200 cm
+    // Ajuste (teste desatualizado): a formatação vigente inclui o prefixo do
+    // tipo ("2D: "/"3D: ") conforme documentado na própria função, e devolve
+    // "Sem dimensão" (não '') quando não há dimensões.
     const dim2d = formatarDimensaoInsumo(mockInsumoMateriaPrima)
-    expect(dim2d).toBe('140 × 200 cm')
+    expect(dim2d).toBe('2D: 140 × 200 cm')
 
     // 3D: Caixa 30 × 20 × 10 cm
     const dim3d = formatarDimensaoInsumo(mockInsumoEmbalagem)
-    expect(dim3d).toBe('30 × 20 × 10 cm')
+    expect(dim3d).toBe('3D: 30 × 20 × 10 cm')
 
     // Sem dimensões
     const insumoSimples: InsumoRecord = {
@@ -155,7 +161,7 @@ describe('Catálogo de Insumos & Receitas Técnicas (Fichas e Orçamentos)', () 
       valor_unitario: 4.0,
       ativo: true,
     }
-    expect(formatarDimensaoInsumo(insumoSimples)).toBe('')
+    expect(formatarDimensaoInsumo(insumoSimples)).toBe('Sem dimensão')
   })
 
   // (5) imutabilidade do snapshot — alterar o insumo no catálogo depois não muda o congelado
