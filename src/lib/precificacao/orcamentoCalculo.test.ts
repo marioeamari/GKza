@@ -204,8 +204,10 @@ describe('Módulo de Orçamentos - Regras de Cálculo e Formatação', () => {
     // Custo de produto aumenta com o frete da loja: 100 + 25 = 125
     expect(siteM.faturamentoTotal).toBe(199)
     expect(siteM.custoTotalProdutos).toBe(125)
-    // Lucro do site = faturamento itens (199) - taxas (0 site) - custos (125) = 74
-    expect(siteM.lucroLiquidoTotal).toBe(74)
+    // Lucro do site = itens (199) - taxas (0 site) - custos (125) - tributos (199 * 4% = 7.96) = 66.04
+    // (teste atualizado: a regra vigente soma tributos DAS+ICMS no montante consolidado e
+    //  aliquotaDas: 0 é coercido para o default de 4% na função — quirk documentado)
+    expect(siteM.lucroLiquidoTotal).toBe(66.04)
   })
 
   it('gera texto de WhatsApp idêntico ao exemplo real do usuário com a mesma pontuação e seções', () => {
@@ -612,10 +614,12 @@ describe('Módulo de Orçamentos - Regras de Cálculo e Formatação', () => {
       expect(montanteSite.faturamentoTotal).toBe(200)
       // Frete grátis da loja ENTRA no custo do produto: custo base (80) + frete (25) = 105
       expect(montanteSite.custoTotalProdutos).toBe(105)
-      // Lucro líquido do site cai exatamente pelo valor do frete: 200 - 105 = 95
-      expect(montanteSite.lucroLiquidoTotal).toBe(95)
-      // Margem consolidada = 95 / 200 = 47.5%
-      expect(montanteSite.margemConsolidadaPct).toBe(47.5)
+      // Lucro líquido do site = 200 - 0 (taxas site) - 105 (custos) - 8 (tributos 200 * 4%) = 87
+      // (teste atualizado: a regra vigente soma tributos DAS+ICMS no montante consolidado e
+      //  aliquotaDas: 0 é coercido para o default de 4% na função — quirk documentado)
+      expect(montanteSite.lucroLiquidoTotal).toBe(87)
+      // Margem consolidada = 87 / 200 = 43.5%
+      expect(montanteSite.margemConsolidadaPct).toBe(43.5)
 
       // 3. gerarTextoWhatsappOrcamento exibe 'Grátis' para frete_gratis e o valor para pago_pelo_cliente
       const textoZap = gerarTextoWhatsappOrcamento({

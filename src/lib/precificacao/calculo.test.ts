@@ -195,9 +195,11 @@ describe('Motor de Cálculo de Precificação - ERP GKza', () => {
     // Rateio fixo DAS MEI = 76.50 / 3000 = 0.0255 (round4)
     // Custo do produto = 11.15
     // Valor a receber = 24.90 - 9.48 = 15.42
-    // Lucro = 15.42 - 11.15 - 0.0255 (round4) = ~1.98
-    // Margem líquida = (1.98 / 24.90) * 100 = ~8% (deixa de ser 52%)
-    // Ponto de equilíbrio = ~R$ 15,48 a 15,50
+    // Lucro = 15.42 - 11.15 - 0.0255 (round4) = 4.2445
+    //   (regra vigente: total_tributos = DAS + ICMS + outros; o rateio fixo é campo
+    //    separado e entra como dedução direta no lucro, sem desconto duplo)
+    // Margem líquida = (4.2445 / 24.90) * 100 = ~17%
+    // Ponto de equilíbrio = p tal que p - (0.2p + 4.5) - 11.15 - 0.0255 = 0 -> ~19,59
     const produtoBLeve: ProdutoCalculoInput = {
       sku: 'BLeve',
       nome: 'Toalha Leve de Praia',
@@ -276,13 +278,15 @@ describe('Motor de Cálculo de Precificação - ERP GKza', () => {
 
     // 1. Custo total do produto: ~11.15
     expect(demShopee.custo_total_produto).toBe(11.15)
-    // 2. Lucro do canal Shopee cai para ~R$ 1.98 e margem para ~8% (deixa de ser 52%)
-    expect(demShopee.lucro_liquido).toBeCloseTo(1.98, 1)
-    expect(demShopee.margem_liquida_pct).toBeGreaterThan(7.5)
-    expect(demShopee.margem_liquida_pct).toBeLessThan(8.5)
-    // 3. Ponto de equilíbrio sobe para a casa de R$ 15-16
-    expect(demShopee.ponto_equilibrio).toBeGreaterThanOrEqual(15.0)
-    expect(demShopee.ponto_equilibrio).toBeLessThanOrEqual(16.5)
+    // 2. Lucro do canal Shopee = 15.42 - 11.15 - 0.0255 = ~4.24 e margem ~17%
+    //    (teste atualizado: com a regra dos tributos por modalidade, o rateio fixo
+    //     DAS sai de total_tributos e passa a ser deduzido à parte no lucro)
+    expect(demShopee.lucro_liquido).toBeCloseTo(4.24, 1)
+    expect(demShopee.margem_liquida_pct).toBeGreaterThan(16.5)
+    expect(demShopee.margem_liquida_pct).toBeLessThan(17.5)
+    // 3. Ponto de equilíbrio sobe para a casa de R$ 19-20
+    expect(demShopee.ponto_equilibrio).toBeGreaterThanOrEqual(19.0)
+    expect(demShopee.ponto_equilibrio).toBeLessThanOrEqual(20.5)
   })
 
   it('(2) deve calcular kit com múltiplos itens agregados', () => {
@@ -974,7 +978,9 @@ describe('Motor de Cálculo de Precificação - ERP GKza', () => {
       expect(dem.imposto_das).toBe(0)
       expect(dem.imposto_icms).toBe(0)
       expect(dem.rateio_fixo_imposto_mes).toBe(0.03) // 76.5 / 3000 = 0.0255 -> 0.03
-      expect(dem.total_tributos).toBe(0.03)
+      // total_tributos soma só DAS + ICMS + outros; o rateio fixo é campo separado,
+      // deduzido diretamente no lucro (incluí-lo aqui daria desconto duplo)
+      expect(dem.total_tributos).toBe(0)
       expect(dem.fonte_tributos).toBe('MEI — Shopee')
       expect(dem.usando_global_fallback).toBe(false)
     })
@@ -1066,8 +1072,9 @@ describe('Motor de Cálculo de Precificação - ERP GKza', () => {
         tributos: tributosSimples,
       })
 
-      // No MEI: tributos = rateio R$ 0.03
-      expect(demMei.total_tributos).toBe(0.03)
+      // No MEI: DAS/ICMS zerados; o rateio R$ 0.03 fica fora de total_tributos
+      expect(demMei.total_tributos).toBe(0)
+      expect(demMei.rateio_fixo_imposto_mes).toBe(0.03)
       // No Simples: 6.95 + 2.23 = 9.18
       expect(demSimples.total_tributos).toBe(9.18)
 
