@@ -8,6 +8,7 @@
 - É PROIBIDO apagar, pular (.skip), comentar ou afrouxar um teste existente para fazer a suíte passar. Se um teste antigo ficou errado por uma mudança pedida, ajustar o teste e explicar o motivo no resumo.
 - Antes de concluir qualquer pedido: rodar npm run test e npm run build; os dois têm que passar. No resumo final, informar: testes criados, total de testes e total de falhas (deve ser zero).
 - Registrar cada teste de regressão em REGRESSOES.md: data, versão, bug, arquivo do teste.
+- Toda migration que alterar coleções atualiza pocketbase/tests/pb_schema.json no mesmo pedido (o servidor de teste importa esse retrato; migrations não rodam no PocketBase puro).
 
 ## Ambiente de servidor
 

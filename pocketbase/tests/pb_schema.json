@@ -1,0 +1,137 @@
+{
+  "collections": [
+    {
+      "name": "users",
+      "type": "auth",
+      "listRule": "@request.auth.id != ''",
+      "viewRule": "@request.auth.id != ''",
+      "createRule": null,
+      "updateRule": "(@request.auth.id = id && @request.body.role:changed = false && @request.body.active:changed = false) || @request.auth.role = 'admin'",
+      "deleteRule": "@request.auth.role = 'admin'",
+      "options": { "allowEmailAuth": true, "minPasswordLength": 8 },
+      "fields": [
+        { "name": "name", "type": "text" },
+        { "name": "role", "type": "select", "maxSelect": 1, "values": ["admin", "gestor", "financeiro", "visualizador"] },
+        { "name": "phone", "type": "text" },
+        { "name": "active", "type": "bool" }
+      ]
+    },
+    {
+      "name": "funcionarios",
+      "type": "base",
+      "listRule": "@request.auth.id != ''",
+      "viewRule": "@request.auth.id != ''",
+      "createRule": "@request.auth.role = 'admin' || @request.auth.role = 'gestor'",
+      "updateRule": "@request.auth.role = 'admin' || @request.auth.role = 'gestor'",
+      "deleteRule": "@request.auth.role = 'admin' || @request.auth.role = 'gestor'",
+      "fields": [
+        { "name": "nome", "type": "text" },
+        { "name": "ativo", "type": "bool" },
+        { "name": "pin", "type": "text", "hidden": true },
+        { "name": "pin_tentativas", "type": "number", "hidden": true },
+        { "name": "pin_bloqueio_ate", "type": "text", "hidden": true },
+        { "name": "token_sessao", "type": "text", "hidden": true },
+        { "name": "chave_hash", "type": "text", "hidden": true }
+      ]
+    },
+    {
+      "name": "telegram_sessions",
+      "type": "base",
+      "listRule": null,
+      "viewRule": null,
+      "createRule": null,
+      "updateRule": null,
+      "deleteRule": null,
+      "fields": [
+        { "name": "chat_id", "type": "text", "hidden": true },
+        { "name": "estado", "type": "json", "hidden": true }
+      ]
+    },
+    {
+      "name": "prec_produtos",
+      "type": "base",
+      "listRule": "@request.auth.id != ''",
+      "viewRule": "@request.auth.id != ''",
+      "createRule": "@request.auth.role = 'admin' || @request.auth.role = 'gestor'",
+      "updateRule": "@request.auth.role = 'admin' || @request.auth.role = 'gestor'",
+      "deleteRule": "@request.auth.role = 'admin' || @request.auth.role = 'gestor'",
+      "fields": [
+        { "name": "nome", "type": "text" },
+        { "name": "sku", "type": "text" },
+        { "name": "tipo", "type": "text" },
+        { "name": "ativo", "type": "bool" }
+      ]
+    },
+    {
+      "name": "prec_precificacoes",
+      "type": "base",
+      "listRule": "@request.auth.id != ''",
+      "viewRule": "@request.auth.id != ''",
+      "createRule": "@request.auth.role = 'admin' || @request.auth.role = 'gestor'",
+      "updateRule": "@request.auth.role = 'admin' || @request.auth.role = 'gestor'",
+      "deleteRule": "@request.auth.role = 'admin' || @request.auth.role = 'gestor'",
+      "fields": [
+        { "name": "produto", "type": "text" },
+        { "name": "nome", "type": "text" },
+        { "name": "status", "type": "text" },
+        { "name": "preco_aprovado", "type": "number" }
+      ]
+    },
+    {
+      "name": "prec_kits",
+      "type": "base",
+      "listRule": "@request.auth.id != ''",
+      "viewRule": "@request.auth.id != ''",
+      "createRule": "@request.auth.role = 'admin' || @request.auth.role = 'gestor'",
+      "updateRule": "@request.auth.role = 'admin' || @request.auth.role = 'gestor'",
+      "deleteRule": "@request.auth.role = 'admin' || @request.auth.role = 'gestor'",
+      "fields": [
+        { "name": "produto_pai", "type": "text" },
+        { "name": "itens", "type": "json" }
+      ]
+    },
+    {
+      "name": "prec_triagem_grupos",
+      "type": "base",
+      "listRule": "@request.auth.id != ''",
+      "viewRule": "@request.auth.id != ''",
+      "createRule": "@request.auth.role = 'admin' || @request.auth.role = 'gestor'",
+      "updateRule": "@request.auth.role = 'admin' || @request.auth.role = 'gestor'",
+      "deleteRule": "@request.auth.role = 'admin' || @request.auth.role = 'gestor'",
+      "fields": [
+        { "name": "nome", "type": "text" },
+        { "name": "membros", "type": "json" }
+      ]
+    },
+    {
+      "name": "producao_produtos",
+      "type": "base",
+      "listRule": "@request.auth.id != ''",
+      "viewRule": "@request.auth.id != ''",
+      "createRule": "@request.auth.role = 'admin' || @request.auth.role = 'gestor'",
+      "updateRule": "@request.auth.role = 'admin' || @request.auth.role = 'gestor'",
+      "deleteRule": "@request.auth.role = 'admin' || @request.auth.role = 'gestor'",
+      "fields": [
+        { "name": "nome", "type": "text" },
+        { "name": "produto", "type": "text" },
+        { "name": "quantidade", "type": "number" },
+        { "name": "status", "type": "text" }
+      ]
+    },
+    {
+      "name": "backup_remocoes",
+      "type": "base",
+      "listRule": "@request.auth.role = 'admin' || @request.auth.role = 'gestor'",
+      "viewRule": "@request.auth.role = 'admin' || @request.auth.role = 'gestor'",
+      "createRule": null,
+      "updateRule": null,
+      "deleteRule": null,
+      "fields": [
+        { "name": "colecao", "type": "text" },
+        { "name": "registro_id", "type": "text" },
+        { "name": "dados", "type": "json" },
+        { "name": "motivo", "type": "text" }
+      ]
+    }
+  ]
+}

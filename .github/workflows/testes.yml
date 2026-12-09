@@ -50,6 +50,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       PB_TEST_PORT: '8090'
+      PB_TEST_OBRIGATORIO: '1'
       PB_TEST_ADMIN_EMAIL: teste@example.invalid
       PB_TEST_ADMIN_SENHA: senha-falsa-de-teste-123
     steps:
@@ -74,4 +75,4 @@ jobs:
       # (PB_VERSION), sobe um servidor de teste com migrations e hooks do repo
       # e o desliga ao final dos testes.
       - name: Testes de servidor (vitest — pocketbase/tests)
-        run: npx vitest run pocketbase/tests
+        run: npx vitest run pocketbase/tests --no-file-parallelism
