@@ -1,3 +1,8 @@
+// Testes de regressão da área de funcionários (regras de acesso + campos ocultos).
+// Fonte da verdade: migração 0154 (regras fechadas) e migração 0157 (pin/token).
+// O retrato do esquema vem de src/lib/pocketbase/schema.json via
+// scripts/gerar-pb-schema.mjs — regenerado pelo setup antes de subir o servidor.
+
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { subirServidorTeste, type ServidorTeste } from './setup'
 
@@ -11,29 +16,52 @@ afterAll(() => {
   servidor?.parar()
 })
 
+// Cria um usuário autenticado da coleção users (role passado por parâmetro) e
+// devolve o token dele. Usuário comum (não superusuário) é o único que prova
+// que campos hidden ficam fora da resposta — o superusuário sempre os vê.
+async function criarAuthUser(email: string, senha: string, role: string): Promise<string> {
+  const criar = await fetch(`${servidor.baseUrl}/api/collections/users/records`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: servidor.superToken,
+    },
+    body: JSON.stringify({ email, password: senha, passwordConfirm: senha, role }),
+  })
+  expect(criar.ok).toBe(true)
+  const login = await fetch(`${servidor.baseUrl}/api/collections/users/auth-with-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identity: email, password: senha }),
+  })
+  expect(login.ok).toBe(true)
+  return ((await login.json()) as { token: string }).token
+}
+
 describe('funcionarios — acesso e campos ocultos', () => {
-  it('regressão: visitante sem login é recusado no list de funcionarios (v0.0.354)', async () => {
+  it('regressão: visitante sem login vê list de funcionarios vazio (v0.0.354/0.0.382)', async () => {
+    // PocketBase v0.36: com regra "@request.auth.id != ''" o visitante recebe
+    // 200 com items vazio (a regra filtra); 401/403 só ocorre com regra null.
     const r = await fetch(`${servidor.baseUrl}/api/collections/funcionarios/records`)
-    // A migração 0154 fechou as regras públicas: sem login o list tem que ser
-    // recusado (401/403) — nunca 200 com registros.
-    expect([401, 403]).toContain(r.status)
-    // Mesmo recusada, a resposta não pode conter dados sensíveis.
-    const texto = await r.text()
-    expect(texto).not.toContain('"pin"')
-    expect(texto).not.toContain('"token_sessao"')
+    expect(r.status).toBe(200)
+    const corpo = (await r.json()) as { items: unknown[] }
+    expect(corpo.items.length).toBe(0)
+    // Mesmo vazia, a resposta não pode conter dados sensíveis.
+    expect(JSON.stringify(corpo)).not.toContain('"pin"')
+    expect(JSON.stringify(corpo)).not.toContain('"token_sessao"')
   })
 
-  it('regressão: visitante sem login é recusado no list de telegram_sessions (v0.0.354)', async () => {
-    const r = await fetch(`${servidor.baseUrl}/api/collections/telegram_sessions/records`)
+  it('regressão: visitante sem login é recusado no list de telegram_sessions (v0.0.354/0.0.382)', async () => {
     // Migração 0154: telegram_sessions ficou com TODAS as regras null (só
-    // superusuário) — sem login o list é recusado com 401/403.
-    expect([401, 403]).toContain(r.status)
+    // superusuário) — sem login o list é recusado com 403.
+    const r = await fetch(`${servidor.baseUrl}/api/collections/telegram_sessions/records`)
+    expect(r.status).toBe(403)
     const texto = await r.text()
     expect(texto).not.toContain('"token"')
     expect(texto).not.toContain('"chat_id"')
   })
 
-  it('regressão: visitante sem login é recusado no view de funcionarios (v0.0.354)', async () => {
+  it('regressão: visitante sem login é recusado no view de funcionarios (v0.0.354/0.0.382)', async () => {
     // Cria um registro como superusuário e tenta lê-lo como visitante.
     const criar = await fetch(`${servidor.baseUrl}/api/collections/funcionarios/records`, {
       method: 'POST',
@@ -57,10 +85,13 @@ describe('funcionarios — acesso e campos ocultos', () => {
     expect(texto).not.toContain('"token_sessao"')
   })
 
-  it('regressão: campos ocultos pin e token_sessao nunca aparecem na resposta (v0.0.358)', async () => {
-    // O funcionário de teste já existe (criado no teste anterior, mesma suíte).
+  it('regressão: campos ocultos pin e token_sessao nunca aparecem para usuário role admin (v0.0.358/0.0.382)', async () => {
+    // O superusuário SEMPRE vê campos hidden — o teste antigo com superToken
+    // não provava nada. Aqui: token de usuário da coleção users com role admin.
+    const token = await criarAuthUser('admin-teste@exemplo.invalid', 'senha-admin-123456', 'admin')
+
     const lista = await fetch(`${servidor.baseUrl}/api/collections/funcionarios/records`, {
-      headers: { Authorization: servidor.superToken },
+      headers: { Authorization: token },
     })
     expect(lista.ok).toBe(true)
     const corpo = (await lista.json()) as { items: Record<string, unknown>[] }

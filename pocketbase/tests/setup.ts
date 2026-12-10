@@ -11,7 +11,7 @@
 // que publica PB_TEST_BASE_URL e PB_TEST_SUPER_TOKEN para os arquivos de teste.
 
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -26,6 +26,37 @@ export interface ServidorTeste {
   baseUrl: string
   superToken: string
   parar: () => void
+}
+
+// O PocketBase puro só carrega automaticamente hooks com final .pb.js (o Skip
+// Cloud carrega .js). Preparamos uma CÓPIA dos hooks em pasta temporária:
+// arquivos que registram hooks (routerAdd, cronAdd, onRecord*, onBootstrap,
+// cron callbacks etc.) ganham final .pb.js; módulos que só exportam funções
+// (module.exports, ex.: googleAgendaSync.js) ficam com .js para o require()
+// deles continuar funcionando.
+const PADRAO_REGISTRO_HOOK =
+  /\b(routerAdd|cronAdd|onBootstrap|onServe|onRecord[A-Za-z]*|onMail[A-Za-z]*|onCollection[A-Za-z]*|onFile[A-Za-z]*|onSettings[A-Za-z]*)\s*\(/
+
+function copiarArvoreHooks(origem: string, destino: string): void {
+  mkdirSync(destino, { recursive: true })
+  for (const entrada of readdirSync(origem, { withFileTypes: true })) {
+    const de = join(origem, entrada.name)
+    if (entrada.isDirectory()) {
+      copiarArvoreHooks(de, join(destino, entrada.name))
+      continue
+    }
+    if (!entrada.name.endsWith('.js')) continue
+    const conteudo = readFileSync(de, 'utf8')
+    const registra = PADRAO_REGISTRO_HOOK.test(conteudo)
+    const nome = registra ? entrada.name.replace(/\.js$/, '.pb.js') : entrada.name
+    writeFileSync(join(destino, nome), conteudo)
+  }
+}
+
+function prepararHooks(): string {
+  const destino = mkdtempSync(join(tmpdir(), 'gkza-pb-hooks-'))
+  copiarArvoreHooks(HOOKS_DIR, destino)
+  return destino
 }
 
 function plataforma(): { so: string; arq: string } {
@@ -81,22 +112,34 @@ export async function iniciarServidor(): Promise<ServidorTeste> {
   const porta = Number(process.env.PB_TEST_PORT || 8090)
   const email = process.env.PB_TEST_ADMIN_EMAIL || 'teste@example.invalid'
   const senha = process.env.PB_TEST_ADMIN_SENHA || 'senha-falsa-de-teste-123'
+  // Regenera o retrato do esquema (pocketbase/tests/pb_schema.json) a partir do
+  // espelho src/lib/pocketbase/schema.json. O script falha (exit != 0) se o
+  // espelho estiver incompleto — servidor nenhum é subido nesse caso.
+  execFileSync(process.execPath, [join(RAIZ, 'scripts', 'gerar-pb-schema.mjs')], {
+    stdio: 'inherit',
+  })
+  const hooksTemp = prepararHooks()
   const bin = await garantirBinario()
   const dados = mkdtempSync(join(tmpdir(), 'gkza-pb-dados-'))
   // Diretório de migrations vazio: o esquema vem só do retrato.
   const migracoesVazias = mkdtempSync(join(tmpdir(), 'gkza-pb-migracoes-vazias-'))
-  const flags = ['--dir', dados, '--migrationsDir', migracoesVazias, '--hooksDir', HOOKS_DIR]
+  const flags = ['--dir', dados, '--migrationsDir', migracoesVazias, '--hooksDir', hooksTemp]
 
   execFileSync(bin, ['superuser', 'upsert', email, senha, ...flags], { stdio: 'ignore' })
+  let saidaErroServidor = ''
   const proc: ChildProcess = spawn(bin, ['serve', `--http=127.0.0.1:${porta}`, ...flags], {
-    stdio: 'ignore',
+    stdio: ['ignore', 'ignore', 'pipe'],
   })
-
+  proc.stderr?.on('data', (pedaco: Buffer) => {
+    saidaErroServidor += String(pedaco)
+  })
+ 
   const baseUrl = `http://127.0.0.1:${porta}`
   const parar = () => {
     proc.kill()
     rmSync(dados, { recursive: true, force: true })
     rmSync(migracoesVazias, { recursive: true, force: true })
+    rmSync(hooksTemp, { recursive: true, force: true })
   }
 
   try {
@@ -109,6 +152,10 @@ export async function iniciarServidor(): Promise<ServidorTeste> {
     if (!auth.ok) throw new Error(`Login do superusuário de teste falhou: HTTP ${auth.status}`)
     const { token } = (await auth.json()) as { token: string }
     await importarRetrato(baseUrl, token)
+    const falhaHooks = /failed to (execute|load|init)/i.exec(saidaErroServidor)
+    if (falhaHooks) {
+      throw new Error(`Um ou mais hooks do PocketBase falharam ao carregar:\n${saidaErroServidor}`)
+    }
     return { baseUrl, superToken: token, parar }
   } catch (err) {
     parar()

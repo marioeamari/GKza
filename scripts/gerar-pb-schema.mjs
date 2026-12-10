@@ -33,13 +33,15 @@
 //   - Índices que citam colunas ausentes na lista de campos do espelho são
 //     DESCARTADOS com aviso (o PocketBase recusaria a importação).
 
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const RAIZ = fileURLToPath(new URL('../', import.meta.url))
 const CAMINHO_FONTE = join(RAIZ, 'src', 'lib', 'pocketbase', 'schema.json')
 const CAMINHO_DESTINO = join(RAIZ, 'pocketbase', 'tests', 'pb_schema.json')
+const CAMINHO_HOOKS = join(RAIZ, 'pocketbase', 'hooks')
+const CAMINHO_TESTES = join(RAIZ, 'pocketbase', 'tests')
 
 const COLECAO_FUNCIONARIOS = 'funcionarios'
 // Campos sensíveis que PRECISAM existir na coleção funcionarios do espelho.
@@ -63,6 +65,9 @@ const NOMES_SEMPRE_OCULTOS = new Set([
 
 // Coleções exigidas pelas suítes em pocketbase/tests/ (funcionarios-regressao,
 // ponto-regressao, produtos-excluir-regressao) e pelos hooks do repositório.
+// O gerador também FALHA se alguma coleção citada em pocketbase/hooks
+// ($app.findCollectionByNameOrId/findRecordById/...) ou em pocketbase/tests
+// ficar de fora do retrato (função extrairColecoesDeTexto, abaixo).
 const COLECOES_OBRIGATORIAS_TESTES = [
   'users',
   'funcionarios',
@@ -383,6 +388,43 @@ function conferirRetratoGerado(colecoesGeradas, erros) {
 
 // ---------------------------------------------------------------------------
 
+function extrairCitacoesDeColecao(diretorio) {
+  // Varre recursivamente pocketbase/hooks e pocketbase/tests e junta o texto
+  // de todos os arquivos .js/.ts. Nomes de coleção citados em strings
+  // ('nome' ou "nome") e que existam no espelho viram OBRIGATÓRIOS no retrato —
+  // o gerador falha se algum deles ficar de fora.
+  let texto = ''
+  const visitar = (pasta) => {
+    for (const entrada of readdirSync(pasta, { withFileTypes: true })) {
+      const caminho = join(pasta, entrada.name)
+      if (entrada.isDirectory()) {
+        visitar(caminho)
+      } else if (/\.(js|ts)$/.test(entrada.name)) {
+        texto += readFileSync(caminho, 'utf8')
+      }
+    }
+  }
+  visitar(diretorio)
+  return texto
+}
+
+function validarColecoesCitadas(colecoesFonte, erros, nomesNoRetrato) {
+  const nomesNoEspelho = colecoesFonte.map((c) => c.name)
+  for (const pasta of [CAMINHO_HOOKS, CAMINHO_TESTES]) {
+    if (!existsSync(pasta)) continue
+    const citadas = extrairCitacoesDeColecao(pasta)
+    for (const nome of nomesNoEspelho) {
+      const citada = citadas.includes(`'${nome}'`) || citadas.includes(`"${nome}"`)
+      if (citada && !nomesNoRetrato.has(nome)) {
+        erros.push(
+          `ERRO: a coleção '${nome}' é citada em ${pasta.replace(RAIZ, '')} mas ficou fora do ` +
+            'retrato — inclua-a no espelho (a fonte de verdade) para que ela seja gerada.',
+        )
+      }
+    }
+  }
+}
+
 function principal() {
   let fonte
   try {
@@ -428,13 +470,17 @@ function principal() {
     converterColecao(colecao, idPorColecao, usadosIdsCampo, avisos),
   )
 
+  // A coleção users é de sistema (id canônico do PocketBase) e já está no
+  // retrato mesmo que o espelho não a traga — não é "coleção faltante".
+  const nomesNoRetrato = new Set(colecoesGeradas.map((c) => c.name))
+
   conferirRetratoGerado(colecoesGeradas, erros)
+  validarColecoesCitadas(colecoesFonte, erros, nomesNoRetrato)
   if (erros.length > 0) {
     for (const e of erros) console.error(e)
     console.error('\nERRO: retrato gerado não passou na conferência — nada foi escrito.')
     process.exit(1)
   }
-
   const conteudo = JSON.stringify({ collections: colecoesGeradas }, null, 2) + '\n'
   writeFileSync(CAMINHO_DESTINO, conteudo, 'utf8')
 

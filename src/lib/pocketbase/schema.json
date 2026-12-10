@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-10T11:17:57.648Z",
+  "generatedAt": "2026-12-10T16:02:20.805Z",
   "collections": [
     {
       "name": "users",
@@ -5523,31 +5523,25 @@
           "name": "pin",
           "type": "text",
           "required": false,
-          "system": false,
-          "hidden": true
-        },
-        {
-          "name": "token_sessao",
-          "type": "text",
-          "required": false,
-          "system": false,
-          "hidden": true
+          "system": false
         },
         {
           "name": "pin_tentativas",
           "type": "number",
           "required": false,
-          "system": false,
-          "onlyInt": true,
-          "min": 0,
-          "hidden": true
+          "system": false
         },
         {
           "name": "pin_bloqueio_ate",
-          "type": "date",
+          "type": "text",
           "required": false,
-          "system": false,
-          "hidden": true
+          "system": false
+        },
+        {
+          "name": "token_sessao",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -5685,13 +5679,6 @@
           "type": "date",
           "required": false,
           "system": false
-        },
-        {
-          "name": "chave_aparelho_hash",
-          "type": "text",
-          "required": false,
-          "system": false,
-          "hidden": true
         }
       ],
       "indexes": [
