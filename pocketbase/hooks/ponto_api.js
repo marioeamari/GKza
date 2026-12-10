@@ -146,9 +146,13 @@ routerAdd('POST', '/backend/v1/ponto/login', (e) => {
   // Bloqueio por tentativas: 5 erros = 15 minutos (campos pin_tentativas /
   // pin_bloqueio_ate). Comportamento mantido da migração 0155.
   const agoraIso = new Date().toISOString()
+  // O PocketBase devolve datas como "AAAA-MM-DD HH:MM:SS.sssZ" (com espaço),
+  // e toISOString() usa "T". Comparar os textos falha no mesmo dia (' ' < 'T')
+  // e o bloqueio nunca valia. Comparar como instante (milissegundos).
   const bloqueioAte = funcionario.getString('pin_bloqueio_ate') || ''
-  if (bloqueioAte && bloqueioAte > agoraIso) {
-    const minutos = Math.max(1, Math.ceil((new Date(bloqueioAte).getTime() - Date.now()) / 60000))
+  const bloqueioMs = bloqueioAte ? new Date(bloqueioAte.replace(' ', 'T')).getTime() : 0
+  if (bloqueioMs && bloqueioMs > Date.now()) {
+    const minutos = Math.max(1, Math.ceil((bloqueioMs - Date.now()) / 60000))
     return e.json(423, {
       error: 'Muitas tentativas. Tente novamente mais tarde.',
       codigo: 'pin_bloqueado',

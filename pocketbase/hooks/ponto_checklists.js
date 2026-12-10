@@ -121,8 +121,8 @@ routerAdd('POST', '/backend/v1/ponto/checklists', (e) => {
 
     let itens = []
     try {
-      const rawI = c.get('itens')
-      itens = rawI ? JSON.parse(JSON.stringify(rawI)) : []
+      const rawI = c.getString('itens')
+      itens = rawI ? JSON.parse(rawI) : []
       if (!Array.isArray(itens)) itens = []
     } catch (_) {
       itens = []
@@ -219,8 +219,8 @@ routerAdd('POST', '/backend/v1/ponto/checklist-execucoes', (e) => {
     const x = recs[i]
     let itens = []
     try {
-      const raw = x.get('itens')
-      itens = raw ? JSON.parse(JSON.stringify(raw)) : []
+      const raw = x.getString('itens')
+      itens = raw ? JSON.parse(raw) : []
       if (!Array.isArray(itens)) itens = []
     } catch (_) {
       itens = []
@@ -330,8 +330,8 @@ routerAdd('POST', '/backend/v1/ponto/checklist-marcar', (e) => {
   let itens = []
   if (exec) {
     try {
-      const raw = exec.get('itens')
-      itens = raw ? JSON.parse(JSON.stringify(raw)) : []
+      const raw = exec.getString('itens')
+      itens = raw ? JSON.parse(raw) : []
       if (!Array.isArray(itens)) itens = []
     } catch (_) {
       itens = []
@@ -362,8 +362,8 @@ routerAdd('POST', '/backend/v1/ponto/checklist-marcar', (e) => {
   novo.set('data', dia + ' 00:00:00.000Z')
   const nItens = (() => {
     try {
-      const rawI = checklist.get('itens')
-      const arr = rawI ? JSON.parse(JSON.stringify(rawI)) : []
+      const rawI = checklist.getString('itens')
+      const arr = rawI ? JSON.parse(rawI) : []
       return Array.isArray(arr) ? arr.length : 0
     } catch (_) {
       return 0

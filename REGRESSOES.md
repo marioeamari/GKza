@@ -24,6 +24,12 @@ que reproduz o bug: falha com o código antigo, passa com a correção).
 | 2026-12-08 | v0.0.359 | regressão: exclusão de produto é recusada para quem não é admin nem gestor (v0.0.359)                                                                                                                 | `pocketbase/tests/produtos-excluir-regressao.test.ts` |
 | 2026-12-08 | v0.0.359 | regressão: exclusão de produto grava backup, limpa kits/grupos e preserva produção (v0.0.359)                                                                                                         | `pocketbase/tests/produtos-excluir-regressao.test.ts` |
 | 2026-12-10 | v0.0.386 | regressão: localStorage/sessionStorage em memória no vitest (setup `src/test/setup.ts`, item D) — sem polyfill, qualquer módulo testado que tocasse storage quebrava a suíte inteira em ambiente node | `src/test/setup.ts`                                   |
+| 2026-12-10 | v0.0.387 | regressão: 5 PINs errados bloqueiam novas tentativas por 15 minutos — o bloqueio NUNCA valia: `ponto_api.js` comparava a data do banco ("AAAA-MM-DD HH:MM", com espaço) com `toISOString()` ("T") como texto; corrigido comparando em milissegundos | `pocketbase/tests/ponto-regressao.test.ts`            |
+| 2026-12-10 | v0.0.387 | regressão: exclusão de produto limpa kits, grupos da Triagem e orçamentos — `record.get()` de campo JSON devolve BYTES no JSVM; nada era limpo. Corrigido com `getString()` + `JSON.parse` em `produtos_excluir.js` | `pocketbase/tests/produtos-excluir-regressao.test.ts` |
+| 2026-12-10 | v0.0.387 | regressão: pausar e retomar duas vezes mantém pausas como { inicio, fim } — mesma leitura em bytes corrompia `pausas` (`ponto_acoes.js`, `ponto_consultas.js`; também `descontos` e `dias_pendentes_fechamento` da folha) | `pocketbase/tests/ponto-pausas-regressao.test.ts`     |
+| 2026-12-10 | v0.0.387 | regressão: itens do checklist chegam à tela como objetos, não como bytes (`ponto_checklists.js`) | `pocketbase/tests/ponto-pausas-regressao.test.ts`     |
+| 2026-12-10 | v0.0.387 | regressão: duas estações novas sem token podem ser criadas — índice único do token legado passou a valer só para token preenchido (migração 0159) | `pocketbase/tests/ponto-pausas-regressao.test.ts`     |
+| 2026-12-10 | v0.0.387 | Rascunho do bot do Telegram (`draft_data`) era sempre perdido pela mesma leitura em bytes (`telegram_webhook.js`) — corrigido com `getString()`; sem teste de servidor ainda (depende do agente $ai do Skip Cloud) | — |
 
 ## Bugs conhecidos a corrigir
 

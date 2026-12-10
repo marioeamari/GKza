@@ -17,7 +17,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { subirServidorTeste, type ServidorTeste } from './setup'
 
-const CHAVE_ESTACAO = 'chave-de-aparelho-falsa-teste-ponto-0001'
+// Chave do aparelho: gerada pelo servidor em /aparelho-autorizar (beforeAll).
+let CHAVE_ESTACAO = ''
 const PIN_OK = '1234'
 
 let servidor: ServidorTeste
@@ -89,16 +90,24 @@ describe('ponto — rotas de servidor (PIN, readBody, X-Ponto-Token, bloqueio)',
     })
     expect(autorizar.status).toBe(200)
     expect(autorizar.json.chave).toBeTruthy()
+    CHAVE_ESTACAO = autorizar.json.chave as string
 
     // Funcionário de teste com PIN 1234 (o hook hasheia sha256(id+':'+pin)).
     const funcionario = await api('/api/collections/funcionarios/records', {
       metodo: 'POST',
       headers: { Authorization: servidor.superToken },
-      corpo: { nome: 'Colaborador PIN Teste', valor_hora: 10, ciclo_pagamento: 'mensal', pin: PIN_OK },
+      corpo: { nome: 'Colaborador PIN Teste', valor_hora: 10, ciclo_pagamento: 'mensal', ativo: true, pin: PIN_OK },
     })
     expect(funcionario.status).toBe(200)
     funcionarioId = funcionario.json.id
-    expect(funcionario.json).not.toHaveProperty('pin')
+    // O superusuário sempre enxerga campos hidden; a garantia de que o PIN não
+    // vaza vale para usuários do app — conferir com o token do admin do app.
+    const visto = await api(`/api/collections/funcionarios/records/${funcionarioId}`, {
+      headers: { Authorization: tokenAdmin },
+    })
+    expect(visto.status).toBe(200)
+    expect(visto.json).not.toHaveProperty('pin')
+    expect(visto.json).not.toHaveProperty('token_sessao')
   }, 60000)
 
   it('regressão: PIN de funcionário criado com id definido casa com o hash do login (v0.0.366)', async () => {
@@ -228,8 +237,9 @@ describe('ponto — rotas de servidor (PIN, readBody, X-Ponto-Token, bloqueio)',
     expect(bloqueado.json.minutos_restantes).toBeLessThanOrEqual(15)
 
     // Campos de bloqueio gravados no registro (leitura como superusuário).
+    // Lido com o token do admin do app: o superusuário sempre vê campos hidden.
     const rec = await api(`/api/collections/funcionarios/records/${funcionarioId}`, {
-      headers: { Authorization: servidor.superToken },
+      headers: { Authorization: tokenAdmin },
     })
     expect(rec.status).toBe(200)
     // pin_bloqueio_ate é campo hidden: não vem na resposta pública, mas o

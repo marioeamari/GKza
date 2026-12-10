@@ -323,8 +323,8 @@ routerAdd('POST', '/backend/v1/ponto/ponto/pausa', (e) => {
   // Já existe pausa aberta? Recusa (sem pausa duplicada).
   let pausas = []
   try {
-    const raw = aberto.get('pausas')
-    pausas = raw ? JSON.parse(JSON.stringify(raw)) : []
+    const raw = aberto.getString('pausas')
+    pausas = raw ? JSON.parse(raw) : []
     if (!Array.isArray(pausas)) pausas = []
   } catch (_) {
     pausas = []
@@ -437,8 +437,8 @@ routerAdd('POST', '/backend/v1/ponto/ponto/retomar', (e) => {
 
   let pausas = []
   try {
-    const raw = aberto.get('pausas')
-    pausas = raw ? JSON.parse(JSON.stringify(raw)) : []
+    const raw = aberto.getString('pausas')
+    pausas = raw ? JSON.parse(raw) : []
     if (!Array.isArray(pausas)) pausas = []
   } catch (_) {
     pausas = []

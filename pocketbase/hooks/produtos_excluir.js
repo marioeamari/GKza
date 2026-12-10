@@ -217,7 +217,7 @@ routerAdd(
           for (let i = todosKits.length - 1; i >= 0; i--) {
             const kit = todosKits[i]
             if (kit.getString('produto_pai') === id) continue
-            const itensBrutos = kit.get('itens')
+            const itensBrutos = kit.getString('itens')
             let itens = itensBrutos
             if (typeof itens === 'string') {
               try {
@@ -255,7 +255,7 @@ routerAdd(
           // 3b. prec_triagem_grupos.membros — remover o id (cópia em memória)
           for (let i = grupos.length - 1; i >= 0; i--) {
             const grupo = grupos[i]
-            const membrosBrutos = grupo.get('membros')
+            const membrosBrutos = grupo.getString('membros')
             let membros = membrosBrutos
             if (typeof membros === 'string') {
               try {
@@ -279,7 +279,7 @@ routerAdd(
           // produto (cópia em memória)
           for (let i = itensOrc.length - 1; i >= 0; i--) {
             const item = itensOrc[i]
-            const pcBrutos = item.get('produtos_canais')
+            const pcBrutos = item.getString('produtos_canais')
             let pc = pcBrutos
             if (typeof pc === 'string') {
               try {
@@ -499,7 +499,7 @@ routerAdd(
       for (let i = 0; i < todosKits.length; i++) {
         const kit = todosKits[i]
         if (kit.getString('produto_pai') === id) continue
-        let itens = kit.get('itens')
+        let itens = kit.getString('itens')
         if (typeof itens === 'string') {
           try {
             itens = JSON.parse(itens || '[]')
@@ -524,7 +524,7 @@ routerAdd(
       const itensOrc = lerTudo('orcamento_itens')
       for (let i = 0; i < itensOrc.length; i++) {
         const item = itensOrc[i]
-        let pc = item.get('produtos_canais')
+        let pc = item.getString('produtos_canais')
         if (typeof pc === 'string') {
           try {
             pc = JSON.parse(pc || 'null')

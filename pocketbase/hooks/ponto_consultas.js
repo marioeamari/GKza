@@ -109,8 +109,8 @@ routerAdd('POST', '/backend/v1/ponto/pontos-dia', (e) => {
     const saida = p.getString('saida') || ''
     let pausas = []
     try {
-      const raw = p.get('pausas')
-      pausas = raw ? JSON.parse(JSON.stringify(raw)) : []
+      const raw = p.getString('pausas')
+      pausas = raw ? JSON.parse(raw) : []
       if (!Array.isArray(pausas)) pausas = []
     } catch (_) {
       pausas = []
@@ -214,8 +214,8 @@ routerAdd('POST', '/backend/v1/ponto/pontos-historico', (e) => {
     const p = result[i]
     let pausas = []
     try {
-      const raw = p.get('pausas')
-      pausas = raw ? JSON.parse(JSON.stringify(raw)) : []
+      const raw = p.getString('pausas')
+      pausas = raw ? JSON.parse(raw) : []
       if (!Array.isArray(pausas)) pausas = []
     } catch (_) {
       pausas = []
@@ -543,16 +543,16 @@ routerAdd('POST', '/backend/v1/ponto/folha', (e) => {
     const f = recs[i]
     let descontos = []
     try {
-      const raw = f.get('descontos')
-      descontos = raw ? JSON.parse(JSON.stringify(raw)) : []
+      const raw = f.getString('descontos')
+      descontos = raw ? JSON.parse(raw) : []
       if (!Array.isArray(descontos)) descontos = []
     } catch (_) {
       descontos = []
     }
     let diasPendentes = []
     try {
-      const raw2 = f.get('dias_pendentes_fechamento')
-      diasPendentes = raw2 ? JSON.parse(JSON.stringify(raw2)) : []
+      const raw2 = f.getString('dias_pendentes_fechamento')
+      diasPendentes = raw2 ? JSON.parse(raw2) : []
       if (!Array.isArray(diasPendentes)) diasPendentes = []
     } catch (_) {
       diasPendentes = []

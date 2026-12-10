@@ -39,7 +39,7 @@ jobs:
       - name: Lint (oxlint)
         run: npm run lint
 
-      - name: Testes (vitest — suíte src/**, sem PocketBase)
+      - name: Testes (vitest — src/**, sem PocketBase)
         run: npm run test
 
       - name: Build (vite)
@@ -75,4 +75,4 @@ jobs:
       # (PB_VERSION), sobe um servidor de teste com migrations e hooks do repo
       # e o desliga ao final dos testes.
       - name: Testes de servidor (vitest — pocketbase/tests)
-        run: npx vitest run pocketbase/tests --no-file-parallelism
+        run: npx vitest run --config vitest.servidor.config.ts
