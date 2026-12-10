@@ -16,9 +16,10 @@
 //   - Lê APENAS o arquivo local do espelho e escreve APENAS o retrato de
 //     teste. Não toca no banco ao vivo, não faz rede, não usa credenciais.
 //   - Campos sensíveis (pin, token_sessao, pin_tentativas, pin_bloqueio_ate
-//     na coleção funcionarios; chave_hash onde existir) são gravados com
-//     hidden: true. O script FALHA (exit 1) com mensagem clara se algum dos
-//     campos obrigatórios estiver ausente ou com hidden=false no espelho.
+//     na coleção funcionarios; chave_aparelho_hash em funcionarios_estacoes)
+//     são gravados com hidden: true. O script FALHA (exit 1) com mensagem
+//     clara se algum dos campos obrigatórios estiver ausente ou com
+//     hidden=false no espelho.
 //
 // Detalhes da conversão (espelho -> formato PocketBase):
 //   - apiRules{list,view,create,update,delete} -> *Rule (null = só superusuário).
@@ -43,7 +44,13 @@ const CAMINHO_DESTINO = join(RAIZ, 'pocketbase', 'tests', 'pb_schema.json')
 const COLECAO_FUNCIONARIOS = 'funcionarios'
 // Campos sensíveis que PRECISAM existir na coleção funcionarios do espelho.
 const CAMPOS_SENSIVEIS_FUNCIONARIOS = ['pin', 'token_sessao', 'pin_tentativas', 'pin_bloqueio_ate']
+// Campos sensíveis que PRECISAM existir na coleção funcionarios_estacoes do
+// espelho (migração 0157: chave do aparelho autorizado, hash sha256).
+const COLECAO_ESTACOES = 'funcionarios_estacoes'
+const CAMPOS_SENSIVEIS_ESTACOES = ['chave_aparelho_hash']
 // Campos sensíveis procurados por NOME em todas as coleções ("onde existir").
+// 'chave_hash' não existe no banco (o campo real é chave_aparelho_hash, na
+// coleção certa acima) — mantido aqui só como defesa se algum dia surgir.
 const CAMPOS_SENSIVEIS_GLOBAIS = ['chave_hash']
 // Qualquer campo com um destes nomes sai com hidden: true no retrato,
 // independentemente da coleção (defesa extra contra vazamento).
@@ -286,6 +293,30 @@ function validarCamposSensiveis(colecoesFonte, erros) {
     }
   }
 
+  const estacoes = colecoesFonte.find((c) => c.name === COLECAO_ESTACOES)
+  if (!estacoes) {
+    erros.push(
+      `ERRO: a coleção '${COLECAO_ESTACOES}' não existe em src/lib/pocketbase/schema.json — ` +
+        'não dá para gerar o retrato que os testes de ponto exigem.',
+    )
+  } else {
+    const camposEst = estacoes.fields || []
+    for (const nome of CAMPOS_SENSIVEIS_ESTACOES) {
+      const campo = camposEst.find((f) => f.name === nome)
+      if (!campo) {
+        erros.push(
+          `ERRO: campo sensível '${nome}' não existe na coleção '${COLECAO_ESTACOES}' em ` +
+            'src/lib/pocketbase/schema.json. Atualize o espelho do banco antes de gerar o retrato.',
+        )
+      } else if (campo.hidden === false) {
+        erros.push(
+          `ERRO: campo sensível '${nome}' da coleção '${COLECAO_ESTACOES}' está com ` +
+            'hidden=false no espelho — seria gravado visível no retrato.',
+        )
+      }
+    }
+  }
+
   let achouChaveHash = false
   for (const colecao of colecoesFonte) {
     for (const campo of colecao.fields || []) {
@@ -337,6 +368,15 @@ function conferirRetratoGerado(colecoesGeradas, erros) {
           `ERRO interno: 'chave_hash' de '${colecao.name}' saiu sem hidden=true no retrato.`,
         )
       }
+    }
+  }
+  const estacoes = porNome.get(COLECAO_ESTACOES)
+  for (const nome of CAMPOS_SENSIVEIS_ESTACOES) {
+    const campo = (estacoes?.fields || []).find((f) => f.name === nome)
+    if (!campo || campo.hidden !== true) {
+      erros.push(
+        `ERRO interno: '${nome}' de '${COLECAO_ESTACOES}' saiu sem hidden=true no retrato.`,
+      )
     }
   }
 }
@@ -403,7 +443,10 @@ function principal() {
   console.log(`     ${colecoesGeradas.length} coleções; ${avisos.length} aviso(s).`)
   console.log(
     `     Campos sensíveis com hidden=true: ` +
-      `${CAMPOS_SENSIVEIS_FUNCIONARIOS.map((n) => `${COLECAO_FUNCIONARIOS}.${n}`).join(', ')}` +
+      [
+        ...CAMPOS_SENSIVEIS_FUNCIONARIOS.map((n) => `${COLECAO_FUNCIONARIOS}.${n}`),
+        ...CAMPOS_SENSIVEIS_ESTACOES.map((n) => `${COLECAO_ESTACOES}.${n}`),
+      ].join(', ') +
       (CAMPOS_SENSIVEIS_GLOBAIS.some((n) =>
         colecoesGeradas.some((c) => (c.fields || []).some((f) => f.name === n)),
       )
