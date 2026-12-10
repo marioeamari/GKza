@@ -21,6 +21,7 @@ export default mergeConfig(
       testTimeout: 30000,
       hookTimeout: 120000,
       globalSetup: ['pocketbase/tests/globalSetup.ts'],
+      setupFiles: ['src/test/setup.ts'],
       fileParallelism: false,
     },
   }),

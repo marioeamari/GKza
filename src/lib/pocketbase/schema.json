@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-10T16:51:02.257Z",
+  "generatedAt": "2026-12-10T17:32:03.323Z",
   "collections": [
     {
       "name": "users",
@@ -5518,36 +5518,6 @@
           "required": false,
           "system": false,
           "collectionRef": "funcionarios_funcoes"
-        },
-        {
-          "name": "token_sessao",
-          "type": "text",
-          "required": false,
-          "system": false,
-          "hidden": true
-        },
-        {
-          "name": "pin",
-          "type": "text",
-          "required": false,
-          "system": false,
-          "hidden": true
-        },
-        {
-          "name": "pin_tentativas",
-          "type": "number",
-          "required": false,
-          "system": false,
-          "hidden": true,
-          "onlyInt": true,
-          "min": 0
-        },
-        {
-          "name": "pin_bloqueio_ate",
-          "type": "date",
-          "required": false,
-          "system": false,
-          "hidden": true
         }
       ],
       "indexes": [
@@ -5685,34 +5655,6 @@
           "type": "date",
           "required": false,
           "system": false
-        },
-        {
-          "name": "token",
-          "type": "text",
-          "required": false,
-          "system": false,
-          "hidden": true
-        },
-        {
-          "name": "token_diario",
-          "type": "text",
-          "required": false,
-          "system": false,
-          "hidden": true
-        },
-        {
-          "name": "token_diario_validade",
-          "type": "date",
-          "required": false,
-          "system": false,
-          "hidden": true
-        },
-        {
-          "name": "chave_aparelho_hash",
-          "type": "text",
-          "required": false,
-          "system": false,
-          "hidden": true
         }
       ],
       "indexes": [
