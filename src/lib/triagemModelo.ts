@@ -320,7 +320,9 @@ export function avaliarProdutoTriagem(
   // ⑥ Matriz/Canais — prec_matriz_classificacoes com legenda ativa
   const matriz = fontes.matrizPorProduto.get(produto.id) || []
   const matrizAtiva = matriz.filter((m) => m.legenda && m.expand?.legenda?.ativo !== false)
-  if (matriz.length === 0) {
+  // Classificação sem legenda não conta: antes ela caía em "só inativas" (amarelo).
+  const matrizComLegenda = matriz.filter((m) => m.legenda)
+  if (matrizComLegenda.length === 0) {
     etapas.matriz = etapa('matriz', 'vermelho', 'Fora da matriz de canais')
   } else if (matrizAtiva.length > 0) {
     etapas.matriz = etapa('matriz', 'verde', `${matrizAtiva.length} canal(is) classificado(s)`)

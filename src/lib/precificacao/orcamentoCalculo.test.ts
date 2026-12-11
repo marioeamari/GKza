@@ -1022,7 +1022,11 @@ describe('Módulo de Orçamentos - Regras de Cálculo e Formatação', () => {
           tema_nome: 'Tema Safari',
           expand: {
             tema: {
+              // O PocketBase sempre devolve collectionId/collectionName no expand;
+              // sem eles getFileUrl não monta a URL da foto.
               id: 'tema_1',
+              collectionId: 'kit_temas',
+              collectionName: 'kit_temas',
               nome: 'Tema Safari',
               foto: 'safari_header.jpg',
             },
@@ -1360,9 +1364,9 @@ describe('Módulo de Orçamentos - Regras de Cálculo e Formatação', () => {
         expect(html).toContain('Frete Correios Sedex (2 dias)')
         expect(html).toContain('Frete Correios PAC (5 dias)')
         expect(html).toContain('Frete J&amp;L (4 dias)')
-        expect(html).toContain('R$&nbsp;130,00') // 100 + 30
-        expect(html).toContain('R$&nbsp;120,00') // 100 + 20
-        expect(html).toContain('R$&nbsp;125,00') // 100 + 25
+        expect(html).toContain('R$ 130,00') // 100 + 30 (formatarMoedaBR usa espaço comum)
+        expect(html).toContain('R$ 120,00') // 100 + 20
+        expect(html).toContain('R$ 125,00') // 100 + 25
       })
     })
   })

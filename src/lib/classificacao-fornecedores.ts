@@ -125,7 +125,9 @@ export function filtrarItensParaSeletorPrecificacao<
     // Se tiver coleção identificada, NUNCA permite coleções de base/insumo direta
     if (
       item._collection &&
-      (item._collection === 'produtos_base' || item._collection === 'insumos')
+      (item._collection === 'produtos_base' ||
+        item._collection === 'insumos' ||
+        item._collection === 'fornecedores_produtos')
     ) {
       return false
     }

@@ -659,9 +659,6 @@ export function calcularSaidasUnitarias(
       typeof prod.qtd_por_kit === 'number' && prod.qtd_por_kit > 0 ? prod.qtd_por_kit : 1
     const unidades = kits * qtdPorKit
 
-    totalGeralKits += kits
-    totalGeralUnidades += unidades
-
     const empId = prod.empresa_id || 'sem_empresa'
     const empNome = prod.empresa_nome || 'Sem Empresa Vinculada'
     const empCnpj = prod.empresa_cnpj || ''
@@ -674,6 +671,11 @@ export function calcularSaidasUnitarias(
         continue
       }
     }
+
+    // Totais só depois do filtro: antes, o total geral somava também os
+    // produtos das outras empresas mesmo com uma empresa selecionada.
+    totalGeralKits += kits
+    totalGeralUnidades += unidades
 
     if (!empresasMap.has(empId)) {
       empresasMap.set(empId, {

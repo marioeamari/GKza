@@ -75,7 +75,9 @@ describe('expedicaoShopeeParser', () => {
 
   it('normaliza texto removendo acentos, pontuação e espaços múltiplos', () => {
     expect(normalizarTexto('  Mônica & Irmãos (Oficial)  ')).toBe('monica irmaos oficial')
-    expect(normalizarTexto('Nº do Pedido / ID:')).toBe('no do pedido id')
+    // 'º' (indicador ordinal) é removido pela normalização NFD; por isso os
+    // sinônimos de coluna aceitam 'n do pedido' e 'no do pedido'.
+    expect(normalizarTexto('Nº do Pedido / ID:')).toBe('n do pedido id')
     expect(normalizarTexto('BANHÃO')).toBe('banhao')
   })
 
@@ -366,7 +368,10 @@ describe('expedicaoShopeeParser', () => {
       const item = res.itens[0]
       expect(item.numeroPedido).toBe('PED-999')
       expect(item.sku).toBe('KIT-40-BLeve')
-      expect(item.quantidade).toBe(50)
+      // Regra de dedução por kit: 50 kits 'KIT-40' = 2000 peças; o valor da
+      // planilha fica em quantidadePlanilhaOriginal.
+      expect(item.quantidadePlanilhaOriginal).toBe(50)
+      expect(item.quantidade).toBe(2000)
       expect(item.clienteNome).toBe('cliente_teste')
       expect(item.reconhecido).toBe(true)
     })

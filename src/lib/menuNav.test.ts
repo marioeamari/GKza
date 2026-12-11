@@ -8,11 +8,13 @@ import {
 } from './menuNav'
 
 describe('menuNav — páginas que faltavam na reorganização A+B', () => {
-  it('Precificação contém Composição de Produtos apontando /produtos (após Produtos & Kits)', () => {
+  it('Precificação contém Composição de Produtos apontando /produtos (após Produtos & Kits e Triagem)', () => {
+    // A Triagem de Produtos (25/11) entrou entre Produtos & Kits e Composição.
     const labels = PRECIFICACAO_CHILDREN.map((s) => s.label)
     const idx = labels.indexOf('Composição de Produtos')
     expect(idx).toBeGreaterThan(-1)
-    expect(labels[idx - 1]).toBe('Produtos & Kits')
+    expect(labels[idx - 1]).toBe('Triagem de Produtos')
+    expect(labels[idx - 2]).toBe('Produtos & Kits')
     expect(PRECIFICACAO_CHILDREN[idx].to).toBe('/produtos')
     expect(PRECIFICACAO_CHILDREN[idx].to).not.toBe('/composicao-produtos')
   })

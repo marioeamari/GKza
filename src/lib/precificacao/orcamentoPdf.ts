@@ -8,6 +8,17 @@ import {
 } from '@/lib/precificacao/orcamentoCalculo'
 import { getFileUrl } from '@/lib/pocketbase/files'
 
+// Texto digitado pelo usuário entra no HTML do PDF escapado: "J&L" ou "<b>"
+// numa transportadora não podem quebrar o layout nem injetar marcação.
+function escaparHtml(texto: string): string {
+  return String(texto)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 export function gerarHTMLParaImpressaoPDF(orcamentoRaw: OrcamentoRecord): string {
   const orcamento = normalizarOrcamentoRecord(orcamentoRaw)
   const canais = normalizarCanaisExpandidos(orcamento.expand?.canais_comparados)
@@ -211,7 +222,7 @@ export function gerarHTMLParaImpressaoPDF(orcamentoRaw: OrcamentoRecord): string
   if (fretesOpcoes.length > 0) {
     const linhasOpcoesFrete = fretesOpcoes
       .map((op, idx) => {
-        const trans = op.transportadora || 'Transportadora'
+        const trans = escaparHtml(op.transportadora || 'Transportadora')
         const prazo = op.prazo ? ` (${op.prazo})` : ''
         const vFrete = Number(op.valor) || 0
 

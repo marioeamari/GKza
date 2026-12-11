@@ -48,9 +48,10 @@ describe('dataOcorrenciaDeEvento', () => {
   })
 
   it('ISO completo é convertido para o dia em America/Sao_Paulo', () => {
-    // 2026-11-05T00:30:00Z ainda é 05/11 em São Paulo (UTC-3)
+    // 2026-11-05T00:30:00Z é 21h30 de 04/11 em São Paulo (UTC-3) — o comentário
+    // antigo dizia "ainda é 05/11", o que está errado; o código já fazia certo.
     expect(dataOcorrenciaDeEvento('2026-11-05T00:30:00.000Z', noonUtc('2026-11-05'))).toBe(
-      '2026-11-05',
+      '2026-11-04',
     )
     // 2026-11-06T02:30:00Z ainda é 05/11 em São Paulo (22h30 de 05/11)
     expect(dataOcorrenciaDeEvento('2026-11-06T02:30:00.000Z', noonUtc('2026-11-05'))).toBe(
