@@ -106,7 +106,8 @@ const CAMPOS_AUTH_SISTEMA = [
 
 // A coleção users é de sistema no PocketBase: o importador a casa pelo nome,
 // então as relações apontam para o id canônico dela.
-const ID_COLECAO_USERS = 'pbc_3142635823'
+// Id canônico da coleção users num PocketBase novo (v0.36): '_pb_users_auth_'.
+const ID_COLECAO_USERS = '_pb_users_auth_'
 
 // ---------------------------------------------------------------------------
 // Ids determinísticos (regenerar o retrato nunca deve mudar um id).
@@ -202,6 +203,16 @@ function mapearCampo(campo, nomeColecao, idPorColecao, avisos) {
       if (saida.maxSelect === undefined) saida.maxSelect = 1
       break
     }
+    case 'autodate': {
+      // O espelho registra autodateTriggers (['onCreate'] / ['onCreate', 'onUpdate']);
+      // o PocketBase exige onCreate/onUpdate e recusa a importação sem nenhum dos dois.
+      const gatilhos = Array.isArray(campo.autodateTriggers) ? campo.autodateTriggers : []
+      saida.onCreate = gatilhos.includes('onCreate')
+      saida.onUpdate = gatilhos.includes('onUpdate')
+      if (!saida.onCreate && !saida.onUpdate) saida.onCreate = true
+      delete saida.autodateTriggers
+      break
+    }
     default:
       break
   }
@@ -225,6 +236,9 @@ function regrasDaColecao(colecao) {
 function converterColecao(colecao, idPorColecao, usadosIdsCampo, avisos) {
   const nome = colecao.name
   const gerada = { name: nome, type: colecao.type || 'base', ...regrasDaColecao(colecao) }
+  // id explícito: as relações apontam para estes ids (sem ele o PocketBase gera
+  // ids aleatórios e as relações ficam órfãs). users usa o id canônico.
+  gerada.id = idPorColecao[nome]
 
   if (colecao.type === 'auth') {
     const nomesExistentes = new Set((colecao.fields || []).map((f) => f.name))
@@ -267,6 +281,103 @@ function converterColecao(colecao, idPorColecao, usadosIdsCampo, avisos) {
   if (indices.length > 0) gerada.indexes = indices
 
   return gerada
+}
+
+// ---------------------------------------------------------------------------
+// Complemento de campos ocultos.
+//
+// O espelho src/lib/pocketbase/schema.json é REGERADO pela plataforma a cada
+// sincronização e NÃO traz campos com hidden: true (ex.: no commit 388f444 o
+// espelho foi regerado às 17:32 de 10/12 e perdeu pin, token_sessao etc.).
+// Por isso os campos ocultos ficam declarados aqui, no repositório, e são
+// injetados no retrato quando o espelho não os traz. Fonte: migrations
+// 0155, 0157 e 0158. Ao criar um campo hidden novo numa migration, acrescente-o
+// aqui no mesmo pedido.
+// ---------------------------------------------------------------------------
+const CAMPOS_OCULTOS_COMPLEMENTO = {
+  funcionarios: [
+    { name: 'pin', type: 'text' },
+    { name: 'token_sessao', type: 'text' },
+    { name: 'pin_tentativas', type: 'number' },
+    { name: 'pin_bloqueio_ate', type: 'date' },
+  ],
+  funcionarios_estacoes: [
+    { name: 'chave_aparelho_hash', type: 'text' },
+    { name: 'token', type: 'text' },
+    { name: 'token_diario', type: 'text' },
+    { name: 'token_diario_validade', type: 'date' },
+  ],
+}
+
+// O espelho também não registra maxSelect. Sem ele, relações e selects
+// múltiplos viram simples no retrato e os hooks passam a receber texto em vez
+// de lista. Fonte: migrations 0056, 0129, 0131 e 0146. Ao criar um campo
+// múltiplo novo numa migration, acrescente-o aqui no mesmo pedido.
+const MAX_SELECT_COMPLEMENTO = {
+  'contas.tipos_pagamento': 5,
+  'produtos.empresas': 50,
+  'fornecedores.tipos': 3,
+  'funcionarios.funcoes': 99,
+  'funcionarios_checklists.funcoes': 99,
+}
+
+// Índices corrigidos por migration ainda não refletida no espelho (o espelho
+// só muda depois que a migration roda no banco real). Quando o espelho já
+// trouxer a versão nova, a substituição não muda nada.
+const INDICES_SUBSTITUIDOS = {
+  // migration 0159: token legado único só quando preenchido.
+  'funcionarios_estacoes.idx_fest_token':
+    "CREATE UNIQUE INDEX idx_fest_token ON funcionarios_estacoes (token) WHERE token != ''",
+}
+
+function substituirIndices(colecoesGeradas) {
+  for (const [chave, sql] of Object.entries(INDICES_SUBSTITUIDOS)) {
+    const [nomeColecao, nomeIndice] = chave.split('.')
+    const colecao = colecoesGeradas.find((c) => c.name === nomeColecao)
+    if (!colecao) continue
+    const outros = (colecao.indexes || []).filter(
+      (i) => !new RegExp(`INDEX \`?${nomeIndice}\`? `).test(i),
+    )
+    colecao.indexes = [...outros, sql]
+  }
+}
+
+function aplicarMaxSelect(colecoesGeradas, erros) {
+  for (const [chave, max] of Object.entries(MAX_SELECT_COMPLEMENTO)) {
+    const [nomeColecao, nomeCampo] = chave.split('.')
+    const colecao = colecoesGeradas.find((c) => c.name === nomeColecao)
+    const campo = colecao && (colecao.fields || []).find((f) => f.name === nomeCampo)
+    if (!campo) {
+      erros.push(`ERRO: complemento de maxSelect cita '${chave}', que não existe no espelho.`)
+      continue
+    }
+    campo.maxSelect = max
+  }
+}
+
+function complementarCamposOcultos(colecoesFonte, avisos) {
+  for (const [nomeColecao, campos] of Object.entries(CAMPOS_OCULTOS_COMPLEMENTO)) {
+    const colecao = colecoesFonte.find((c) => c.name === nomeColecao)
+    if (!colecao) continue
+    colecao.fields = colecao.fields || []
+    for (const def of campos) {
+      const existente = colecao.fields.find((f) => f.name === def.name)
+      if (!existente) {
+        colecao.fields.push({
+          name: def.name,
+          type: def.type,
+          required: false,
+          system: false,
+          hidden: true,
+        })
+        avisos.push(
+          `coleção '${nomeColecao}': campo oculto '${def.name}' ausente no espelho — injetado pelo complemento.`,
+        )
+      } else if (existente.hidden !== true) {
+        existente.hidden = true
+      }
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -442,6 +553,7 @@ function principal() {
 
   const erros = []
   const avisos = []
+  complementarCamposOcultos(colecoesFonte, avisos)
   validarCamposSensiveis(colecoesFonte, erros)
   validarColecoesObrigatorias(colecoesFonte, erros)
   if (erros.length > 0) {
@@ -474,6 +586,8 @@ function principal() {
   // retrato mesmo que o espelho não a traga — não é "coleção faltante".
   const nomesNoRetrato = new Set(colecoesGeradas.map((c) => c.name))
 
+  aplicarMaxSelect(colecoesGeradas, erros)
+  substituirIndices(colecoesGeradas)
   conferirRetratoGerado(colecoesGeradas, erros)
   validarColecoesCitadas(colecoesFonte, erros, nomesNoRetrato)
   if (erros.length > 0) {

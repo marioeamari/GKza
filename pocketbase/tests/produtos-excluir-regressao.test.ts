@@ -73,22 +73,38 @@ describe('produtos/excluir — exclusão com backup (v0.0.359)', () => {
   beforeAll(async () => {
     tokenAdmin = await criarAuthUser('admin-exclusao@teste.invalid', 'senha-falsa-admin-123', 'admin')
     tokenGestor = await criarAuthUser('gestor-exclusao@teste.invalid', 'senha-falsa-gestor-123', 'gestor')
-    tokenOperador = await criarAuthUser('operador-exclusao@teste.invalid', 'senha-falsa-operador-123', 'operador')
+    tokenOperador = await criarAuthUser('operador-exclusao@teste.invalid', 'senha-falsa-operador-123', 'financeiro')
 
     // Produto comercial de teste.
     const produto = await api('/api/collections/prec_produtos/records', {
       metodo: 'POST',
       headers: { Authorization: servidor.superToken },
-      corpo: { nome: 'Produto Teste Exclusao', sku: 'TST-EXC-1', tipo: 'produto', ativo: true },
+      corpo: { nome: 'Produto Teste Exclusao', sku: 'TST-EXC-1', tipo: 'revenda', status: 'ativo' },
     })
     expect(produto.status).toBe(200)
     produtoId = produto.json.id
+
+    // Canal de venda (exigido pelo cenário).
+    const canal = await api('/api/collections/prec_canais/records', {
+      metodo: 'POST',
+      headers: { Authorization: servidor.superToken },
+      corpo: { nome: 'Canal Teste Exclusao', tipo: 'marketplace' },
+    })
+    expect(canal.status).toBe(200)
 
     // Cenário de precificação ligado ao produto.
     const cenario = await api('/api/collections/prec_precificacoes/records', {
       metodo: 'POST',
       headers: { Authorization: servidor.superToken },
-      corpo: { produto: produtoId, nome: 'Cenário Teste', status: 'aprovada', preco_aprovado: 10 },
+      corpo: {
+        produto: produtoId,
+        canal: canal.json.id,
+        versao: 1,
+        premissas: { origem: 'teste' },
+        resultado: { preco: 10 },
+        status: 'aprovada',
+        preco_aprovado: 10,
+      },
     })
     expect(cenario.status).toBe(200)
     cenarioId = cenario.json.id
@@ -97,7 +113,7 @@ describe('produtos/excluir — exclusão com backup (v0.0.359)', () => {
     const pai = await api('/api/collections/prec_produtos/records', {
       metodo: 'POST',
       headers: { Authorization: servidor.superToken },
-      corpo: { nome: 'Kit Pai Teste', sku: 'TST-EXC-KIT', tipo: 'kit', ativo: true },
+      corpo: { nome: 'Kit Pai Teste', sku: 'TST-EXC-KIT', tipo: 'kit', status: 'ativo' },
     })
     expect(pai.status).toBe(200)
     const kit = await api('/api/collections/prec_kits/records', {
@@ -105,7 +121,7 @@ describe('produtos/excluir — exclusão com backup (v0.0.359)', () => {
       headers: { Authorization: servidor.superToken },
       corpo: {
         produto_pai: pai.json.id,
-        itens: JSON.stringify([{ produto: produtoId, quantidade: 2 }]),
+        itens: [{ produto: produtoId, quantidade: 2 }],
       },
     })
     expect(kit.status).toBe(200)
@@ -115,7 +131,7 @@ describe('produtos/excluir — exclusão com backup (v0.0.359)', () => {
     const grupo = await api('/api/collections/prec_triagem_grupos/records', {
       metodo: 'POST',
       headers: { Authorization: servidor.superToken },
-      corpo: { nome: 'Grupo Teste Exclusao', membros: JSON.stringify([produtoId]) },
+      corpo: { titulo: 'Grupo Teste Exclusao', membros: [produtoId] },
     })
     expect(grupo.status).toBe(200)
     grupoId = grupo.json.id
@@ -124,7 +140,7 @@ describe('produtos/excluir — exclusão com backup (v0.0.359)', () => {
     const producao = await api('/api/collections/producao_produtos/records', {
       metodo: 'POST',
       headers: { Authorization: servidor.superToken },
-      corpo: { nome: 'Produção Teste', produto: produtoId, quantidade: 1, status: 'pendente' },
+      corpo: { nome: 'Produto Teste Exclusao', codigo_referencia: 'TST-EXC-1', custo_unitario: 5 },
     })
     expect(producao.status).toBe(200)
     producaoId = producao.json.id
