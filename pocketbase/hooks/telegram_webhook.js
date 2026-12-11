@@ -142,7 +142,7 @@ routerAdd('POST', '/backend/v1/telegram/webhook', (e) => {
       // 3. Fallback legado para o campo draft_data (json)
       let raw = null
       try {
-        raw = session.get('draft_data')
+        raw = session.getString('draft_data')
       } catch (_) {}
 
       if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
