@@ -88,9 +88,11 @@ describe('montarPosicoes', () => {
       { id: 'g2', titulo: '', membros: [B, C] },
     ]
     const posicoes = montarPosicoes([av(A), av(B), av(C)], grupos)
+    // B fica só no g1; g2 sobra com 1 membro (C) e, pela regra "grupo com 1
+    // membro vira card solto", C aparece solto.
     expect(posicoes).toEqual([
       { tipo: 'grupo', grupoId: 'g1' },
-      { tipo: 'grupo', grupoId: 'g2' },
+      { tipo: 'solto', produtoId: C },
     ])
   })
 })
@@ -185,10 +187,13 @@ describe('interpretarSoltar', () => {
       de: 1,
       para: 0,
     })
+    // Borda inferior ('depois') de A: B fica logo depois de A (posição 1).
+    // Antes as duas bordas davam o mesmo resultado e a linha de destino
+    // exibida embaixo do card não era respeitada.
     expect(interpretarSoltar(posicoes, [], 'p:' + B, 'p:' + A, 'depois')).toEqual({
       acao: 'reordenar',
       de: 1,
-      para: 0,
+      para: 1,
     })
   })
 
@@ -392,7 +397,7 @@ describe('filtro ativo: reordenarGrupos preserva grupos ocultos', () => {
       { id: 'g2', titulo: '', membros: [C, D] },
     ]
     const visiveis = [av(A), av(B), av(D)]
-    const projetados = projetarGruposVisiveis(grupos, ['A', 'B', 'D'])
+    const projetados = projetarGruposVisiveis(grupos, [A, B, D])
     const posicoes = montarPosicoes(visiveis, projetados)
     expect(posicoes).toEqual([
       { tipo: 'grupo', grupoId: 'g1' },

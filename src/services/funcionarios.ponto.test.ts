@@ -2,10 +2,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import pb from '@/lib/pocketbase/client'
 import { funcionariosService } from './funcionarios'
 
-vi.mock('@/lib/pocketbase/client', () => {
+vi.mock('@/lib/pocketbase/client', async () => {
+  // O serviço monta filtros com pb.filter (parâmetros escapados); o mock usa a
+  // implementação real do SDK para o filtro e mantém collection simulada.
+  const { default: PocketBase } = await vi.importActual<typeof import('pocketbase')>('pocketbase')
   return {
     default: {
       collection: vi.fn(),
+      filter: (raw: string, params?: Record<string, unknown>) =>
+        PocketBase.prototype.filter.call({}, raw, params),
     },
   }
 })

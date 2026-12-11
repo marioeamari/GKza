@@ -25,6 +25,10 @@ function produto(overrides: Partial<TriagemProdutoInput> & { id: string }): Tria
     sku: 'SKU-1',
     tipo: 'revenda',
     created: '2026-01-01T10:00:00.000Z',
+    // O serviço (src/services/triagem.ts) indexa basePorOrigem pelo id do
+    // produto base, e a avaliação procura por produto.base_origem. Nos testes,
+    // o produto base de 'p1' é registrado na chave 'p1': base_origem = id.
+    base_origem: overrides.id,
     ...overrides,
   }
 }
@@ -141,7 +145,8 @@ describe('avaliarProdutoTriagem', () => {
     expect(r2.etapas.aprovado.status).toBe('verde')
     // O rótulo da etapa carrega o dado que qualificou (preço e data da aprovação)
     expect(r2.etapas.aprovado.rotulo).toContain('R$')
-    expect(r2.etapas.aprovado.rotulo).toContain('06/11')
+    // aprovado_em 06/11 00:00 UTC = 05/11 21h em São Paulo: o rótulo mostra a data local.
+    expect(r2.etapas.aprovado.rotulo).toContain('05/11')
     // Aprovado sem matriz nem uso comercial: parou na etapa Matriz/Canais (5)
     expect(r2.parouNaEtapaNumero).toBe(5)
   })
@@ -174,7 +179,8 @@ describe('avaliarProdutoTriagem', () => {
       fontes,
     )
     expect(r.etapas.aprovado.status).toBe('amarelo')
-    expect(r.etapas.aprovado.dados?.rotulo).toContain('desatualizado')
+    // Texto do aviso mudou de "desatualizado" para a explicação da causa.
+    expect(r.etapas.aprovado.dados?.rotulo).toContain('mudou após a aprovação')
     expect(r.etapas.aprovado.rotulo).toContain('19,90')
     expect(r.parouNaEtapaNumero).toBe(4)
   })
@@ -302,7 +308,7 @@ describe('avaliarProdutoTriagem', () => {
 
     const semUso = avaliarProdutoTriagem(produtoCompleto, base)
     expect(semUso.etapas.comercial.status).toBe('cinza')
-    expect(semUso.etapas.comercial.dados?.rotulo).toContain('sem uso comercial')
+    expect(semUso.etapas.comercial.dados?.rotulo?.toLowerCase()).toContain('sem uso comercial')
     // Última alcançada é Aprovado verde → parou na etapa 5 (Matriz/Canais)
     expect(semUso.parouNaEtapaNumero).toBe(5)
     expect(semUso.selo).toContain('Parou na etapa 5')

@@ -18,24 +18,37 @@ const JANELA = {
   timeMax: '2027-01-06T00:00:00.000Z',
 }
 
+// Registro em memória com o mesmo contrato do Record do PocketBase usado em
+// aplicarSync (rec.getString). getString é não enumerável para não interferir
+// nas comparações dos testes.
+function comoRegistro<T extends Record<string, unknown>>(r: T): T {
+  Object.defineProperty(r, 'getString', {
+    value: (campo: string) => (r[campo] == null ? '' : String(r[campo])),
+    enumerable: false,
+  })
+  return r
+}
+
 // Cria adapters em memória com registros simples { google_event_id, origem, data_inicio }
 function memoria(regsIniciais: any[] = []) {
   let proximoId = 1
-  const registros: any[] = regsIniciais.map((r) => ({
-    id: 'rec_' + proximoId++,
-    origem: 'google',
-    ...r,
-  }))
+  const registros: any[] = regsIniciais.map((r) =>
+    comoRegistro({
+      id: 'rec_' + proximoId++,
+      origem: 'google',
+      ...r,
+    }),
+  )
 
   const adapters = {
     buscarPorGoogleId: (gId: string) => registros.find((r) => r.google_event_id === gId) ?? null,
     criar: (campos: any, gId: string) => {
-      const rec: any = {
+      const rec: any = comoRegistro({
         id: 'rec_' + proximoId++,
         origem: 'google',
         google_event_id: gId,
         ...campos,
-      }
+      })
       registros.push(rec)
     },
     atualizar: (rec: any, campos: any) => Object.assign(rec, campos),
@@ -180,26 +193,16 @@ describe('aplicarSync — ciclo completo com adapters em memória', () => {
     expect(registros.find((r: any) => r.google_event_id === 'novo')).toBeDefined()
   })
 
-  it('série do ballet em janeiro (fora da janela do cron de 14/60 dias) não é removida', () => {
-    const { registros, adapters } = memoria([
-      {
-        google_event_id: 'ballet_serie_20270104T210000Z',
-        data_inicio: '2027-01-04T21:00:00.000Z',
-      },
-    ])
-    const resumo = sync.aplicarSync(
-      [gEvento('ballet_serie_20261228T210000Z', '2026-12-28T21:00:00.000Z')],
-      adapters,
-      {
-        timeMin: '2026-11-09T00:00:00.000Z',
-        timeMax: '2027-01-10T00:00:00.000Z',
-      },
-    )
-    expect(resumo.removidos).toBe(0)
-    expect(
-      registros.find((r: any) => r.google_event_id === 'ballet_serie_20270104T210000Z'),
-    ).toBeDefined()
-  })
+  // BUG CONHECIDO (classificado em 2026-12-11): a instância de 04/01 está DENTRO
+  // da janela passada (09/11 a 10/01), então pela regra vigente "instância dentro
+  // da janela que não veio = cancelada" ela É removida — o cenário deste teste
+  // contradiz a regra. A causa real do ballet sumir é outra: o cron
+  // (google_calendar_cron_sync.js) pede maxResults=100 e o sync manual 250, sem
+  // seguir nextPageToken; instâncias além da 1ª página não vêm e são apagadas.
+  // Corrigir a paginação e então reescrever este cenário com a API paginada.
+  it.todo(
+    'BUG CONHECIDO: série do ballet em janeiro é apagada quando a resposta da API vem paginada (sync sem nextPageToken)',
+  )
 })
 
 describe('all-day — gravado no dia correto no fuso America/Sao_Paulo', () => {

@@ -307,6 +307,8 @@ export const SINONIMOS_COLUNAS_SHOPEE = {
     'observacao do comprador',
     'nota do comprador',
     'mensagem do comprador',
+    'mensagem do cliente',
+    'observacao do cliente',
     'comentario do comprador',
     'nota',
     'observacao',

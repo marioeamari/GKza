@@ -554,7 +554,13 @@ export function normalizarTimestampIso(ts: string | null | undefined): string {
  */
 export function obterTimestampQuitacaoFolha(f: FolhaQuitadaPeriodo): string {
   if (f.created) return normalizarTimestampIso(f.created)
-  if (f.data_quitacao) return normalizarTimestampIso(f.data_quitacao)
+  // data_quitacao só com a data (00:00:00) não diz o HORÁRIO da quitação:
+  // tratá-la como meia-noite UTC jogava os pontos do dia do fechamento para o
+  // período aberto (risco de pagar de novo). Sem horário conhecido, vale a
+  // regra antiga: o dia inteiro fica na folha quitada.
+  if (f.data_quitacao && !/[ T]00:00:00(\.0+)?Z?$/.test(String(f.data_quitacao).trim())) {
+    return normalizarTimestampIso(f.data_quitacao)
+  }
   return ''
 }
 

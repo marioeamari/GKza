@@ -417,9 +417,13 @@ export function verificarCorrespondenciaCategoria(
   }
 
   // Se a condição contiver termos separados por vírgula, dividimos em termos
+  // Termos separados por vírgula E pelas conjunções " e " / " ou ":
+  // "cama, mesa e banho" → cama | mesa | banho. Antes só a vírgula separava, e
+  // "mesa e banho" virava um termo único que nunca casava com "Banho Banhão".
   const termosCondicao = condOriginal
     .split(',')
-    .map((t) => normalizarTextoCategoria(t))
+    .flatMap((t) => normalizarTextoCategoria(t).split(/\s+(?:e|ou)\s+/))
+    .map((t) => t.trim())
     .filter((t) => t.length > 0)
 
   // Caso não tenha sobrado termos válidos

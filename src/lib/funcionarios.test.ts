@@ -215,8 +215,9 @@ describe('Regras do Módulo de Funcionários (Aritmética Exata da Planilha)', (
         fim: '2026-10-10 23:59:59',
       }),
     )
-    expect(buildFiltroPontoData('2026-10-10')).toContain('"2026-10-10 00:00:00"')
-    expect(buildFiltroPontoData('2026-10-10')).toContain('"2026-10-10 23:59:59"')
+    // O SDK do PocketBase serializa textos entre aspas simples.
+    expect(buildFiltroPontoData('2026-10-10')).toContain("'2026-10-10 00:00:00'")
+    expect(buildFiltroPontoData('2026-10-10')).toContain("'2026-10-10 23:59:59'")
     // Data com apóstrofo/aspas não quebra o filtro (serialização, não concatenação)
     expect(buildFiltroPontoData('2026-10-10')).not.toContain('${')
 

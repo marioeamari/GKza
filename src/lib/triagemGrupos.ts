@@ -56,9 +56,12 @@ export function tituloGrupo(g: Pick<TriagemGrupo, 'titulo'>): string {
  */
 export function montarGruposSalvos(registros: TriagemGrupoRecord[]): TriagemGrupo[] {
   return [...registros]
-    .sort(
-      (a, b) => (a.ordem || 0) - (b.ordem || 0) || (a.created || '').localeCompare(b.created || ''),
-    )
+    .sort((a, b) => {
+      // ordem ausente/zero vai para o fim (depois das ordens positivas)
+      const oa = a.ordem && a.ordem > 0 ? a.ordem : Number.MAX_SAFE_INTEGER
+      const ob = b.ordem && b.ordem > 0 ? b.ordem : Number.MAX_SAFE_INTEGER
+      return oa - ob || (a.created || '').localeCompare(b.created || '')
+    })
     .map((r) => ({ id: r.id, titulo: r.titulo || '', membros: [...(r.membros || [])] }))
 }
 
@@ -210,7 +213,9 @@ export function desagruparFrente(
   if (posicao === undefined) return { grupo: null, liberado: null }
   const liberado = grupo.membros[posicao]
   const membros = grupo.membros.filter((_, i) => i !== posicao)
-  return { grupo: membros.length > 0 ? { ...grupo, membros } : null, liberado }
+  // Grupo que fica com 1 membro deixa de existir (o membro vira card solto),
+  // como em montarPosicoes; antes ficava gravado um grupo de 1 card.
+  return { grupo: membros.length >= 2 ? { ...grupo, membros } : null, liberado }
 }
 
 /** Desfaz o grupo inteiro: todos os membros voltam a ser cards soltos. */
@@ -235,10 +240,11 @@ export function moverPosicao(
   if (!movida) return posicoes
 
   // Soltar sobre card/grupo ≠ merge: merge é decidido pela UI (drag de merge).
+  // `para` é a posição FINAL do item (mesma semântica de arrayMove): mover o 1º
+  // card para o índice 2 numa grade de 3 o deixa por último. Antes, mover
+  // para frente subtraía 1 e nunca era possível levar um card para o fim.
   const semMovida = posicoes.filter((_, i) => i !== de)
-  let idx = para
-  if (de < para) idx = para - 1
-  const clamped = Math.max(0, Math.min(idx, semMovida.length))
+  const clamped = Math.max(0, Math.min(para, semMovida.length))
   const out = [...semMovida]
   out.splice(clamped, 0, movida)
   return out
@@ -278,10 +284,20 @@ export function interpretarSoltar(
 ): SoltarDecisao | null {
   if (!alvoKey || alvoKey === arrastadoKey) return null
   const de = posicoes.findIndex((p) => chavePosicao(p) === arrastadoKey)
-  const para = posicoes.findIndex((p) => chavePosicao(p) === alvoKey)
-  if (de < 0 || para < 0) return null
+  const idxAlvo = posicoes.findIndex((p) => chavePosicao(p) === alvoKey)
+  if (de < 0 || idxAlvo < 0) return null
   const arrastado = posicoes[de]
-  const alvo = posicoes[para]
+  const alvo = posicoes[idxAlvo]
+  // Posição final conforme a borda do alvo: 'antes' fica no lugar do alvo (ou
+  // logo antes dele, vindo de trás); 'depois' fica logo depois dele.
+  const para =
+    de < idxAlvo
+      ? zona === 'antes'
+        ? idxAlvo - 1
+        : idxAlvo
+      : zona === 'depois'
+        ? idxAlvo + 1
+        : idxAlvo
   if (!arrastado || !alvo) return null
 
   if (arrastado.tipo === 'grupo') {

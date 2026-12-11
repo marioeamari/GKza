@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import {
   getTarefaPendenciasResumo,
   loadPersistedExpandedTarefas,
@@ -24,6 +24,9 @@ import type { Tarefa } from '@/types/domain'
 
 describe('Regras de Accordion e Indicadores de Tarefas (/projetos)', () => {
   beforeEach(() => {
+    // O módulo só persiste quando existe window.localStorage (navegador); no
+    // ambiente node dos testes, expõe o storage em memória como window.
+    vi.stubGlobal('window', { localStorage })
     localStorage.clear()
   })
 
