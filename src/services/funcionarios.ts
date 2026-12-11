@@ -120,6 +120,18 @@ export interface FuncionarioConfirmacaoRecord {
  * FORA da string (serializado com JSON.stringify pelo SDK) — mesmo padrão já
  * adotado em src/services/produtos.ts.
  */
+/**
+ * Recusa (lança erro) a batida cuja origem não é permitida.
+ * validarOrigemPontoPermitida só DEVOLVE { permitido, motivo }; chamá-la sem
+ * checar o retorno deixava passar 'fora_do_local' e ponto sem origem.
+ */
+function exigirOrigemPontoPermitida(
+  origem: FuncionarioPontoRecord['origem'] | null | undefined,
+): void {
+  const r = validarOrigemPontoPermitida(origem)
+  if (!r.permitido) throw new Error(r.motivo || MSG_BLOQUEIO_FORA_DO_LOCAL)
+}
+
 export const funcionariosService = {
   // --- FUNCIONÁRIOS ---
   async listarFuncionarios(somenteAtivos = false): Promise<FuncionarioRecord[]> {
@@ -324,7 +336,7 @@ export const funcionariosService = {
   }): Promise<FuncionarioPontoRecord> {
     // REGRA: batida de ponto só a partir do escaneamento do QR da estação.
     // Origem 'fora_do_local' é recusada; lançamento 'admin' permanece permitido.
-    validarOrigemPontoPermitida(params.origem)
+    exigirOrigemPontoPermitida(params.origem)
 
     const diaAlvo = normalizarDataPonto(params.data || getLocalDateStr())
 
@@ -379,7 +391,7 @@ export const funcionariosService = {
     origem?: FuncionarioPontoRecord['origem'],
   ): Promise<FuncionarioPontoRecord> {
     // REGRA: saída só a partir do escaneamento do QR da estação ('admin' permanece permitido).
-    validarOrigemPontoPermitida(origem)
+    exigirOrigemPontoPermitida(origem)
     return await pb.collection('funcionarios_pontos').update<FuncionarioPontoRecord>(pontoId, {
       saida: horaSaida,
     })
@@ -392,7 +404,7 @@ export const funcionariosService = {
     origem?: FuncionarioPontoRecord['origem'],
   ): Promise<FuncionarioPontoRecord> {
     // REGRA: pausa só a partir do escaneamento do QR da estação ('admin' permanece permitido).
-    validarOrigemPontoPermitida(origem)
+    exigirOrigemPontoPermitida(origem)
     const novasPausas = [...pausasAtuais, { inicio: horaInicioPausa }]
     return await pb.collection('funcionarios_pontos').update<FuncionarioPontoRecord>(pontoId, {
       pausas: novasPausas,
@@ -406,7 +418,7 @@ export const funcionariosService = {
     origem?: FuncionarioPontoRecord['origem'],
   ): Promise<FuncionarioPontoRecord> {
     // REGRA: retorno da pausa só a partir do escaneamento do QR da estação ('admin' permitido).
-    validarOrigemPontoPermitida(origem)
+    exigirOrigemPontoPermitida(origem)
     const novasPausas = pausasAtuais.map((p, index) => {
       if (index === pausasAtuais.length - 1 && !p.fim) {
         return { ...p, fim: horaFimPausa }

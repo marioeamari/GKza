@@ -453,7 +453,20 @@ export const despesasService = {
     const rawFechConta = Number((contaObj as any)?.dia_fechamento)
     const temFechamento = !isNaN(rawFechConta) && rawFechConta > 0
     const contaAceitaCred = contaObj ? contaAceitaCredito(contaObj) && temFechamento : false
-    const ehMetodoCredito = metodoCompId ? isMetodoCredito(metodoCompId) : true
+    // isMetodoCredito precisa do REGISTRO do método: com só o id (ex.
+    // 'r9qdfpwfe5143oe') nunca reconhecia crédito, e compra no cartão era
+    // lançada como paga em vez de pendente na fatura.
+    let metodoCompObj: MetodoPagamento | null = null
+    if (metodoCompId) {
+      try {
+        metodoCompObj = await pb
+          .collection<MetodoPagamento>('metodos_pagamento')
+          .getOne(metodoCompId)
+      } catch {
+        /* sem acesso ao método: cai no reconhecimento pelo próprio texto */
+      }
+    }
+    const ehMetodoCredito = metodoCompId ? isMetodoCredito(metodoCompObj || metodoCompId) : true
     const metodoEfetivoEhCredito = Boolean(contaObj) && contaAceitaCred && ehMetodoCredito
 
     // REGRA (0.0.291): a ocorrência é de CARTÃO quando o COMPROMISSO é crédito em conta
@@ -737,7 +750,20 @@ export const despesasService = {
     const temFechamento = !isNaN(rawFechConta) && rawFechConta > 0
     const contaAceitaCred = contaObj ? contaAceitaCredito(contaObj) && temFechamento : false
     const metodoCompId = compRecord?.metodo_pagamento
-    const ehMetodoCredito = metodoCompId ? isMetodoCredito(metodoCompId) : true
+    // isMetodoCredito precisa do REGISTRO do método: com só o id (ex.
+    // 'r9qdfpwfe5143oe') nunca reconhecia crédito, e compra no cartão era
+    // lançada como paga em vez de pendente na fatura.
+    let metodoCompObj: MetodoPagamento | null = null
+    if (metodoCompId) {
+      try {
+        metodoCompObj = await pb
+          .collection<MetodoPagamento>('metodos_pagamento')
+          .getOne(metodoCompId)
+      } catch {
+        /* sem acesso ao método: cai no reconhecimento pelo próprio texto */
+      }
+    }
+    const ehMetodoCredito = metodoCompId ? isMetodoCredito(metodoCompObj || metodoCompId) : true
     const metodoEfetivoEhCredito = Boolean(contaObj) && contaAceitaCred && ehMetodoCredito
 
     // REGRA (0.0.291): o compromisso é de CARTÃO pelo SEU método e SUA conta (conta_padrao),

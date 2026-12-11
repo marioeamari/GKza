@@ -81,7 +81,8 @@ describe('Deduplicação de Produtos Compostos no Sync para Precificação (prec
       if (col === 'prec_produtos') {
         return {
           getList: vi.fn().mockImplementation((_page: number, _perPage: number, options?: any) => {
-            const filter = options?.filter || ''
+            // pb.filter (SDK) usa aspas simples; os casos abaixo foram escritos com aspas duplas.
+            const filter = String(options?.filter || '').replace(/'/g, '"')
             // 1. busca por origem_id: não acha inicialmente
             if (filter.includes('origem_id = "x9j4lsdwsfl6lcn"')) {
               return Promise.resolve({ items: [] })
@@ -156,7 +157,8 @@ describe('Deduplicação de Produtos Compostos no Sync para Precificação (prec
       if (col === 'prec_produtos') {
         return {
           getList: vi.fn().mockImplementation((_page: number, _perPage: number, options?: any) => {
-            const filter = options?.filter || ''
+            // pb.filter (SDK) usa aspas simples; os casos abaixo foram escritos com aspas duplas.
+            const filter = String(options?.filter || '').replace(/'/g, '"')
             if (filter.includes('origem_id = "prod_abc_1"')) {
               return Promise.resolve({ items: [mockPrecJaSincronizado] })
             }
@@ -275,7 +277,11 @@ describe('Deduplicação de Produtos Compostos no Sync para Precificação (prec
         return {
           getFullList: vi.fn().mockResolvedValue([mockEspelhoInativoComCenarios]),
           getList: vi.fn().mockImplementation((_p: number, _pp: number, opts: any) => {
-            if (opts?.filter?.includes('origem_id = "prod_recriado_1"')) {
+            if (
+              String(opts?.filter || '')
+                .replace(/'/g, '"')
+                .includes('origem_id = "prod_recriado_1"')
+            ) {
               return Promise.resolve({ items: [mockEspelhoInativoComCenarios] })
             }
             return Promise.resolve({ items: [] })
@@ -345,7 +351,11 @@ describe('Deduplicação de Produtos Compostos no Sync para Precificação (prec
       if (col === 'prec_produtos') {
         return {
           getList: vi.fn().mockImplementation((_p: number, _pp: number, opts: any) => {
-            if (opts?.filter?.includes('origem_id = "prod_perda_global_1"')) {
+            if (
+              String(opts?.filter || '')
+                .replace(/'/g, '"')
+                .includes('origem_id = "prod_perda_global_1"')
+            ) {
               return Promise.resolve({ items: [mockPrecItem] })
             }
             return Promise.resolve({ items: [] })
@@ -421,7 +431,7 @@ describe('Deduplicação de Produtos Compostos no Sync para Precificação (prec
             getList: vi
               .fn()
               .mockImplementation((_page: number, _perPage: number, options?: any) => {
-                const filter: string = options?.filter || ''
+                const filter: string = String(options?.filter || '').replace(/'/g, '"')
 
                 // 1. Busca por origem_id
                 const matchOrigem = filter.match(/origem_id = "([^"]+)"/)
@@ -529,7 +539,7 @@ describe('Deduplicação de Produtos Compostos no Sync para Precificação (prec
           return {
             getFullList: vi.fn().mockResolvedValue([espelhoDoProdA]),
             getList: vi.fn().mockImplementation((_p: number, _pp: number, opts: any) => {
-              const filter: string = opts?.filter || ''
+              const filter: string = String(opts?.filter || '').replace(/'/g, '"')
               // Busca por origem_id = "prod_B": não existe
               if (filter.includes('origem_id = "prod_B"')) {
                 return Promise.resolve({ items: [] })
@@ -599,7 +609,7 @@ describe('Deduplicação de Produtos Compostos no Sync para Precificação (prec
           return {
             getFullList: vi.fn().mockResolvedValue([espelhoLegadoSemOrigem]),
             getList: vi.fn().mockImplementation((_p: number, _pp: number, opts: any) => {
-              const filter: string = opts?.filter || ''
+              const filter: string = String(opts?.filter || '').replace(/'/g, '"')
               if (filter.includes('origem_id = "prod_novo_legado"')) {
                 return Promise.resolve({ items: [] })
               }
@@ -718,7 +728,7 @@ describe('Deduplicação de Produtos Compostos no Sync para Precificação (prec
           return {
             getFullList: vi.fn().mockResolvedValue(registrosPrecProdutos),
             getList: vi.fn().mockImplementation((_p: number, _pp: number, opts: any) => {
-              const filter: string = opts?.filter || ''
+              const filter: string = String(opts?.filter || '').replace(/'/g, '"')
               // 1. busca por origem_id
               const matchOrigem = filter.match(/origem_id = "([^"]+)"/)
               if (matchOrigem && !filter.includes('origem_id = ""')) {

@@ -135,6 +135,7 @@ describe('despesasService.baixarOcorrencia - Guarda de baixa de cartão (0.0.291
 
     // Baixa realizada em 06/11 debitando na conta bancária Sicredi (não no cartão!)
     await despesasService.baixarOcorrencia({
+      categoriaId: 'cat_teste', // a baixa exige categoria (regra de 05/11)
       ocorrenciaId: 'aov9bi4fpu0z66n',
       contaId: 'c_bancaria_sicredi',
       descricao: 'Farmácia Atentah - Parcela 2/2',
@@ -226,6 +227,7 @@ describe('despesasService.baixarOcorrencia - Guarda de baixa de cartão (0.0.291
 
     // Baixa debitando na própria conta de cartão NuBank
     await despesasService.baixarOcorrencia({
+      categoriaId: 'cat_teste', // a baixa exige categoria (regra de 05/11)
       ocorrenciaId: 'aov9bi4fpu0z66n',
       contaId: 'sglo7dfsqvgfsni',
       descricao: 'Farmácia Atentah - Parcela 2/2',
@@ -316,6 +318,7 @@ describe('despesasService.baixarOcorrencia - Guarda de baixa de cartão (0.0.291
 
     // Baixa realizada pagando via conta bancária em 06/11
     await despesasService.baixarOcorrencia({
+      categoriaId: 'cat_teste', // a baixa exige categoria (regra de 05/11)
       ocorrenciaId: 'ocorr_sem_datas',
       contaId: 'c_bancaria_sicredi',
       descricao: 'Compra Cartão Parcela 2/2',
