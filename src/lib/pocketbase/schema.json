@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-11T11:06:51.730Z",
+  "generatedAt": "2026-12-11T14:58:39.222Z",
   "collections": [
     {
       "name": "users",
@@ -5658,11 +5658,11 @@
         }
       ],
       "indexes": [
-        "CREATE UNIQUE INDEX idx_fest_token ON funcionarios_estacoes (token)",
         "CREATE INDEX idx_fest_ativa ON funcionarios_estacoes (ativa)",
         "CREATE INDEX `idx_fest_token_diario` ON `funcionarios_estacoes` (token_diario)",
         "CREATE INDEX `idx_fest_token_diario_validade` ON `funcionarios_estacoes` (token_diario_validade)",
-        "CREATE INDEX `idx_fest_chave_aparelho` ON `funcionarios_estacoes` (chave_aparelho_hash)"
+        "CREATE INDEX `idx_fest_chave_aparelho` ON `funcionarios_estacoes` (chave_aparelho_hash)",
+        "CREATE UNIQUE INDEX idx_fest_token ON funcionarios_estacoes (token) WHERE token != ''"
       ]
     },
     {
