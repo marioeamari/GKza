@@ -97,7 +97,10 @@ export async function previaExclusaoProduto(id: string): Promise<PreviaExclusao>
 }
 
 /** Exclusão definitiva (com backup no servidor) de 1 a 100 produtos. */
-export async function excluirProdutos(ids: string[]): Promise<ExclusaoResultado> {
+export async function excluirProdutos(
+  ids: string[],
+  manterBase = false,
+): Promise<ExclusaoResultado> {
   const lista = ids.map((i) => String(i || '').trim()).filter(Boolean)
   if (lista.length === 0) {
     throw new ProdutosExcluirError('Informe ao menos um produto para excluir.', 400)
@@ -107,6 +110,28 @@ export async function excluirProdutos(ids: string[]): Promise<ExclusaoResultado>
   }
   return chamar<ExclusaoResultado>('/backend/v1/produtos/excluir', {
     method: 'POST',
-    body: JSON.stringify({ ids: lista }),
+    body: JSON.stringify({ ids: lista, manter_base: manterBase }),
   })
+}
+
+export interface ExportacaoLimpeza {
+  produtos: Array<Record<string, unknown>>
+  compostos: Array<Record<string, unknown>>
+  cenarios: Array<Record<string, unknown>>
+  kits: Array<Record<string, unknown>>
+}
+
+/** Exportação completa para backup (somente admin). */
+export async function exportarProdutosLimpeza(): Promise<ExportacaoLimpeza> {
+  return chamar<ExportacaoLimpeza>('/backend/v1/produtos/exportar', { method: 'GET' })
+}
+
+export interface LimpezaSobrasResultado {
+  produtos_removidos: number
+  grupos_removidos: number
+}
+
+/** Remove sobras após a exclusão em lote (somente admin). Nunca apaga produtos_base. */
+export async function limparSobras(): Promise<LimpezaSobrasResultado> {
+  return chamar<LimpezaSobrasResultado>('/backend/v1/produtos/limpar-sobras', { method: 'POST' })
 }

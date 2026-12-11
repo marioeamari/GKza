@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { PageHeader } from '@/components/PageHeader'
 import { OpenFinanceCard } from '@/components/settings/OpenFinanceCard'
 import { GoogleCalendarCard } from '@/components/settings/GoogleCalendarCard'
+import { ManutencaoProdutosCard } from '@/components/settings/ManutencaoProdutosCard'
 import { ProfileSettings } from '@/components/settings/ProfileSettings'
 import { TelegramIntegrationCard } from '@/components/settings/TelegramIntegrationCard'
 import { UserManagement } from '@/components/settings/UserManagement'
@@ -26,6 +27,7 @@ export default function Configuracoes() {
           <OpenFinanceCard />
           <TelegramIntegrationCard />
           {user?.role === 'admin' && <UserManagement />}
+          {user?.role === 'admin' && <ManutencaoProdutosCard />}
           <Card>
             <CardHeader>
               <CardTitle>Cadastros do sistema</CardTitle>

@@ -52,6 +52,8 @@ routerAdd(
     const info = e.requestInfo()
     const body = (info && info.body) || {}
     const rawIds = body.ids
+    // manter_base=true: o produtos_base nunca é apagado (catálogo preservado).
+    const manterBase = body.manter_base === true
 
     if (!rawIds || !Array.isArray(rawIds) || rawIds.length === 0) {
       return e.json(400, { error: 'Informe a lista de ids (ids).' })
@@ -349,7 +351,7 @@ routerAdd(
           if (origem) tx.delete(origem)
 
           // ---------- 6. produtos_base órfão ----------
-          if (origem) {
+          if (origem && !manterBase) {
             const baseId = origem.getString('base_origem') || ''
             const precBaseId = produto.getString('base_origem') || ''
             const candidatosBase = {}
