@@ -200,7 +200,8 @@ describe('Deduplicação de Produtos Compostos no Sync para Precificação (prec
       expect.stringContaining('/backend/v1/produtos/excluir'),
       expect.objectContaining({
         method: 'POST',
-        body: JSON.stringify({ ids: ['prod_excluido_1'] }),
+        // manter_base (Etapa 4) vai sempre no corpo; na exclusão unitária é false.
+        body: JSON.stringify({ ids: ['prod_excluido_1'], manter_base: false }),
       }),
     )
     // Exclusão direta no cliente PocketBase NUNCA acontece

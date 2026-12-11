@@ -59,6 +59,19 @@ async function criarRegistro(colecao: string, corpo: Record<string, unknown>): P
   return r.json.id as string
 }
 
+// produtos_base exige tipo e fornecedor; produtos exige classificacao
+// (campos obrigatórios do retrato pocketbase/tests/pb_schema.json).
+let fornecedorTesteId = ''
+async function criarBase(nome: string, sku: string): Promise<string> {
+  if (!fornecedorTesteId) {
+    fornecedorTesteId = await criarRegistro('fornecedores', {
+      razao_social: 'Fornecedor Teste Limpeza',
+      nome_fantasia: 'Fornecedor Teste',
+    })
+  }
+  return criarRegistro('produtos_base', { nome, sku, tipo: 'revenda', fornecedor: fornecedorTesteId })
+}
+
 async function registroExiste(colecao: string, id: string): Promise<boolean> {
   const r = await api(`/api/collections/${colecao}/records/${id}`, {
     headers: { Authorization: servidor.superToken },
@@ -108,8 +121,8 @@ describe('produtos/exportar — exportação para backup (ETAPA 4)', () => {
 
 describe('produtos/excluir — manter_base (ETAPA 4)', () => {
   it('com manter_base: true apaga o produto e o produtos_base continua existindo', async () => {
-    const base = await criarRegistro('produtos_base', { nome: 'Base MB', sku: 'TST-MB-BASE' })
-    const origem = await criarRegistro('produtos', { nome: 'Origem MB', sku: 'TST-MB-ORI', base_origem: base })
+    const base = await criarBase('Base MB', 'TST-MB-BASE')
+    const origem = await criarRegistro('produtos', { nome: 'Origem MB', sku: 'TST-MB-ORI', classificacao: 'revenda', base_origem: base })
     const produto = await criarRegistro('prec_produtos', {
       nome: 'Produto MB',
       sku: 'TST-MB-1',
@@ -131,8 +144,8 @@ describe('produtos/excluir — manter_base (ETAPA 4)', () => {
   })
 
   it('sem manter_base: o produtos_base órfão é apagado (comportamento atual)', async () => {
-    const base = await criarRegistro('produtos_base', { nome: 'Base Órfã', sku: 'TST-ORF-BASE' })
-    const origem = await criarRegistro('produtos', { nome: 'Origem Órfã', sku: 'TST-ORF-ORI', base_origem: base })
+    const base = await criarBase('Base Órfã', 'TST-ORF-BASE')
+    const origem = await criarRegistro('produtos', { nome: 'Origem Órfã', sku: 'TST-ORF-ORI', classificacao: 'revenda', base_origem: base })
     const produto = await criarRegistro('prec_produtos', {
       nome: 'Produto Órfão',
       sku: 'TST-ORF-1',
@@ -165,10 +178,11 @@ describe('produtos/excluir — manter_base (ETAPA 4)', () => {
 
 describe('produtos/limpar-sobras (ETAPA 4)', () => {
   it('só admin; apaga composto sem espelho e grupo com 1 membro; mantém produtos_base; grava backup', async () => {
-    const base = await criarRegistro('produtos_base', { nome: 'Base Limpeza Teste', sku: 'TST-LIMP-BASE' })
+    const base = await criarBase('Base Limpeza Teste', 'TST-LIMP-BASE')
     const composto = await criarRegistro('produtos', {
       nome: 'Composto Sobra Teste',
       sku: 'TST-LIMP-COMP-1',
+      classificacao: 'revenda',
       base_origem: base,
     })
     const grupo = await criarRegistro('prec_triagem_grupos', {
