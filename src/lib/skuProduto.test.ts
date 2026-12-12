@@ -6,13 +6,13 @@ import { montarSku, normalizarCodigo } from './skuProduto'
 
 function sku(entrada: Parameters<typeof montarSku>[0]): string {
   const r = montarSku(entrada)
-  if (!r.ok) throw new Error(r.erro)
+  if ('erro' in r) throw new Error(r.erro)
   return r.sku
 }
 
 function erro(entrada: Parameters<typeof montarSku>[0]): string {
   const r = montarSku(entrada)
-  if (r.ok) throw new Error(`esperava erro, veio ${r.sku}`)
+  if ('sku' in r) throw new Error(`esperava erro, veio ${r.sku}`)
   return r.erro
 }
 
