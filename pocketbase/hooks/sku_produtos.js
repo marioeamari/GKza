@@ -422,7 +422,6 @@ onRecordCreateRequest((e) => {
 }, 'prod_tipos')
 
 onRecordUpdateRequest((e) => {
-  // ---- travas dos códigos do SKU (cópia idêntica nos callbacks; ver cabeçalho) ----
   function contar(filtro, params) {
     try {
       return $app.findRecordsByFilter('prec_produtos', filtro, '', 0, 0, params).length
@@ -431,39 +430,14 @@ onRecordUpdateRequest((e) => {
     }
   }
   function usoDoRegistro(colecao, rec) {
-    if (colecao === 'prod_temas') return contar('tema = {:id}', { id: rec.id })
-    if (colecao === 'prod_tipos') return contar('tipo_produto = {:id}', { id: rec.id })
-    if (colecao === 'prod_modelos') {
-      return contar('tema = {:tema} && modelo_num = {:numero}', {
-        tema: rec.getString('tema'),
-        numero: rec.getInt('numero'),
-      })
-    }
-    if (colecao === 'prod_quantidades') {
-      let livre = null
-      try {
-        livre = $app.findFirstRecordByFilter('prod_temas', "codigo = 'LIVRE'")
-      } catch (_) {
-        livre = null
-      }
-      if (!livre) return 0
-      const n = rec.getInt('numero')
-      if (n === 1)
-        return contar('tema = {:tema} && (qtd_por_kit = 1 || qtd_por_kit = 0)', { tema: livre.id })
-      return contar('tema = {:tema} && qtd_por_kit = {:n}', { tema: livre.id, n: n })
-    }
-    return 0
+    return contar('tema = {:id}', { id: rec.id })
   }
   function rotulo(colecao, rec) {
-    if (colecao === 'prod_temas') return 'O tema ' + rec.getString('codigo')
-    if (colecao === 'prod_tipos') return 'O tipo ' + rec.getString('codigo')
-    if (colecao === 'prod_modelos') return 'O modelo ' + rec.getInt('numero')
-    return 'A quantidade ' + rec.getInt('numero')
+    return 'O tema ' + rec.getString('codigo')
   }
   function emProdutos(n) {
     return n === 1 ? '1 produto' : n + ' produtos'
   }
-  // ---- fim das travas ----
 
   const colecao = 'prod_temas'
   const rec = e.record
@@ -496,7 +470,6 @@ onRecordUpdateRequest((e) => {
 }, 'prod_temas')
 
 onRecordDeleteRequest((e) => {
-  // ---- travas dos códigos do SKU (cópia idêntica nos callbacks; ver cabeçalho) ----
   function contar(filtro, params) {
     try {
       return $app.findRecordsByFilter('prec_produtos', filtro, '', 0, 0, params).length
@@ -505,39 +478,14 @@ onRecordDeleteRequest((e) => {
     }
   }
   function usoDoRegistro(colecao, rec) {
-    if (colecao === 'prod_temas') return contar('tema = {:id}', { id: rec.id })
-    if (colecao === 'prod_tipos') return contar('tipo_produto = {:id}', { id: rec.id })
-    if (colecao === 'prod_modelos') {
-      return contar('tema = {:tema} && modelo_num = {:numero}', {
-        tema: rec.getString('tema'),
-        numero: rec.getInt('numero'),
-      })
-    }
-    if (colecao === 'prod_quantidades') {
-      let livre = null
-      try {
-        livre = $app.findFirstRecordByFilter('prod_temas', "codigo = 'LIVRE'")
-      } catch (_) {
-        livre = null
-      }
-      if (!livre) return 0
-      const n = rec.getInt('numero')
-      if (n === 1)
-        return contar('tema = {:tema} && (qtd_por_kit = 1 || qtd_por_kit = 0)', { tema: livre.id })
-      return contar('tema = {:tema} && qtd_por_kit = {:n}', { tema: livre.id, n: n })
-    }
-    return 0
+    return contar('tema = {:id}', { id: rec.id })
   }
   function rotulo(colecao, rec) {
-    if (colecao === 'prod_temas') return 'O tema ' + rec.getString('codigo')
-    if (colecao === 'prod_tipos') return 'O tipo ' + rec.getString('codigo')
-    if (colecao === 'prod_modelos') return 'O modelo ' + rec.getInt('numero')
-    return 'A quantidade ' + rec.getInt('numero')
+    return 'O tema ' + rec.getString('codigo')
   }
   function emProdutos(n) {
     return n === 1 ? '1 produto' : n + ' produtos'
   }
-  // ---- fim das travas ----
 
   const colecao = 'prod_temas'
   if (colecao === 'prod_temas' && e.record.getString('codigo') === 'LIVRE') {
@@ -556,7 +504,6 @@ onRecordDeleteRequest((e) => {
 }, 'prod_temas')
 
 onRecordUpdateRequest((e) => {
-  // ---- travas dos códigos do SKU (cópia idêntica nos callbacks; ver cabeçalho) ----
   function contar(filtro, params) {
     try {
       return $app.findRecordsByFilter('prec_produtos', filtro, '', 0, 0, params).length
@@ -565,39 +512,14 @@ onRecordUpdateRequest((e) => {
     }
   }
   function usoDoRegistro(colecao, rec) {
-    if (colecao === 'prod_temas') return contar('tema = {:id}', { id: rec.id })
-    if (colecao === 'prod_tipos') return contar('tipo_produto = {:id}', { id: rec.id })
-    if (colecao === 'prod_modelos') {
-      return contar('tema = {:tema} && modelo_num = {:numero}', {
-        tema: rec.getString('tema'),
-        numero: rec.getInt('numero'),
-      })
-    }
-    if (colecao === 'prod_quantidades') {
-      let livre = null
-      try {
-        livre = $app.findFirstRecordByFilter('prod_temas', "codigo = 'LIVRE'")
-      } catch (_) {
-        livre = null
-      }
-      if (!livre) return 0
-      const n = rec.getInt('numero')
-      if (n === 1)
-        return contar('tema = {:tema} && (qtd_por_kit = 1 || qtd_por_kit = 0)', { tema: livre.id })
-      return contar('tema = {:tema} && qtd_por_kit = {:n}', { tema: livre.id, n: n })
-    }
-    return 0
+    return contar('tipo_produto = {:id}', { id: rec.id })
   }
   function rotulo(colecao, rec) {
-    if (colecao === 'prod_temas') return 'O tema ' + rec.getString('codigo')
-    if (colecao === 'prod_tipos') return 'O tipo ' + rec.getString('codigo')
-    if (colecao === 'prod_modelos') return 'O modelo ' + rec.getInt('numero')
-    return 'A quantidade ' + rec.getInt('numero')
+    return 'O tipo ' + rec.getString('codigo')
   }
   function emProdutos(n) {
     return n === 1 ? '1 produto' : n + ' produtos'
   }
-  // ---- fim das travas ----
 
   const colecao = 'prod_tipos'
   const rec = e.record
@@ -625,7 +547,6 @@ onRecordUpdateRequest((e) => {
 }, 'prod_tipos')
 
 onRecordDeleteRequest((e) => {
-  // ---- travas dos códigos do SKU (cópia idêntica nos callbacks; ver cabeçalho) ----
   function contar(filtro, params) {
     try {
       return $app.findRecordsByFilter('prec_produtos', filtro, '', 0, 0, params).length
@@ -634,39 +555,14 @@ onRecordDeleteRequest((e) => {
     }
   }
   function usoDoRegistro(colecao, rec) {
-    if (colecao === 'prod_temas') return contar('tema = {:id}', { id: rec.id })
-    if (colecao === 'prod_tipos') return contar('tipo_produto = {:id}', { id: rec.id })
-    if (colecao === 'prod_modelos') {
-      return contar('tema = {:tema} && modelo_num = {:numero}', {
-        tema: rec.getString('tema'),
-        numero: rec.getInt('numero'),
-      })
-    }
-    if (colecao === 'prod_quantidades') {
-      let livre = null
-      try {
-        livre = $app.findFirstRecordByFilter('prod_temas', "codigo = 'LIVRE'")
-      } catch (_) {
-        livre = null
-      }
-      if (!livre) return 0
-      const n = rec.getInt('numero')
-      if (n === 1)
-        return contar('tema = {:tema} && (qtd_por_kit = 1 || qtd_por_kit = 0)', { tema: livre.id })
-      return contar('tema = {:tema} && qtd_por_kit = {:n}', { tema: livre.id, n: n })
-    }
-    return 0
+    return contar('tipo_produto = {:id}', { id: rec.id })
   }
   function rotulo(colecao, rec) {
-    if (colecao === 'prod_temas') return 'O tema ' + rec.getString('codigo')
-    if (colecao === 'prod_tipos') return 'O tipo ' + rec.getString('codigo')
-    if (colecao === 'prod_modelos') return 'O modelo ' + rec.getInt('numero')
-    return 'A quantidade ' + rec.getInt('numero')
+    return 'O tipo ' + rec.getString('codigo')
   }
   function emProdutos(n) {
     return n === 1 ? '1 produto' : n + ' produtos'
   }
-  // ---- fim das travas ----
 
   const colecao = 'prod_tipos'
   const n = usoDoRegistro(colecao, e.record)
@@ -682,7 +578,6 @@ onRecordDeleteRequest((e) => {
 }, 'prod_tipos')
 
 onRecordUpdateRequest((e) => {
-  // ---- travas dos códigos do SKU (cópia idêntica nos callbacks; ver cabeçalho) ----
   function contar(filtro, params) {
     try {
       return $app.findRecordsByFilter('prec_produtos', filtro, '', 0, 0, params).length
@@ -691,39 +586,17 @@ onRecordUpdateRequest((e) => {
     }
   }
   function usoDoRegistro(colecao, rec) {
-    if (colecao === 'prod_temas') return contar('tema = {:id}', { id: rec.id })
-    if (colecao === 'prod_tipos') return contar('tipo_produto = {:id}', { id: rec.id })
-    if (colecao === 'prod_modelos') {
-      return contar('tema = {:tema} && modelo_num = {:numero}', {
-        tema: rec.getString('tema'),
-        numero: rec.getInt('numero'),
-      })
-    }
-    if (colecao === 'prod_quantidades') {
-      let livre = null
-      try {
-        livre = $app.findFirstRecordByFilter('prod_temas', "codigo = 'LIVRE'")
-      } catch (_) {
-        livre = null
-      }
-      if (!livre) return 0
-      const n = rec.getInt('numero')
-      if (n === 1)
-        return contar('tema = {:tema} && (qtd_por_kit = 1 || qtd_por_kit = 0)', { tema: livre.id })
-      return contar('tema = {:tema} && qtd_por_kit = {:n}', { tema: livre.id, n: n })
-    }
-    return 0
+    return contar('tema = {:tema} && modelo_num = {:numero}', {
+      tema: rec.getString('tema'),
+      numero: rec.getInt('numero'),
+    })
   }
   function rotulo(colecao, rec) {
-    if (colecao === 'prod_temas') return 'O tema ' + rec.getString('codigo')
-    if (colecao === 'prod_tipos') return 'O tipo ' + rec.getString('codigo')
-    if (colecao === 'prod_modelos') return 'O modelo ' + rec.getInt('numero')
-    return 'A quantidade ' + rec.getInt('numero')
+    return 'O modelo ' + rec.getInt('numero')
   }
   function emProdutos(n) {
     return n === 1 ? '1 produto' : n + ' produtos'
   }
-  // ---- fim das travas ----
 
   const colecao = 'prod_modelos'
   const rec = e.record
@@ -745,7 +618,6 @@ onRecordUpdateRequest((e) => {
 }, 'prod_modelos')
 
 onRecordDeleteRequest((e) => {
-  // ---- travas dos códigos do SKU (cópia idêntica nos callbacks; ver cabeçalho) ----
   function contar(filtro, params) {
     try {
       return $app.findRecordsByFilter('prec_produtos', filtro, '', 0, 0, params).length
@@ -754,39 +626,17 @@ onRecordDeleteRequest((e) => {
     }
   }
   function usoDoRegistro(colecao, rec) {
-    if (colecao === 'prod_temas') return contar('tema = {:id}', { id: rec.id })
-    if (colecao === 'prod_tipos') return contar('tipo_produto = {:id}', { id: rec.id })
-    if (colecao === 'prod_modelos') {
-      return contar('tema = {:tema} && modelo_num = {:numero}', {
-        tema: rec.getString('tema'),
-        numero: rec.getInt('numero'),
-      })
-    }
-    if (colecao === 'prod_quantidades') {
-      let livre = null
-      try {
-        livre = $app.findFirstRecordByFilter('prod_temas', "codigo = 'LIVRE'")
-      } catch (_) {
-        livre = null
-      }
-      if (!livre) return 0
-      const n = rec.getInt('numero')
-      if (n === 1)
-        return contar('tema = {:tema} && (qtd_por_kit = 1 || qtd_por_kit = 0)', { tema: livre.id })
-      return contar('tema = {:tema} && qtd_por_kit = {:n}', { tema: livre.id, n: n })
-    }
-    return 0
+    return contar('tema = {:tema} && modelo_num = {:numero}', {
+      tema: rec.getString('tema'),
+      numero: rec.getInt('numero'),
+    })
   }
   function rotulo(colecao, rec) {
-    if (colecao === 'prod_temas') return 'O tema ' + rec.getString('codigo')
-    if (colecao === 'prod_tipos') return 'O tipo ' + rec.getString('codigo')
-    if (colecao === 'prod_modelos') return 'O modelo ' + rec.getInt('numero')
-    return 'A quantidade ' + rec.getInt('numero')
+    return 'O modelo ' + rec.getInt('numero')
   }
   function emProdutos(n) {
     return n === 1 ? '1 produto' : n + ' produtos'
   }
-  // ---- fim das travas ----
 
   const colecao = 'prod_modelos'
   const n = usoDoRegistro(colecao, e.record)
@@ -802,7 +652,6 @@ onRecordDeleteRequest((e) => {
 }, 'prod_modelos')
 
 onRecordUpdateRequest((e) => {
-  // ---- travas dos códigos do SKU (cópia idêntica nos callbacks; ver cabeçalho) ----
   function contar(filtro, params) {
     try {
       return $app.findRecordsByFilter('prec_produtos', filtro, '', 0, 0, params).length
@@ -811,39 +660,24 @@ onRecordUpdateRequest((e) => {
     }
   }
   function usoDoRegistro(colecao, rec) {
-    if (colecao === 'prod_temas') return contar('tema = {:id}', { id: rec.id })
-    if (colecao === 'prod_tipos') return contar('tipo_produto = {:id}', { id: rec.id })
-    if (colecao === 'prod_modelos') {
-      return contar('tema = {:tema} && modelo_num = {:numero}', {
-        tema: rec.getString('tema'),
-        numero: rec.getInt('numero'),
-      })
+    let livre = null
+    try {
+      livre = $app.findFirstRecordByFilter('prod_temas', "codigo = 'LIVRE'")
+    } catch (_) {
+      livre = null
     }
-    if (colecao === 'prod_quantidades') {
-      let livre = null
-      try {
-        livre = $app.findFirstRecordByFilter('prod_temas', "codigo = 'LIVRE'")
-      } catch (_) {
-        livre = null
-      }
-      if (!livre) return 0
-      const n = rec.getInt('numero')
-      if (n === 1)
-        return contar('tema = {:tema} && (qtd_por_kit = 1 || qtd_por_kit = 0)', { tema: livre.id })
-      return contar('tema = {:tema} && qtd_por_kit = {:n}', { tema: livre.id, n: n })
-    }
-    return 0
+    if (!livre) return 0
+    const n = rec.getInt('numero')
+    if (n === 1)
+      return contar('tema = {:tema} && (qtd_por_kit = 1 || qtd_por_kit = 0)', { tema: livre.id })
+    return contar('tema = {:tema} && qtd_por_kit = {:n}', { tema: livre.id, n: n })
   }
   function rotulo(colecao, rec) {
-    if (colecao === 'prod_temas') return 'O tema ' + rec.getString('codigo')
-    if (colecao === 'prod_tipos') return 'O tipo ' + rec.getString('codigo')
-    if (colecao === 'prod_modelos') return 'O modelo ' + rec.getInt('numero')
     return 'A quantidade ' + rec.getInt('numero')
   }
   function emProdutos(n) {
     return n === 1 ? '1 produto' : n + ' produtos'
   }
-  // ---- fim das travas ----
 
   const colecao = 'prod_quantidades'
   const rec = e.record
@@ -865,7 +699,6 @@ onRecordUpdateRequest((e) => {
 }, 'prod_quantidades')
 
 onRecordDeleteRequest((e) => {
-  // ---- travas dos códigos do SKU (cópia idêntica nos callbacks; ver cabeçalho) ----
   function contar(filtro, params) {
     try {
       return $app.findRecordsByFilter('prec_produtos', filtro, '', 0, 0, params).length
@@ -874,39 +707,24 @@ onRecordDeleteRequest((e) => {
     }
   }
   function usoDoRegistro(colecao, rec) {
-    if (colecao === 'prod_temas') return contar('tema = {:id}', { id: rec.id })
-    if (colecao === 'prod_tipos') return contar('tipo_produto = {:id}', { id: rec.id })
-    if (colecao === 'prod_modelos') {
-      return contar('tema = {:tema} && modelo_num = {:numero}', {
-        tema: rec.getString('tema'),
-        numero: rec.getInt('numero'),
-      })
+    let livre = null
+    try {
+      livre = $app.findFirstRecordByFilter('prod_temas', "codigo = 'LIVRE'")
+    } catch (_) {
+      livre = null
     }
-    if (colecao === 'prod_quantidades') {
-      let livre = null
-      try {
-        livre = $app.findFirstRecordByFilter('prod_temas', "codigo = 'LIVRE'")
-      } catch (_) {
-        livre = null
-      }
-      if (!livre) return 0
-      const n = rec.getInt('numero')
-      if (n === 1)
-        return contar('tema = {:tema} && (qtd_por_kit = 1 || qtd_por_kit = 0)', { tema: livre.id })
-      return contar('tema = {:tema} && qtd_por_kit = {:n}', { tema: livre.id, n: n })
-    }
-    return 0
+    if (!livre) return 0
+    const n = rec.getInt('numero')
+    if (n === 1)
+      return contar('tema = {:tema} && (qtd_por_kit = 1 || qtd_por_kit = 0)', { tema: livre.id })
+    return contar('tema = {:tema} && qtd_por_kit = {:n}', { tema: livre.id, n: n })
   }
   function rotulo(colecao, rec) {
-    if (colecao === 'prod_temas') return 'O tema ' + rec.getString('codigo')
-    if (colecao === 'prod_tipos') return 'O tipo ' + rec.getString('codigo')
-    if (colecao === 'prod_modelos') return 'O modelo ' + rec.getInt('numero')
     return 'A quantidade ' + rec.getInt('numero')
   }
   function emProdutos(n) {
     return n === 1 ? '1 produto' : n + ' produtos'
   }
-  // ---- fim das travas ----
 
   const colecao = 'prod_quantidades'
   const n = usoDoRegistro(colecao, e.record)
