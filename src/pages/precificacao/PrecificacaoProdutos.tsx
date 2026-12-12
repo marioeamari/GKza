@@ -51,6 +51,15 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Search, Tag, Filter } from 'lucide-react'
+import { useAuth } from '@/contexts/AuthContext'
+import { FiltrosCodigosSku } from '@/components/produtos/FiltrosCodigosSku'
+import { NovoProdutoSkuDialog } from '@/components/produtos/NovoProdutoSkuDialog'
+import {
+  FILTRO_CODIGOS_SKU_VAZIO,
+  passaFiltroCodigosSku,
+  type FiltroCodigosSku,
+} from '@/lib/codigosSku'
+import { carregarCodigosSku, type CodigosSku } from '@/services/codigosSku'
 
 export default function PrecificacaoProdutos() {
   const { toast } = useToast()
@@ -69,6 +78,21 @@ export default function PrecificacaoProdutos() {
   // Filtros de Kits & Combos
   const [filtroCategoria, setFiltroCategoria] = useState<string>('todas')
   const [buscaTexto, setBuscaTexto] = useState<string>('')
+  // ETAPA 5: filtros do SKU e cadastro de produto com SKU automático.
+  const { user } = useAuth()
+  const podeCadastrarSku = user?.role === 'admin' || user?.role === 'gestor'
+  const [filtroSku, setFiltroSku] = useState<FiltroCodigosSku>(FILTRO_CODIGOS_SKU_VAZIO)
+  const [codigosSku, setCodigosSku] = useState<CodigosSku | null>(null)
+  const [openNovoProduto, setOpenNovoProduto] = useState(false)
+  useEffect(() => {
+    carregarCodigosSku()
+      .then(setCodigosSku)
+      .catch(() => setCodigosSku(null))
+  }, [])
+  const origemPorTipo = useMemo(
+    () => Object.fromEntries((codigosSku?.tipos ?? []).map((t) => [t.id, t.origem])),
+    [codigosSku],
+  )
   const [dialogCategoriasOpen, setDialogCategoriasOpen] = useState(false)
 
   // A tabela principal exibe APENAS Kits e Combos (produtos base de fabricação/revenda residem em /empresas e /fornecedores)
@@ -85,6 +109,7 @@ export default function PrecificacaoProdutos() {
 
   const kitsECombos = useMemo(() => {
     return todosKitsECombos.filter((p) => {
+      if (!passaFiltroCodigosSku(p, filtroSku, origemPorTipo)) return false
       // Filtro categoria
       if (filtroCategoria === 'sem_categoria') {
         if (p.categoria && p.categoria.trim() !== '') return false
@@ -102,7 +127,7 @@ export default function PrecificacaoProdutos() {
 
       return true
     })
-  }, [todosKitsECombos, filtroCategoria, buscaTexto])
+  }, [todosKitsECombos, filtroCategoria, buscaTexto, filtroSku, origemPorTipo])
 
   // Ficha de Empresa (diálogo rápido com aba de produtos)
   const [dialogEmpresaOpen, setDialogEmpresaOpen] = useState(false)
@@ -270,6 +295,15 @@ export default function PrecificacaoProdutos() {
               <Tag className="mr-1.5 h-3.5 w-3.5 text-primary" />
               Categorias
             </Button>
+            {podeCadastrarSku && (
+              <Button
+                variant="outline"
+                className="border-primary/40 text-primary hover:bg-primary/10 font-bold text-xs h-8"
+                onClick={() => setOpenNovoProduto(true)}
+              >
+                + Novo produto (SKU)
+              </Button>
+            )}
             <Button
               className="bg-primary text-white font-bold text-xs h-8"
               onClick={() => {
@@ -402,6 +436,16 @@ export default function PrecificacaoProdutos() {
                     </SelectContent>
                   </Select>
                 </div>
+
+                {codigosSku && (
+                  <FiltrosCodigosSku
+                    filtro={filtroSku}
+                    onChange={setFiltroSku}
+                    temas={codigosSku.temas}
+                    tipos={codigosSku.tipos}
+                    classeGatilho="h-8 w-40 text-xs bg-white"
+                  />
+                )}
 
                 <span className="text-xs font-semibold text-muted-foreground ml-1">
                   Exibindo {kitsECombos.length} de {todosKitsECombos.length}
@@ -999,6 +1043,15 @@ export default function PrecificacaoProdutos() {
       />
 
       {/* MODAL DE CRIAÇÃO/EDIÇÃO DE KIT */}
+      <NovoProdutoSkuDialog
+        open={openNovoProduto}
+        onOpenChange={setOpenNovoProduto}
+        onSuccess={(sku) => {
+          toast({ title: 'Produto criado', description: sku })
+          carregar()
+        }}
+      />
+
       <KitDialog
         open={openKitDialog}
         onOpenChange={setOpenKitDialog}
