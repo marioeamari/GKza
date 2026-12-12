@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-12T13:03:21.987Z",
+  "generatedAt": "2026-12-12T21:00:16.720Z",
   "collections": [
     {
       "name": "users",
@@ -3597,6 +3597,12 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "em_uso",
+          "type": "bool",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -7561,6 +7567,209 @@
         }
       ],
       "indexes": ["CREATE UNIQUE INDEX idx_prod_quantidades_numero ON prod_quantidades (numero)"]
+    },
+    {
+      "name": "lucro_vendas",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": null,
+        "update": null,
+        "delete": "@request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "chave",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "data_venda",
+          "type": "date",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "canal_nome",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "canal",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "prec_canais"
+        },
+        {
+          "name": "pedido",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "sku_canal",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "quantidade",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "produto",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "prec_produtos"
+        },
+        {
+          "name": "precificacao",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "prec_precificacoes"
+        },
+        {
+          "name": "modalidade",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "prec_canal_modalidades"
+        },
+        {
+          "name": "preco_unitario",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "lucro_unitario",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "lucro_total",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "situacao",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "ok",
+            "sem_vinculo",
+            "sem_preco",
+            "escolher_modalidade",
+            "canal_desconhecido"
+          ]
+        },
+        {
+          "name": "origem",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["integracao", "planilha"]
+        },
+        {
+          "name": "calculado_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_lucro_vendas_chave ON lucro_vendas (chave)",
+        "CREATE INDEX idx_lucro_vendas_data ON lucro_vendas (data_venda)",
+        "CREATE INDEX idx_lucro_vendas_situacao ON lucro_vendas (situacao)",
+        "CREATE INDEX idx_lucro_vendas_produto ON lucro_vendas (produto)",
+        "CREATE INDEX idx_lucro_vendas_canal ON lucro_vendas (canal)"
+      ]
+    },
+    {
+      "name": "integracao_chaves",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.role = 'admin'",
+        "view": "@request.auth.role = 'admin'",
+        "create": null,
+        "update": "@request.auth.role = 'admin'",
+        "delete": "@request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "nome",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "prefixo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "ativo",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ultimo_uso",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "criado_por",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_integracao_chaves_hash ON integracao_chaves (chave_hash)"
+      ]
     }
   ]
 }
