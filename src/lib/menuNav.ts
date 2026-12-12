@@ -91,6 +91,7 @@ export const PRECIFICACAO_CHILDREN: SubItem[] = [
     // Com "aba=base" a URL é a aba Insumos (grupo Cadastros) — não destaca aqui.
     notWhenQuery: 'aba=base',
   },
+  { to: '/precificacao/codigos-sku', label: 'Códigos do SKU', icon: Tags },
   { to: '/precificacao/canais', label: 'Canais & Taxas', icon: Store },
   { to: '/precificacao/orcamentos', label: 'Orçamentos', icon: FileSpreadsheet },
   // Clientes: subpágina de clientes dos Orçamentos.
