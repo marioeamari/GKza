@@ -89,6 +89,8 @@ const COLECOES_OBRIGATORIAS_TESTES = [
   'prod_tipos',
   'prod_modelos',
   'prod_quantidades',
+  'lucro_vendas',
+  'integracao_chaves',
 ]
 
 // Campos de sistema de coleção auth que o espelho não registra, mas o
@@ -305,6 +307,8 @@ const CAMPOS_OCULTOS_COMPLEMENTO = {
     { name: 'pin_tentativas', type: 'number' },
     { name: 'pin_bloqueio_ate', type: 'date' },
   ],
+  // migration 0161 (ETAPA 6): só o sha256 da chave de integração.
+  integracao_chaves: [{ name: 'chave_hash', type: 'text' }],
   funcionarios_estacoes: [
     { name: 'chave_aparelho_hash', type: 'text' },
     { name: 'token', type: 'text' },
@@ -425,6 +429,85 @@ const COLECOES_NOVAS_COMPLEMENTO = [
     ],
     indexes: ['CREATE UNIQUE INDEX idx_prod_quantidades_numero ON prod_quantidades (numero)'],
   },
+  // migration 0161 (ETAPA 6): lucro por venda e chaves de integração.
+  {
+    name: 'lucro_vendas',
+    type: 'base',
+    apiRules: {
+      list: "@request.auth.id != ''",
+      view: "@request.auth.id != ''",
+      create: null,
+      update: null,
+      delete: "@request.auth.role = 'admin'",
+    },
+    fields: [
+      { name: 'chave', type: 'text', required: true, max: 400 },
+      { name: 'data_venda', type: 'date', required: true },
+      { name: 'canal_nome', type: 'text', required: true, max: 120 },
+      { name: 'canal', type: 'relation', collectionRef: 'prec_canais', cascadeDelete: false },
+      { name: 'pedido', type: 'text', required: true, max: 120 },
+      { name: 'sku_canal', type: 'text', required: true, max: 120 },
+      { name: 'quantidade', type: 'number', required: true, min: 1, onlyInt: true },
+      { name: 'produto', type: 'relation', collectionRef: 'prec_produtos', cascadeDelete: false },
+      {
+        name: 'precificacao',
+        type: 'relation',
+        collectionRef: 'prec_precificacoes',
+        cascadeDelete: false,
+      },
+      {
+        name: 'modalidade',
+        type: 'relation',
+        collectionRef: 'prec_canal_modalidades',
+        cascadeDelete: false,
+      },
+      { name: 'preco_unitario', type: 'number' },
+      { name: 'lucro_unitario', type: 'number' },
+      { name: 'lucro_total', type: 'number' },
+      {
+        name: 'situacao',
+        type: 'select',
+        required: true,
+        selectValues: [
+          'ok',
+          'sem_vinculo',
+          'sem_preco',
+          'escolher_modalidade',
+          'canal_desconhecido',
+        ],
+      },
+      { name: 'origem', type: 'select', required: true, selectValues: ['integracao', 'planilha'] },
+      { name: 'calculado_em', type: 'date' },
+      ...AUTODATES_PADRAO,
+    ],
+    indexes: [
+      'CREATE UNIQUE INDEX idx_lucro_vendas_chave ON lucro_vendas (chave)',
+      'CREATE INDEX idx_lucro_vendas_data ON lucro_vendas (data_venda)',
+      'CREATE INDEX idx_lucro_vendas_situacao ON lucro_vendas (situacao)',
+      'CREATE INDEX idx_lucro_vendas_produto ON lucro_vendas (produto)',
+      'CREATE INDEX idx_lucro_vendas_canal ON lucro_vendas (canal)',
+    ],
+  },
+  {
+    name: 'integracao_chaves',
+    type: 'base',
+    apiRules: {
+      list: "@request.auth.role = 'admin'",
+      view: "@request.auth.role = 'admin'",
+      create: null,
+      update: "@request.auth.role = 'admin'",
+      delete: "@request.auth.role = 'admin'",
+    },
+    fields: [
+      { name: 'nome', type: 'text', required: true, max: 120 },
+      { name: 'prefixo', type: 'text', required: true, max: 12 },
+      { name: 'ativo', type: 'bool' },
+      { name: 'ultimo_uso', type: 'date' },
+      { name: 'criado_por', type: 'relation', collectionRef: 'users', cascadeDelete: false },
+      ...AUTODATES_PADRAO,
+    ],
+    indexes: ['CREATE UNIQUE INDEX idx_integracao_chaves_hash ON integracao_chaves (chave_hash)'],
+  },
 ]
 const CAMPOS_NOVOS_COMPLEMENTO = {
   prec_produtos: [
@@ -434,15 +517,15 @@ const CAMPOS_NOVOS_COMPLEMENTO = {
     { name: 'curva', type: 'select', selectValues: ['A', 'B', 'C'] },
     { name: 'fora_padrao', type: 'bool' },
   ],
+  // migration 0161 (ETAPA 6): modalidade em uso quando há mais de uma aprovada.
+  prec_precificacoes: [{ name: 'em_uso', type: 'bool' }],
 }
 
 function complementarColecoesNovas(colecoesFonte, avisos) {
   for (const nova of COLECOES_NOVAS_COMPLEMENTO) {
     if (colecoesFonte.some((c) => c.name === nova.name)) continue
     colecoesFonte.push(JSON.parse(JSON.stringify(nova)))
-    avisos.push(
-      `coleção '${nova.name}' ausente no espelho — injetada pelo complemento (migration 0160).`,
-    )
+    avisos.push(`coleção '${nova.name}' ausente no espelho — injetada pelo complemento.`)
   }
   for (const [nomeColecao, campos] of Object.entries(CAMPOS_NOVOS_COMPLEMENTO)) {
     const colecao = colecoesFonte.find((c) => c.name === nomeColecao)
@@ -452,7 +535,7 @@ function complementarColecoesNovas(colecoesFonte, avisos) {
       if (colecao.fields.some((f) => f.name === def.name)) continue
       colecao.fields.push({ required: false, system: false, ...def })
       avisos.push(
-        `coleção '${nomeColecao}': campo '${def.name}' ausente no espelho — injetado pelo complemento (migration 0160).`,
+        `coleção '${nomeColecao}': campo '${def.name}' ausente no espelho — injetado pelo complemento.`,
       )
     }
   }
@@ -681,8 +764,9 @@ function principal() {
 
   const erros = []
   const avisos = []
-  complementarCamposOcultos(colecoesFonte, avisos)
+  // Coleções novas primeiro: os campos ocultos delas são completados em seguida.
   complementarColecoesNovas(colecoesFonte, avisos)
+  complementarCamposOcultos(colecoesFonte, avisos)
   validarCamposSensiveis(colecoesFonte, erros)
   validarColecoesObrigatorias(colecoesFonte, erros)
   if (erros.length > 0) {
