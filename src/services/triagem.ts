@@ -115,6 +115,10 @@ async function carregarFontesTriagemDoBanco(): Promise<FontesTriagem> {
               | 'composicao'
               | 'created'
               | 'updated'
+              | 'tema'
+              | 'tipo_produto'
+              | 'curva'
+              | 'fora_padrao'
             > & { expand?: { fornecedor_produto?: { imagem?: string } } }
           >({
             sort: 'nome',
@@ -122,7 +126,7 @@ async function carregarFontesTriagemDoBanco(): Promise<FontesTriagem> {
             filter: pb.filter('status != {:v}', { v: 'inativo' }),
             expand: 'fornecedor_produto',
             fields:
-              'id,nome,sku,tipo,categoria,status,imagem,origem_id,base_origem,fornecedor_produto,composicao,created,updated,expand.fornecedor_produto.imagem',
+              'id,nome,sku,tipo,categoria,status,imagem,origem_id,base_origem,fornecedor_produto,composicao,created,updated,tema,tipo_produto,curva,fora_padrao,expand.fornecedor_produto.imagem',
           }),
       ),
       comRetry429(() =>
