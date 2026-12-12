@@ -85,6 +85,10 @@ const COLECOES_OBRIGATORIAS_TESTES = [
   'backup_remocoes',
   'orcamento_itens',
   'kit_pedidos',
+  'prod_temas',
+  'prod_tipos',
+  'prod_modelos',
+  'prod_quantidades',
 ]
 
 // Campos de sistema de coleção auth que o espelho não registra, mas o
@@ -328,6 +332,132 @@ const INDICES_SUBSTITUIDOS = {
   // migration 0159: token legado único só quando preenchido.
   'funcionarios_estacoes.idx_fest_token':
     "CREATE UNIQUE INDEX idx_fest_token ON funcionarios_estacoes (token) WHERE token != ''",
+  // migration 0160: SKU único (quando preenchido) e filtros por tema/tipo.
+  'prec_produtos.idx_prec_produtos_sku_unico':
+    "CREATE UNIQUE INDEX idx_prec_produtos_sku_unico ON prec_produtos (sku) WHERE sku != ''",
+  'prec_produtos.idx_prec_produtos_tema':
+    'CREATE INDEX idx_prec_produtos_tema ON prec_produtos (tema)',
+  'prec_produtos.idx_prec_produtos_tipo_produto':
+    'CREATE INDEX idx_prec_produtos_tipo_produto ON prec_produtos (tipo_produto)',
+}
+
+// Coleções e campos criados pela migration 0160 (ETAPA 5 — SKU), enquanto o
+// espelho ainda não os traz (ele só muda depois que a migration roda no banco
+// real e a plataforma sincroniza). Formato do espelho. Quando o espelho já
+// trouxer a coleção/campo, o complemento não muda nada.
+const AUTODATES_PADRAO = [
+  { name: 'created', type: 'autodate', autodateTriggers: ['onCreate'] },
+  { name: 'updated', type: 'autodate', autodateTriggers: ['onCreate', 'onUpdate'] },
+]
+const REGRAS_CODIGOS_SKU = {
+  list: "@request.auth.id != ''",
+  view: "@request.auth.id != ''",
+  create: "@request.auth.role = 'admin' || @request.auth.role = 'gestor'",
+  update: "@request.auth.role = 'admin' || @request.auth.role = 'gestor'",
+  delete: "@request.auth.role = 'admin'",
+}
+const COLECOES_NOVAS_COMPLEMENTO = [
+  {
+    name: 'prod_temas',
+    type: 'base',
+    apiRules: REGRAS_CODIGOS_SKU,
+    fields: [
+      { name: 'codigo', type: 'text', required: true, min: 2, max: 8, pattern: '^[A-Z0-9]{2,8}$' },
+      { name: 'nome', type: 'text', required: true, max: 120 },
+      { name: 'ativo', type: 'bool' },
+      ...AUTODATES_PADRAO,
+    ],
+    indexes: ['CREATE UNIQUE INDEX idx_prod_temas_codigo ON prod_temas (codigo)'],
+  },
+  {
+    name: 'prod_tipos',
+    type: 'base',
+    apiRules: REGRAS_CODIGOS_SKU,
+    fields: [
+      { name: 'codigo', type: 'text', required: true, min: 4, max: 5, pattern: '^[A-Z]{4,5}$' },
+      { name: 'nome', type: 'text', required: true, max: 120 },
+      { name: 'peca', type: 'select', required: true, selectValues: ['rosto', 'banho'] },
+      {
+        name: 'origem',
+        type: 'select',
+        required: true,
+        selectValues: ['fornecedor', 'catalogo', 'personalizado'],
+      },
+      { name: 'gramatura_gm2', type: 'number', min: 0, onlyInt: true },
+      { name: 'tem_modelo', type: 'bool' },
+      { name: 'exige_arte_cliente', type: 'bool' },
+      { name: 'ativo', type: 'bool' },
+      ...AUTODATES_PADRAO,
+    ],
+    indexes: ['CREATE UNIQUE INDEX idx_prod_tipos_codigo ON prod_tipos (codigo)'],
+  },
+  {
+    name: 'prod_modelos',
+    type: 'base',
+    apiRules: REGRAS_CODIGOS_SKU,
+    fields: [
+      {
+        name: 'tema',
+        type: 'relation',
+        required: true,
+        collectionRef: 'prod_temas',
+        cascadeDelete: false,
+      },
+      { name: 'numero', type: 'number', required: true, min: 1, max: 99, onlyInt: true },
+      { name: 'nome', type: 'text', required: true, max: 120 },
+      {
+        name: 'imagem',
+        type: 'file',
+        maxSize: 5242880,
+        mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+      },
+      { name: 'ativo', type: 'bool' },
+      ...AUTODATES_PADRAO,
+    ],
+    indexes: ['CREATE UNIQUE INDEX idx_prod_modelos_tema_numero ON prod_modelos (tema, numero)'],
+  },
+  {
+    name: 'prod_quantidades',
+    type: 'base',
+    apiRules: REGRAS_CODIGOS_SKU,
+    fields: [
+      { name: 'numero', type: 'number', required: true, min: 1, max: 99, onlyInt: true },
+      { name: 'ativo', type: 'bool' },
+      ...AUTODATES_PADRAO,
+    ],
+    indexes: ['CREATE UNIQUE INDEX idx_prod_quantidades_numero ON prod_quantidades (numero)'],
+  },
+]
+const CAMPOS_NOVOS_COMPLEMENTO = {
+  prec_produtos: [
+    { name: 'tema', type: 'relation', collectionRef: 'prod_temas', cascadeDelete: false },
+    { name: 'tipo_produto', type: 'relation', collectionRef: 'prod_tipos', cascadeDelete: false },
+    { name: 'modelo_num', type: 'number', min: 1, max: 99, onlyInt: true },
+    { name: 'curva', type: 'select', selectValues: ['A', 'B', 'C'] },
+    { name: 'fora_padrao', type: 'bool' },
+  ],
+}
+
+function complementarColecoesNovas(colecoesFonte, avisos) {
+  for (const nova of COLECOES_NOVAS_COMPLEMENTO) {
+    if (colecoesFonte.some((c) => c.name === nova.name)) continue
+    colecoesFonte.push(JSON.parse(JSON.stringify(nova)))
+    avisos.push(
+      `coleção '${nova.name}' ausente no espelho — injetada pelo complemento (migration 0160).`,
+    )
+  }
+  for (const [nomeColecao, campos] of Object.entries(CAMPOS_NOVOS_COMPLEMENTO)) {
+    const colecao = colecoesFonte.find((c) => c.name === nomeColecao)
+    if (!colecao) continue
+    colecao.fields = colecao.fields || []
+    for (const def of campos) {
+      if (colecao.fields.some((f) => f.name === def.name)) continue
+      colecao.fields.push({ required: false, system: false, ...def })
+      avisos.push(
+        `coleção '${nomeColecao}': campo '${def.name}' ausente no espelho — injetado pelo complemento (migration 0160).`,
+      )
+    }
+  }
 }
 
 function substituirIndices(colecoesGeradas) {
@@ -554,6 +684,7 @@ function principal() {
   const erros = []
   const avisos = []
   complementarCamposOcultos(colecoesFonte, avisos)
+  complementarColecoesNovas(colecoesFonte, avisos)
   validarCamposSensiveis(colecoesFonte, erros)
   validarColecoesObrigatorias(colecoesFonte, erros)
   if (erros.length > 0) {
