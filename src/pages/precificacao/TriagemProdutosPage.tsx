@@ -33,6 +33,13 @@ import {
 import { urlImagemProdutoTriagem } from '@/lib/triagemImagem'
 import { useTriagemGrupos } from '@/components/triagem/useTriagemGrupos'
 import { useToast } from '@/hooks/use-toast'
+import { FiltrosCodigosSku } from '@/components/produtos/FiltrosCodigosSku'
+import {
+  FILTRO_CODIGOS_SKU_VAZIO,
+  passaFiltroCodigosSku,
+  type FiltroCodigosSku,
+} from '@/lib/codigosSku'
+import { carregarCodigosSku, type CodigosSku } from '@/services/codigosSku'
 
 /**
  * Triagem de Produtos — painel visual que mostra, por produto/SKU, em qual
@@ -56,6 +63,18 @@ export default function TriagemProdutosPage() {
     busca: '',
   })
   const [canais, setCanais] = useState<CanalLite[]>([])
+  // ETAPA 5: filtros por Tema, Tipo (SKU), Origem e Curva.
+  const [filtroSku, setFiltroSku] = useState<FiltroCodigosSku>(FILTRO_CODIGOS_SKU_VAZIO)
+  const [codigosSku, setCodigosSku] = useState<CodigosSku | null>(null)
+  useEffect(() => {
+    carregarCodigosSku()
+      .then(setCodigosSku)
+      .catch(() => setCodigosSku(null))
+  }, [])
+  const origemPorTipo = useMemo(
+    () => Object.fromEntries((codigosSku?.tipos ?? []).map((t) => [t.id, t.origem])),
+    [codigosSku],
+  )
   const [mapaCanais, setMapaCanais] = useState<MapaPrecoPorProdCanal>({})
   const [alvoExclusao, setAlvoExclusao] = useState<TriagemAvaliacao | null>(null)
   const { toast } = useToast()
@@ -129,6 +148,7 @@ export default function TriagemProdutosPage() {
   const avaliacoesFiltradas = useMemo(() => {
     const busca = filtros.busca.trim().toLowerCase()
     return avaliacoes.filter((av) => {
+      if (!passaFiltroCodigosSku(av.produto, filtroSku, origemPorTipo)) return false
       if (filtros.categoria !== 'todas' && (av.produto.categoria || '') !== filtros.categoria)
         return false
       if (filtros.tipo !== 'todos' && av.produto.tipo !== filtros.tipo) return false
@@ -140,7 +160,7 @@ export default function TriagemProdutosPage() {
       const i = ETAPAS_TRIAGEM.indexOf(filtros.etapa as never)
       return i >= 0 && av.parouNaEtapaNumero === i + 1
     })
-  }, [avaliacoes, filtros])
+  }, [avaliacoes, filtros, filtroSku, origemPorTipo])
 
   const idsVisiveis = useMemo(
     () => avaliacoesFiltradas.map((a) => a.produto.id),
@@ -204,6 +224,17 @@ export default function TriagemProdutosPage() {
         categorias={categorias}
         tipos={tipos}
       />
+      {codigosSku && (
+        <div className="flex flex-wrap items-center gap-2" aria-label="Filtros do SKU">
+          <FiltrosCodigosSku
+            filtro={filtroSku}
+            onChange={setFiltroSku}
+            temas={codigosSku.temas}
+            tipos={codigosSku.tipos}
+            classeGatilho="h-9 w-[190px]"
+          />
+        </div>
+      )}
 
       <TriagemLegenda />
 

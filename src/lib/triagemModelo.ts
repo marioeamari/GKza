@@ -79,6 +79,11 @@ export interface TriagemProdutoInput {
   created: string
   updated?: string
   composicao?: ItemComposicaoCusto[]
+  /** ETAPA 5: partes do SKU, usadas só pelos filtros (Tema/Tipo/Origem/Curva). */
+  tema?: string
+  tipo_produto?: string
+  curva?: string
+  fora_padrao?: boolean
 }
 
 export interface TriagemCenarioInput {

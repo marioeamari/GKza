@@ -79,6 +79,12 @@ export interface PrecProdutoRecord {
   perda_pct?: number
   qtd_produzida?: number
   qtd_por_kit?: number
+  /** ETAPA 5 (migration 0160): partes do SKU TEMA-TIPO[-Mnn][-Qnn]. */
+  tema?: string
+  tipo_produto?: string
+  modelo_num?: number
+  curva?: '' | 'A' | 'B' | 'C'
+  fora_padrao?: boolean
   expand?: {
     empresa?: {
       id: string

@@ -90,10 +90,12 @@ describe('menuNav — páginas que faltavam na reorganização A+B', () => {
       '/precificacao/clientes',
       '/produtos',
       '/insumos',
+      // Etapa 5 (v0.0.411): Códigos do SKU — contagem de 30 para 31.
+      '/precificacao/codigos-sku',
     ]) {
       expect(rotas).toContain(rota)
     }
-    expect(rotas).toHaveLength(30)
+    expect(rotas).toHaveLength(31)
   })
 })
 
