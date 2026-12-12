@@ -157,15 +157,12 @@ migrate(
       new SelectField({ name: 'curva', required: false, maxSelect: 1, values: ['A', 'B', 'C'] }),
     )
     prec.fields.add(new BoolField({ name: 'fora_padrao', required: false }))
-    // SKU único só quando preenchido (índice UNIQUE trata vazios como duplicados).
+    // O SKU já é único (índice idx_prec_prod_sku, existente). Índices novos
+    // só para os filtros por tema e tipo.
     prec.indexes = (prec.indexes || []).filter(
       (sql) =>
-        String(sql).indexOf('idx_prec_produtos_sku_unico ') === -1 &&
         String(sql).indexOf('idx_prec_produtos_tema ') === -1 &&
         String(sql).indexOf('idx_prec_produtos_tipo_produto ') === -1,
-    )
-    prec.indexes.push(
-      "CREATE UNIQUE INDEX idx_prec_produtos_sku_unico ON prec_produtos (sku) WHERE sku != ''",
     )
     prec.indexes.push('CREATE INDEX idx_prec_produtos_tema ON prec_produtos (tema)')
     prec.indexes.push('CREATE INDEX idx_prec_produtos_tipo_produto ON prec_produtos (tipo_produto)')
@@ -223,7 +220,6 @@ migrate(
     for (let i = 0; i < nomes.length; i++) prec.fields.removeByName(nomes[i])
     prec.indexes = (prec.indexes || []).filter(
       (sql) =>
-        String(sql).indexOf('idx_prec_produtos_sku_unico ') === -1 &&
         String(sql).indexOf('idx_prec_produtos_tema ') === -1 &&
         String(sql).indexOf('idx_prec_produtos_tipo_produto ') === -1,
     )

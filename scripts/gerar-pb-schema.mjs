@@ -332,9 +332,7 @@ const INDICES_SUBSTITUIDOS = {
   // migration 0159: token legado único só quando preenchido.
   'funcionarios_estacoes.idx_fest_token':
     "CREATE UNIQUE INDEX idx_fest_token ON funcionarios_estacoes (token) WHERE token != ''",
-  // migration 0160: SKU único (quando preenchido) e filtros por tema/tipo.
-  'prec_produtos.idx_prec_produtos_sku_unico':
-    "CREATE UNIQUE INDEX idx_prec_produtos_sku_unico ON prec_produtos (sku) WHERE sku != ''",
+  // migration 0160: filtros por tema/tipo.
   'prec_produtos.idx_prec_produtos_tema':
     'CREATE INDEX idx_prec_produtos_tema ON prec_produtos (tema)',
   'prec_produtos.idx_prec_produtos_tipo_produto':
