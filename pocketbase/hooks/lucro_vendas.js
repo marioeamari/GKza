@@ -792,6 +792,22 @@ routerAdd(
       return e.json(400, { error: 'Só uma precificação aprovada pode ficar em uso.' })
     const produto = prec.getString('produto')
     const canal = prec.getString('canal')
+    function pendentesDoProduto() {
+      try {
+        return $app.findRecordsByFilter(
+          'lucro_vendas',
+          "situacao != 'ok' && produto = {:p} && canal = {:c}",
+          '',
+          0,
+          0,
+          { p: produto, c: canal },
+        ).length
+      } catch (_) {
+        return 0
+      }
+    }
+    const antes = pendentesDoProduto()
+    // Gravar a precificação já dispara o recálculo (hook de prec_precificacoes).
     $app.runInTransaction((tx) => {
       const irmas = tx.findRecordsByFilter(
         'prec_precificacoes',
@@ -809,8 +825,9 @@ routerAdd(
       atual.set('em_uso', true)
       tx.save(atual)
     })
-    const r = recalcularPendentes($app, 'produto = {:p} && canal = {:c}', { p: produto, c: canal })
-    return e.json(200, { em_uso: prec.id, revisadas: r.revisadas, resolvidas: r.resolvidas })
+    recalcularPendentes($app, 'produto = {:p} && canal = {:c}', { p: produto, c: canal })
+    const depois = pendentesDoProduto()
+    return e.json(200, { em_uso: prec.id, revisadas: antes, resolvidas: antes - depois })
   },
   $apis.requireAuth(),
 )

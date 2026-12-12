@@ -62,6 +62,7 @@ const MobileHubPage = lazy(() => import('@/pages/MobileHubPage'))
 const DividasPage = lazy(() => import('@/pages/DividasPage'))
 const ProducaoPage = lazy(() => import('@/pages/ProducaoPage'))
 const LucroPage = lazy(() => import('@/pages/LucroPage'))
+const LucroVendasPage = lazy(() => import('@/pages/LucroVendasPage'))
 const FuncionariosPage = lazy(() => import('@/pages/FuncionariosPage'))
 const FuncionarioPontoPage = lazy(() => import('@/pages/FuncionarioPontoPage'))
 
@@ -113,7 +114,9 @@ export default function App() {
             <Route path="/despesas" element={<Despesas />} />
             <Route path="/funcionarios" element={<FuncionariosPage />} />
             <Route path="/producao" element={<ProducaoPage />} />
-            <Route path="/lucro" element={<LucroPage />} />
+            {/* ETAPA 6: lucro por venda (integração com o Bling). A tela mensal antiga fica em /lucro/antigo. */}
+            <Route path="/lucro" element={<LucroVendasPage />} />
+            <Route path="/lucro/antigo" element={<LucroPage />} />
             <Route path="/dividas" element={<DividasPage />} />
             <Route path="/lancamentos" element={<Lancamentos />} />
             <Route path="/contas" element={<Contas />} />

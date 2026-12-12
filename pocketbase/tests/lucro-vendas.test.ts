@@ -301,6 +301,8 @@ describe('pendências e recálculo automático (ETAPA 6)', () => {
       corpo: { precificacao: maisNova.id },
     })
     expect(r.status, JSON.stringify(r.json)).toBe(200)
+    // regressão: a contagem vinha 0 porque o hook da precificação já recalculava antes (v0.0.418)
+    expect(r.json).toMatchObject({ revisadas: 1, resolvidas: 1 })
     const s2 = await vendaPorPedido('S2', 'B122')
     expect(s2).toMatchObject({ situacao: 'ok', lucro_unitario: 6, precificacao: maisNova.id })
     // Só uma em uso por produto+canal.
