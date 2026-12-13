@@ -4,6 +4,7 @@ import { PageHeader } from '@/components/PageHeader'
 import { OpenFinanceCard } from '@/components/settings/OpenFinanceCard'
 import { GoogleCalendarCard } from '@/components/settings/GoogleCalendarCard'
 import { ImportarProdutosCard } from '@/components/settings/ImportarProdutosCard'
+import { IntegracaoChavesCard } from '@/components/settings/IntegracaoChavesCard'
 import { ManutencaoProdutosCard } from '@/components/settings/ManutencaoProdutosCard'
 import { ProfileSettings } from '@/components/settings/ProfileSettings'
 import { TelegramIntegrationCard } from '@/components/settings/TelegramIntegrationCard'
@@ -29,6 +30,7 @@ export default function Configuracoes() {
           <TelegramIntegrationCard />
           {user?.role === 'admin' && <UserManagement />}
           {user?.role === 'admin' && <ManutencaoProdutosCard />}
+          {user?.role === 'admin' && <IntegracaoChavesCard />}
           {(user?.role === 'admin' || user?.role === 'gestor') && <ImportarProdutosCard />}
           <Card>
             <CardHeader>
