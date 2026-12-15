@@ -70,7 +70,9 @@ import {
   type EspelhoFolhaCalculado,
   type DescontoAvulsoItem,
   type ValidacaoFechamentoFolha,
+  validarPinFuncionario,
 } from '@/lib/funcionarios'
+import { definirPinFuncionario } from '@/services/pontoApi'
 import { formatCurrency, getLocalDateStr } from '@/lib/format'
 import { type FuncionarioConfirmacaoRecord } from '@/services/funcionarios'
 import { Info, CalendarCheck, Eye, History, ListChecks, Pencil, Briefcase } from 'lucide-react'
@@ -478,26 +480,60 @@ export default function FuncionariosPage() {
       return
     }
 
+    // PIN: 4 a 8 números (a estação só aceita números). Vazio = manter o atual.
+    const pinNovo = String(funcForm.pin || '').trim()
+    const erroPin = validarPinFuncionario(pinNovo)
+    if (erroPin) {
+      toast({ title: 'PIN inválido', description: erroPin, variant: 'destructive' })
+      return
+    }
+
     try {
-      // PIN é SÓ-ESCRITA e vai ao servidor SEMPRE hasheado (hook funcionarios_pin
-      // + migration 0158): o front envia o campo somente quando o usuário digitou
-      // um novo PIN — corpo sem pin = manter o atual (o campo agora é hidden,
-      // nunca volta em resposta de API).
+      // O campo pin é HIDDEN (migration 0158): o PocketBase DESCARTA o pin
+      // enviado no create/update por quem não é superusuário — era por isso que
+      // o PIN digitado aqui nunca valia na estação. O funcionário é salvo SEM
+      // pin e o PIN vai pela rota /backend/v1/ponto/funcionario-pin, que grava
+      // só o hash e libera um bloqueio por tentativas.
       const dados = { ...funcForm } as Record<string, unknown>
-      if (!String(dados.pin || '').trim()) delete dados.pin
+      delete dados.pin
+      let funcionarioId = ''
       if (editingFuncionario) {
         await funcionariosService.atualizarFuncionario(
           editingFuncionario.id,
           dados as Partial<FuncionarioRecord>,
         )
-        toast({ title: 'Funcionário atualizado com sucesso!' })
+        funcionarioId = editingFuncionario.id
       } else {
         const novo = await funcionariosService.criarFuncionario(
           dados as Omit<FuncionarioRecord, 'id' | 'created' | 'updated'>,
         )
-        toast({ title: 'Funcionário cadastrado com sucesso!' })
+        funcionarioId = novo.id
         setSelectedFuncionarioId(novo.id)
       }
+
+      let pinGravado = false
+      if (pinNovo) {
+        try {
+          await definirPinFuncionario(funcionarioId, pinNovo)
+          pinGravado = true
+        } catch (errPin) {
+          toast({
+            title: 'Funcionário salvo, mas o PIN NÃO foi gravado',
+            description: errPin instanceof Error ? errPin.message : 'Tente novamente.',
+            variant: 'destructive',
+          })
+          setIsFuncionarioModalOpen(false)
+          carregarDadosIniciais()
+          return
+        }
+      }
+
+      toast({
+        title: editingFuncionario
+          ? 'Funcionário atualizado com sucesso!'
+          : 'Funcionário cadastrado com sucesso!',
+        description: pinGravado ? 'PIN gravado. Já vale na estação de ponto.' : undefined,
+      })
       setIsFuncionarioModalOpen(false)
       carregarDadosIniciais()
     } catch (err: any) {
@@ -2397,15 +2433,29 @@ export default function FuncionariosPage() {
                 />
               </div>
 
-              <div className="space-y-1">
-                <Label className="font-semibold">PIN Pessoal (opcional)</Label>
-                <Input
-                  type="password"
-                  value={funcForm.pin}
-                  onChange={(e) => setFuncForm({ ...funcForm, pin: e.target.value })}
-                  placeholder="Ex: 1234"
-                />
-              </div>
+              {podeGerenciarAparelho && (
+                <div className="space-y-1">
+                  <Label htmlFor="func-pin" className="font-semibold">
+                    {editingFuncionario ? 'Novo PIN (opcional)' : 'PIN Pessoal (opcional)'}
+                  </Label>
+                  <Input
+                    id="func-pin"
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="new-password"
+                    maxLength={8}
+                    value={funcForm.pin}
+                    onChange={(e) =>
+                      setFuncForm({
+                        ...funcForm,
+                        pin: e.target.value.replace(/\D/g, '').slice(0, 8),
+                      })
+                    }
+                    placeholder={editingFuncionario ? 'Em branco = manter' : 'Ex: 1234'}
+                  />
+                  <p className="text-xs text-muted-foreground">4 a 8 números.</p>
+                </div>
+              )}
             </div>
 
             <DialogFooter className="pt-2">

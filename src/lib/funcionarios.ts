@@ -839,3 +839,15 @@ export function formatarDataDDMMAAAA(dataStr: string): string {
   const [y, m, d] = limpa.split('-')
   return `${d}/${m}/${y}`
 }
+
+/**
+ * Valida o PIN digitado na tela de Funcionários. A estação de ponto só aceita
+ * números (até 8 dígitos) e o servidor exige de 4 a 8 números.
+ * Devolve a mensagem de erro, ou null se estiver vazio (manter o atual) ou válido.
+ */
+export function validarPinFuncionario(pin: string | null | undefined): string | null {
+  const limpo = String(pin ?? '').trim()
+  if (!limpo) return null
+  if (!/^[0-9]{4,8}$/.test(limpo)) return 'O PIN deve ter de 4 a 8 números.'
+  return null
+}

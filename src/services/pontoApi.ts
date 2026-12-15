@@ -239,6 +239,16 @@ export async function autorizarAparelho(
   return resp
 }
 
+/**
+ * Define/troca o PIN do funcionário (tela de Funcionários, admin ou gestor).
+ * O campo pin é HIDDEN (mig 0158): o PocketBase descarta o pin enviado no
+ * create/update da coleção por quem não é superusuário — por isso o PIN vai
+ * por esta rota, que grava só sha256(id + ':' + pin) e libera o bloqueio.
+ */
+export async function definirPinFuncionario(funcionarioId: string, pin: string): Promise<void> {
+  await chamar('funcionario-pin', { funcionario_id: funcionarioId, pin }, { autenticado: true })
+}
+
 /** Revoga o aparelho autorizado da estação (o aparelho deixa de funcionar). */
 export async function revogarAparelho(estacaoId: string): Promise<void> {
   await chamar('aparelho-revogar', { estacao_id: estacaoId }, { autenticado: true })
