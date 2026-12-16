@@ -37,6 +37,12 @@ import { despesasService } from '@/services/despesas'
 import { financeService } from '@/services/finance'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { apiMessage } from '@/lib/api-error'
+import {
+  camposEstabelecimento,
+  limparNomeEstabelecimento,
+  montarEstabelecimentosRecentes,
+  montarSugestoesDescricao,
+} from '@/lib/despesaRapida'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -89,6 +95,10 @@ export default function DespesaRapida() {
   const [contas, setContas] = useState<Conta[]>([])
   const [metodosPagamento, setMetodosPagamento] = useState<MetodoPagamento[]>([])
   const [descricoesSugeridas, setDescricoesSugeridas] = useState<string[]>([])
+  // Estabelecimentos dos últimos registros pendentes (histórico do servidor)
+  const [pendentesComEstabelecimento, setPendentesComEstabelecimento] = useState<
+    { fornecedor_nome?: string | null }[]
+  >([])
 
   // Modo de edição
   const [editingPendenteId, setEditingPendenteId] = useState<string | null>(null)
@@ -98,7 +108,8 @@ export default function DespesaRapida() {
   const [descricao, setDescricao] = useState('')
   const [valorStr, setValorStr] = useState('')
   const [fornecedorNome, setFornecedorNome] = useState('')
-  const [selectedFornecedorId, setSelectedFornecedorId] = useState<string | null>(null)
+  // Id do estabelecimento escolhido: só para a tela; NÃO é enviado (ver camposEstabelecimento)
+  const [, setSelectedFornecedorId] = useState<string | null>(null)
   const [contaId, setContaId] = useState<string>('')
   const [metodoId, setMetodoId] = useState<string>('')
   const [dataHora, setDataHora] = useState(() => {
@@ -182,24 +193,13 @@ export default function DespesaRapida() {
       setFornecedores(allFornecedores)
 
       // Descrições sugeridas (mais comuns nos últimos compromissos e pendentes)
-      const descCount: Record<string, number> = {}
-      for (const item of recentCompromissos.items as any[]) {
-        if (item.descricao?.trim()) {
-          const d = item.descricao.trim()
-          descCount[d] = (descCount[d] || 0) + 1
-        }
-      }
-      for (const item of recentPendentes.items as any[]) {
-        if (item.descricao?.trim()) {
-          const d = item.descricao.trim()
-          descCount[d] = (descCount[d] || 0) + 1
-        }
-      }
-      const sortedDescs = Object.entries(descCount)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 8)
-        .map(([d]) => d)
-      setDescricoesSugeridas(sortedDescs)
+      setDescricoesSugeridas(
+        montarSugestoesDescricao(
+          recentCompromissos.items as { descricao?: string }[],
+          recentPendentes.items as { descricao?: string }[],
+        ),
+      )
+      setPendentesComEstabelecimento(recentPendentes.items as { fornecedor_nome?: string | null }[])
 
       // Agregação de inteligência por fornecedor: conta e método mais usados
       const mapHist: Record<
@@ -485,7 +485,7 @@ export default function DespesaRapida() {
   // 3. Inteligência por histórico do fornecedor:
   // Ao selecionar um fornecedor, sugerir (não sobrescrever silenciosamente) última conta e método usados
   const handleSelectFornecedor = (nome: string, id?: string) => {
-    const nomeLimpo = nome.trim()
+    const nomeLimpo = limparNomeEstabelecimento(nome)
     setFornecedorNome(nomeLimpo)
     setSelectedFornecedorId(id || null)
     setFornecedorSearchOpen(false)
@@ -754,12 +754,10 @@ export default function DespesaRapida() {
           if (empresaRef) fd.append('empresa', empresaRef)
           if (pessoaRef) fd.append('pessoa', pessoaRef)
           if (contextoLabel) fd.append('contexto_nome', contextoLabel)
-          if (selectedFornecedorId) {
-            fd.append('fornecedor', selectedFornecedorId)
-          }
-          if (fornecedorNome.trim()) {
-            fd.append('fornecedor_nome', fornecedorNome.trim())
-          }
+          // Estabelecimento vai só como texto (o campo `fornecedor` é relação com
+          // `fornecedores`; mandar o id de um estabelecimento fazia o envio ser recusado) — edição
+          const { fornecedor_nome } = camposEstabelecimento(fornecedorNome)
+          if (fornecedor_nome) fd.append('fornecedor_nome', fornecedor_nome)
           if (metodoId) {
             fd.append('metodo_pagamento', metodoId)
           }
@@ -777,8 +775,7 @@ export default function DespesaRapida() {
             empresa: empresaRef || null,
             pessoa: pessoaRef || null,
             contexto_nome: contextoLabel,
-            fornecedor: selectedFornecedorId || null,
-            fornecedor_nome: fornecedorNome.trim() || null,
+            ...camposEstabelecimento(fornecedorNome), // edição: só o nome, nunca `fornecedor`
             metodo_pagamento: metodoId || null,
             observacoes: obsParts.join(' | '),
             comprovante_texto: comprovanteTexto,
@@ -805,12 +802,10 @@ export default function DespesaRapida() {
           if (empresaRef) fd.append('empresa', empresaRef)
           if (pessoaRef) fd.append('pessoa', pessoaRef)
           if (contextoLabel) fd.append('contexto_nome', contextoLabel)
-          if (selectedFornecedorId) {
-            fd.append('fornecedor', selectedFornecedorId)
-          }
-          if (fornecedorNome.trim()) {
-            fd.append('fornecedor_nome', fornecedorNome.trim())
-          }
+          // Estabelecimento vai só como texto (o campo `fornecedor` é relação com
+          // `fornecedores`; mandar o id de um estabelecimento fazia o envio ser recusado) — criação
+          const { fornecedor_nome } = camposEstabelecimento(fornecedorNome)
+          if (fornecedor_nome) fd.append('fornecedor_nome', fornecedor_nome)
           if (metodoId) {
             fd.append('metodo_pagamento', metodoId)
           }
@@ -831,8 +826,7 @@ export default function DespesaRapida() {
             empresa: empresaRef || null,
             pessoa: pessoaRef || null,
             contexto_nome: contextoLabel,
-            fornecedor: selectedFornecedorId || null,
-            fornecedor_nome: fornecedorNome.trim() || null,
+            ...camposEstabelecimento(fornecedorNome), // criação: só o nome, nunca `fornecedor`
             metodo_pagamento: metodoId || null,
             observacoes: obsParts.join(' | '),
             comprovante_texto: comprovanteTexto,
@@ -929,6 +923,12 @@ export default function DespesaRapida() {
       f.categoria?.toLowerCase().includes(q)
     )
   })
+
+  // Atalhos dos últimos 10 estabelecimentos (aparelho + servidor)
+  const estabelecimentosRecentes = montarEstabelecimentosRecentes(
+    pendentesComEstabelecimento,
+    recentSupplierNames,
+  )
 
   // Sugestões de fornecedores: Recentes e Favoritos
   const fornecedoresFavoritosList = favoriteSupplierNames
@@ -1138,12 +1138,13 @@ export default function DespesaRapida() {
               {descricoesSugeridas.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 pt-1">
                   <span className="text-[10px] font-bold text-stone-400">Sugestões:</span>
-                  {descricoesSugeridas.slice(0, 4).map((sug) => (
+                  {descricoesSugeridas.map((sug) => (
                     <button
                       key={sug}
                       type="button"
                       onClick={() => setDescricao(sug)}
-                      className="rounded-full bg-stone-100 hover:bg-stone-200/80 px-2.5 py-0.5 text-[11px] font-semibold text-stone-700 transition"
+                      title={sug}
+                      className="max-w-[11rem] truncate rounded-full bg-stone-100 hover:bg-stone-200/80 px-2.5 py-0.5 text-[11px] font-semibold text-stone-700 transition"
                     >
                       {sug}
                     </button>
@@ -1216,6 +1217,31 @@ export default function DespesaRapida() {
                 </div>
                 <Search className="h-4 w-4 text-stone-400 shrink-0" />
               </div>
+
+              {/* Últimos estabelecimentos usados (atalho, igual às sugestões da descrição) */}
+              {estabelecimentosRecentes.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span className="text-[10px] font-bold text-stone-400">Recentes:</span>
+                  {estabelecimentosRecentes.map((nome) => {
+                    const ativo = fornecedorNome.toLowerCase() === nome.toLowerCase()
+                    return (
+                      <button
+                        key={nome}
+                        type="button"
+                        onClick={() => handleSelectFornecedor(nome)}
+                        title={nome}
+                        className={`max-w-[11rem] truncate rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                          ativo
+                            ? 'bg-[#DF5830] text-white'
+                            : 'bg-stone-100 hover:bg-stone-200/80 text-stone-700'
+                        }`}
+                      >
+                        {nome}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
 
               {/* Sugestão de Estabelecimento: BANNER DE INTELIGÊNCIA POR HISTÓRICO */}
               {sugestaoAtiva && (
