@@ -158,7 +158,7 @@ export const telegramPendentesService = {
       categoria: input.categoria,
       empresa: input.empresa || '',
       pessoa: input.pessoa || '',
-      observacoes: input.observacoes || 'Importado via Telegram (triagem lançamento)',
+      observacoes: input.observacoes || 'Importado via triagem (lançamento)',
     })
 
     await pb.collection('telegram_registros_pendentes').update(pendenteId, {
@@ -522,7 +522,7 @@ export const telegramPendentesService = {
       pessoa: lancamentoInput.pessoa || '',
       observacoes:
         lancamentoInput.observacoes ||
-        `Importado via Telegram (compromisso: ${compromisso.descricao})`,
+        `Importado via triagem (compromisso: ${compromisso.descricao})`,
     })
 
     // C. Atualiza o registro pendente vinculando ambos

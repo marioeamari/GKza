@@ -44,6 +44,7 @@ import { useAppContext } from '@/contexts/AppContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/hooks/use-toast'
 import { apiFieldErrors, apiMessage } from '@/lib/api-error'
+import { validarDiasFaturaCartao } from '@/lib/cartao-fatura'
 import { formatCurrency, toPocketBaseDate } from '@/lib/format'
 import { can } from '@/lib/permissions'
 import { ContaContextoWarning } from '@/components/ContaContextoWarning'
@@ -304,6 +305,10 @@ export default function Contas() {
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!form.nome.trim()) return setErrors({ nome: 'Informe o nome da conta.' })
+    if (form.tipos_pagamento.includes('credito')) {
+      const erroDias = validarDiasFaturaCartao(form.dia_fechamento, form.dia_vencimento)
+      if (erroDias) return setErrors({ dia_vencimento: erroDias })
+    }
     setSaving(true)
     try {
       const savedConta = await financeService.saveConta(form, editing?.id)
@@ -777,6 +782,12 @@ export default function Contas() {
                     }
                   />
                 </div>
+                {errors.dia_vencimento && (
+                  <p className="field-error col-span-2">{errors.dia_vencimento}</p>
+                )}
+                <p className="col-span-2 text-xs text-muted-foreground">
+                  Compras feitas no dia do fechamento já entram na fatura seguinte.
+                </p>
                 <div className="col-span-2 space-y-1">
                   <Label className="text-xs">Bandeira / Emissor (opcional)</Label>
                   <Input

@@ -270,7 +270,7 @@ export default function Pendentes() {
     <>
       <PageHeader
         title="Triagem de Comprovantes & Open Finance"
-        description="Transações do Open Finance e comprovantes do Telegram aguardando definição de destino: Lançamento de Caixa ou Despesa Recorrente."
+        description="Despesas rápidas do celular e transações do Open Finance aguardando definição de destino: Lançamento de Caixa ou Despesa Recorrente."
         action={
           <div className="flex items-center gap-2">
             {canEdit && countOpenFinancePendentes > 0 && (
@@ -320,7 +320,7 @@ export default function Pendentes() {
               Destino flexível definido por você na plataforma
             </h3>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Tanto os comprovantes enviados no Telegram quanto as transações conectadas pelo{' '}
+              Tanto as despesas rápidas lançadas pelo celular quanto as transações conectadas pelo{' '}
               <strong className="text-foreground">Open Finance (Pluggy)</strong> entram nesta mesma
               esteira de triagem. Nada entra direto no caixa: você escolhe se o item vira um{' '}
               <strong className="text-foreground">Lançamento de Caixa</strong> (/lancamentos), uma{' '}
@@ -367,7 +367,6 @@ export default function Pendentes() {
             <SelectContent>
               <SelectItem value="all">Todas as origens</SelectItem>
               <SelectItem value="open_finance">🏦 Open Finance</SelectItem>
-              <SelectItem value="telegram">💬 Telegram</SelectItem>
               <SelectItem value="pwa">⚡ PWA / Móvel</SelectItem>
             </SelectContent>
           </Select>
@@ -400,7 +399,7 @@ export default function Pendentes() {
           }
           description={
             pendentes.length === 0
-              ? 'Tudo em dia! Quando você ou sua equipe enviarem comprovantes pelo Telegram e confirmarem no chat, eles aparecerão aqui para triagem.'
+              ? 'Tudo em dia! As despesas lançadas pela Despesa Rápida do celular aparecerão aqui para triagem.'
               : 'Tente alterar os termos de busca ou remover os filtros aplicados.'
           }
           action={
@@ -670,9 +669,7 @@ export default function Pendentes() {
         <AlertDialogContent className="max-w-3xl p-4">
           <AlertDialogHeader className="pb-2">
             <AlertDialogTitle>Comprovante Original</AlertDialogTitle>
-            <AlertDialogDescription>
-              Visualização da imagem enviada pelo Telegram.
-            </AlertDialogDescription>
+            <AlertDialogDescription>Visualização da imagem do comprovante.</AlertDialogDescription>
           </AlertDialogHeader>
           <div className="flex justify-center max-h-[70vh] overflow-hidden rounded-xl bg-black/5">
             {fotoVisualizar && (

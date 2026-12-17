@@ -505,13 +505,13 @@ export default function Dashboard() {
       })
     }
 
-    // 5. Registros pendentes de triagem / Telegram / Open Finance
+    // 5. Registros pendentes de triagem (Despesa Rápida do celular / Open Finance)
     if (pendentes.length > 0) {
       list.push({
         id: 'triagem-pendente',
         titulo: `${pendentes.length} Registro(s) Pendente(s) na Triagem`,
         descricao:
-          'Comprovantes enviados por Telegram ou importados do banco aguardam classificação e aprovação.',
+          'Despesas rápidas do celular ou importadas do banco aguardam classificação e aprovação.',
         prioridade: 'media',
         categoria: 'triagem',
         acaoTexto: 'Ir para Triagem',

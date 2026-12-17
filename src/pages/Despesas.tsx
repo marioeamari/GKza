@@ -92,6 +92,7 @@ import {
   calcularEstadoCicloFatura,
   calcularFaturaCartao,
   formatarSeloFaturaOcorrencia,
+  itensFaturaDasOcorrencias,
   type EstadoCicloFatura,
 } from '@/lib/cartao-fatura'
 import { can } from '@/lib/permissions'
@@ -2064,24 +2065,10 @@ export default function Despesas() {
                                 (totalCreditoPago >= totalCreditoFatura ||
                                   totalPagoMes >= totalPrevistoMes),
                             estadoCiclo: estadoCicloFaturaCalc || undefined,
-                            itens: ocorrenciasFaturaItens.map(
-                              (oc) =>
-                                ({
-                                  id: oc.id,
-                                  descricao:
-                                    oc.expand?.compromisso?.descricao ||
-                                    oc.observacoes ||
-                                    'Despesa',
-                                  valor: oc.valor_previsto || 0,
-                                  data: oc.data_vencimento
-                                    ? oc.data_vencimento.slice(0, 10)
-                                    : `${currentCompetencia}-01`,
-                                  conta: conta.id,
-                                  status: (oc.status === 'paga' ? 'pago' : 'pendente') as any,
-                                  tipo: 'despesa' as any,
-                                  created: oc.created || '',
-                                  updated: oc.updated || '',
-                                }) as any,
+                            itens: itensFaturaDasOcorrencias(
+                              ocorrenciasFaturaItens,
+                              conta.id,
+                              currentCompetencia,
                             ),
                           }
                         : null

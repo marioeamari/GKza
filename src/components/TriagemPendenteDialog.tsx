@@ -289,7 +289,7 @@ export function TriagemPendenteDialog({
       direcionamento: '',
       ativo: true,
       observacoes: item.comprovante_texto
-        ? `Extraído do comprovante Telegram: ${item.comprovante_texto.slice(0, 200)}`
+        ? `Extraído do comprovante: ${item.comprovante_texto.slice(0, 200)}`
         : '',
     })
 
