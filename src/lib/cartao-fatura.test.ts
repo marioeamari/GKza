@@ -9,6 +9,8 @@ import {
   simularCronogramaParcelas,
   getAvisoFaturaCartao,
   formatarSeloFaturaOcorrencia,
+  validarDiasFaturaCartao,
+  itensFaturaDasOcorrencias,
   type PagamentoFaturaItem,
   type OcorrenciaFaturaItem,
 } from './cartao-fatura'
@@ -1127,6 +1129,140 @@ describe('calcularEstadoCicloFatura — Estado Financeiro Puro do Ciclo da Fatur
         '2026-06',
         '2026-07',
       ])
+    })
+  })
+})
+
+// =====================================================================
+// REGRA VIGENTE (16/12/2026): validarDiasFaturaCartao e itensFaturaDasOcorrencias
+// =====================================================================
+describe('Regras de fatura de cartão gravadas em 16/12/2026', () => {
+  describe('validarDiasFaturaCartao — regra do Mario (16/12/2026)', () => {
+    it('vencimento no mesmo dia do fechamento é recusado com mensagem', () => {
+      expect(validarDiasFaturaCartao(16, 16)).toBe(
+        'O vencimento da fatura não pode ser no mesmo dia do fechamento.',
+      )
+    })
+
+    it('dias fora de 1..31 e não inteiros são recusados', () => {
+      expect(validarDiasFaturaCartao(0, 20)).toContain('fechamento')
+      expect(validarDiasFaturaCartao(32, 20)).toContain('fechamento')
+      expect(validarDiasFaturaCartao(16, 0)).toContain('vencimento')
+      expect(validarDiasFaturaCartao(16, 32)).toContain('vencimento')
+      expect(validarDiasFaturaCartao(16.5, 20)).toContain('fechamento')
+      expect(validarDiasFaturaCartao(16, 'abc')).toContain('vencimento')
+    })
+
+    it('aceita fechamento e vencimento válidos distintos (números ou texto numérico), retornando null', () => {
+      expect(validarDiasFaturaCartao(16, 23)).toBeNull()
+      expect(validarDiasFaturaCartao('16', '23')).toBeNull()
+      expect(validarDiasFaturaCartao(31, 1)).toBeNull()
+    })
+  })
+
+  describe('itensFaturaDasOcorrencias — id do item é o id do LANÇAMENTO (correção de 16/12/2026)', () => {
+    const contaId = 'conta-nubank'
+    const competencia = '2026-11'
+
+    it('ocorrência com lançamento vinculado (objeto) usa o id do LANÇAMENTO, não o da ocorrência', () => {
+      const itens = itensFaturaDasOcorrencias(
+        [
+          {
+            id: 'oc_1',
+            lancamento: { id: 'lanc_1' },
+            valor_previsto: 356.75,
+            status: 'prevista',
+            data_vencimento: '2026-11-23T12:00:00.000Z',
+          } as any,
+        ],
+        contaId,
+        competencia,
+      )
+      expect(itens).toHaveLength(1)
+      expect(itens[0].id).toBe('lanc_1')
+      expect(itens[0].valor).toBe(356.75)
+      expect(itens[0].conta).toBe(contaId)
+      expect(itens[0].status).toBe('pendente')
+    })
+
+    it('ocorrência com lançamento vinculado (string de id) também quita o lançamento', () => {
+      const itens = itensFaturaDasOcorrencias(
+        [
+          {
+            id: 'oc_2',
+            lancamento: 'lanc_2',
+            valor_previsto: 100,
+            status: 'prevista',
+          } as any,
+        ],
+        contaId,
+        competencia,
+      )
+      expect(itens[0].id).toBe('lanc_2')
+    })
+
+    it('ocorrência sem lançamento (prevista) mantém o próprio id da ocorrência: não há o que quitar', () => {
+      const itens = itensFaturaDasOcorrencias(
+        [
+          {
+            id: 'oc_3',
+            valor_previsto: 250,
+            status: 'prevista',
+          } as any,
+        ],
+        contaId,
+        competencia,
+      )
+      expect(itens[0].id).toBe('oc_3')
+      expect(itens[0].status).toBe('pendente')
+    })
+
+    it('ocorrência paga vira status "pago" e usa data_pagamento como data do item (ordem da baixa parcial)', () => {
+      const itens = itensFaturaDasOcorrencias(
+        [
+          {
+            id: 'oc_4',
+            lancamento: 'lanc_4',
+            valor_previsto: 300,
+            status: 'paga',
+            data_pagamento: '2026-11-20T12:00:00.000Z',
+            data_vencimento: '2026-11-23T12:00:00.000Z',
+          } as any,
+        ],
+        contaId,
+        competencia,
+      )
+      expect(itens[0].status).toBe('pago')
+      expect(itens[0].data).toBe('2026-11-20')
+    })
+
+    it('descrição vem da descrição do compromisso (expand), caindo para observações e então "Despesa"', () => {
+      const itens = itensFaturaDasOcorrencias(
+        [
+          {
+            id: 'oc_5',
+            valor_previsto: 10,
+            status: 'prevista',
+            expand: { compromisso: { descricao: 'Conserto TORO' } },
+          } as any,
+          {
+            id: 'oc_6',
+            valor_previsto: 20,
+            status: 'prevista',
+            observacoes: 'Avulsa',
+          } as any,
+          {
+            id: 'oc_7',
+            valor_previsto: 30,
+            status: 'prevista',
+          } as any,
+        ],
+        contaId,
+        competencia,
+      )
+      expect(itens[0].descricao).toBe('Conserto TORO')
+      expect(itens[1].descricao).toBe('Avulsa')
+      expect(itens[2].descricao).toBe('Despesa')
     })
   })
 })
