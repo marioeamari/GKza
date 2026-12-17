@@ -7,7 +7,6 @@ import { ImportarProdutosCard } from '@/components/settings/ImportarProdutosCard
 import { IntegracaoChavesCard } from '@/components/settings/IntegracaoChavesCard'
 import { ManutencaoProdutosCard } from '@/components/settings/ManutencaoProdutosCard'
 import { ProfileSettings } from '@/components/settings/ProfileSettings'
-import { TelegramIntegrationCard } from '@/components/settings/TelegramIntegrationCard'
 import { UserManagement } from '@/components/settings/UserManagement'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -27,7 +26,6 @@ export default function Configuracoes() {
           <ProfileSettings />
           <GoogleCalendarCard />
           <OpenFinanceCard />
-          <TelegramIntegrationCard />
           {user?.role === 'admin' && <UserManagement />}
           {user?.role === 'admin' && <ManutencaoProdutosCard />}
           {user?.role === 'admin' && <IntegracaoChavesCard />}
