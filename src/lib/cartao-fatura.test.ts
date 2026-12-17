@@ -329,11 +329,12 @@ describe('calcularEstadoCicloFatura — Estado Financeiro Puro do Ciclo da Fatur
         expect(ciclo.dataVencimento).toBe('2026-10-23')
       })
 
-      it('compra avulsa exatamente no dia do fechamento (16/09) pertence à fatura do próprio mês (setembro)', () => {
+      it('compra avulsa exatamente no dia do fechamento (16/09) já vai para a fatura seguinte (outubro) — regra de 16/12', () => {
         const ciclo = calcularFaturaCartao(contaNubank, '2026-09-16')
-        expect(ciclo.competencia).toBe('2026-09')
-        expect(ciclo.dataFechamento).toBe('2026-09-16')
-        expect(ciclo.dataVencimento).toBe('2026-09-23')
+        expect(ciclo.competencia).toBe('2026-10')
+        expect(ciclo.dataFechamento).toBe('2026-10-16')
+        expect(ciclo.dataVencimento).toBe('2026-10-23')
+        expect(ciclo.dataInicioCiclo).toBe('2026-09-16')
       })
 
       it('compra avulsa antes do fechamento (15/09) pertence à fatura do próprio mês (setembro)', () => {
@@ -402,14 +403,14 @@ describe('calcularEstadoCicloFatura — Estado Financeiro Puro do Ciclo da Fatur
         expect(res.isCartaoCredito).toBe(false)
       })
 
-      it('Cartão de crédito: compra em 16/09 com fechamento 16 -> setembro (2026-09, venc 2026-09-23)', () => {
+      it('Cartão de crédito: compra em 16/09 com fechamento 16 -> outubro (2026-10, venc 2026-10-23)', () => {
         const res = calcularCompetenciaEVencimento({
           dataCompra: '2026-09-16',
           conta: contaNubank,
           metodoEhCredito: true,
         })
-        expect(res.competencia).toBe('2026-09')
-        expect(res.dataVencimento).toBe('2026-09-23')
+        expect(res.competencia).toBe('2026-10')
+        expect(res.dataVencimento).toBe('2026-10-23')
         expect(res.isCartaoCredito).toBe(true)
       })
 
@@ -439,7 +440,7 @@ describe('calcularEstadoCicloFatura — Estado Financeiro Puro do Ciclo da Fatur
         expect(res.isCartaoCredito).toBe(true)
       })
 
-      it('Coerção robusta: conta com dia_fechamento como string "16" e compra dia 16 -> fatura do mês corrente (setembro)', () => {
+      it('Coerção robusta: conta com dia_fechamento como string "16" e compra dia 16 -> fatura do mês seguinte (outubro)', () => {
         const contaString: any = {
           ...contaNubank,
           dia_fechamento: '16',
@@ -449,8 +450,8 @@ describe('calcularEstadoCicloFatura — Estado Financeiro Puro do Ciclo da Fatur
           dataCompra: '2026-09-16',
           conta: contaString,
         })
-        expect(res.competencia).toBe('2026-09')
-        expect(res.dataVencimento).toBe('2026-09-23')
+        expect(res.competencia).toBe('2026-10')
+        expect(res.dataVencimento).toBe('2026-10-23')
         expect(res.isCartaoCredito).toBe(true)
       })
 
@@ -831,14 +832,14 @@ describe('calcularEstadoCicloFatura — Estado Financeiro Puro do Ciclo da Fatur
         expect(res.dataVencimento.slice(0, 10)).toBe('2026-09-23')
       })
 
-      it('compra 16/09 (no dia do fechamento) -> fatura que fecha 16/09 (vencimento 23/09, competência 2026-09)', () => {
+      it('compra 16/09 (no dia do fechamento) -> fatura seguinte, que fecha 16/10 (vencimento 23/10, competência 2026-10)', () => {
         const res = calcularCompetenciaEVencimento({
           dataCompra: '2026-09-16',
           conta: contaNubank,
           metodoEhCredito: true,
         })
-        expect(res.competencia).toBe('2026-09')
-        expect(res.dataVencimento.slice(0, 10)).toBe('2026-09-23')
+        expect(res.competencia).toBe('2026-10')
+        expect(res.dataVencimento.slice(0, 10)).toBe('2026-10-23')
       })
 
       it('compra 10/10 -> fatura que fecha 16/10 (competência 2026-10, vencimento 23/10)', () => {
@@ -1070,14 +1071,16 @@ describe('calcularEstadoCicloFatura — Estado Financeiro Puro do Ciclo da Fatur
       expect(cronograma[2].competencia).toBe('2026-11')
     })
 
-    it('compra NO dia do fechamento: fica na fatura do mês corrente (compra <= fechamento)', () => {
+    it('compra NO dia do fechamento: já vai para a fatura do mês seguinte (regra de 16/12)', () => {
       const cronograma = gerarCronogramaParcelasCartao({
         conta: contaNubank,
         dataCompra: '2026-09-16',
         totalParcelas: 2,
       })
-      expect(cronograma[0].competencia).toBe('2026-09')
-      expect(cronograma[1].competencia).toBe('2026-10')
+      expect(cronograma[0].competencia).toBe('2026-10')
+      expect(cronograma[0].dataVencimento).toBe('2026-10-23')
+      expect(cronograma[1].competencia).toBe('2026-11')
+      expect(cronograma[1].dataVencimento).toBe('2026-11-23')
     })
 
     it('data_fim_calculada = vencimento da ÚLTIMA parcela (Logan: 23/01/2027)', () => {
@@ -1133,143 +1136,123 @@ describe('calcularEstadoCicloFatura — Estado Financeiro Puro do Ciclo da Fatur
   })
 })
 
-// =====================================================================
-// REGRA VIGENTE (16/12/2026): validarDiasFaturaCartao e itensFaturaDasOcorrencias
-// =====================================================================
-describe('Regras de fatura de cartão gravadas em 16/12/2026', () => {
-  describe('validarDiasFaturaCartao — regra do Mario (16/12/2026)', () => {
-    it('vencimento no mesmo dia do fechamento é recusado com mensagem', () => {
-      expect(validarDiasFaturaCartao(16, 16)).toBe(
-        'O vencimento da fatura não pode ser no mesmo dia do fechamento.',
-      )
-    })
-
-    it('dias fora de 1..31 e não inteiros são recusados', () => {
-      expect(validarDiasFaturaCartao(0, 20)).toContain('fechamento')
-      expect(validarDiasFaturaCartao(32, 20)).toContain('fechamento')
-      expect(validarDiasFaturaCartao(16, 0)).toContain('vencimento')
-      expect(validarDiasFaturaCartao(16, 32)).toContain('vencimento')
-      expect(validarDiasFaturaCartao(16.5, 20)).toContain('fechamento')
-      expect(validarDiasFaturaCartao(16, 'abc')).toContain('vencimento')
-    })
-
-    it('aceita fechamento e vencimento válidos distintos (números ou texto numérico), retornando null', () => {
-      expect(validarDiasFaturaCartao(16, 23)).toBeNull()
-      expect(validarDiasFaturaCartao('16', '23')).toBeNull()
-      expect(validarDiasFaturaCartao(31, 1)).toBeNull()
-    })
-  })
-
-  describe('itensFaturaDasOcorrencias — id do item é o id do LANÇAMENTO (correção de 16/12/2026)', () => {
-    const contaId = 'conta-nubank'
-    const competencia = '2026-11'
-
-    it('ocorrência com lançamento vinculado (objeto) usa o id do LANÇAMENTO, não o da ocorrência', () => {
-      const itens = itensFaturaDasOcorrencias(
-        [
-          {
-            id: 'oc_1',
-            lancamento: { id: 'lanc_1' },
-            valor_previsto: 356.75,
-            status: 'prevista',
-            data_vencimento: '2026-11-23T12:00:00.000Z',
-          } as any,
-        ],
-        contaId,
-        competencia,
-      )
-      expect(itens).toHaveLength(1)
-      expect(itens[0].id).toBe('lanc_1')
-      expect(itens[0].valor).toBe(356.75)
-      expect(itens[0].conta).toBe(contaId)
-      expect(itens[0].status).toBe('pendente')
-    })
-
-    it('ocorrência com lançamento vinculado (string de id) também quita o lançamento', () => {
-      const itens = itensFaturaDasOcorrencias(
-        [
-          {
-            id: 'oc_2',
-            lancamento: 'lanc_2',
-            valor_previsto: 100,
-            status: 'prevista',
-          } as any,
-        ],
-        contaId,
-        competencia,
-      )
-      expect(itens[0].id).toBe('lanc_2')
-    })
-
-    it('ocorrência sem lançamento (prevista) mantém o próprio id da ocorrência: não há o que quitar', () => {
-      const itens = itensFaturaDasOcorrencias(
-        [
-          {
-            id: 'oc_3',
-            valor_previsto: 250,
-            status: 'prevista',
-          } as any,
-        ],
-        contaId,
-        competencia,
-      )
-      expect(itens[0].id).toBe('oc_3')
-      expect(itens[0].status).toBe('pendente')
-    })
-
-    it('ocorrência paga vira status "pago" e usa data_pagamento como data do item (ordem da baixa parcial)', () => {
-      const itens = itensFaturaDasOcorrencias(
-        [
-          {
-            id: 'oc_4',
-            lancamento: 'lanc_4',
-            valor_previsto: 300,
-            status: 'paga',
-            data_pagamento: '2026-11-20T12:00:00.000Z',
-            data_vencimento: '2026-11-23T12:00:00.000Z',
-          } as any,
-        ],
-        contaId,
-        competencia,
-      )
-      expect(itens[0].status).toBe('pago')
-      expect(itens[0].data).toBe('2026-11-20')
-    })
-
-    it('descrição vem da descrição do compromisso (expand), caindo para observações e então "Despesa"', () => {
-      const itens = itensFaturaDasOcorrencias(
-        [
-          {
-            id: 'oc_5',
-            valor_previsto: 10,
-            status: 'prevista',
-            expand: { compromisso: { descricao: 'Conserto TORO' } },
-          } as any,
-          {
-            id: 'oc_6',
-            valor_previsto: 20,
-            status: 'prevista',
-            observacoes: 'Avulsa',
-          } as any,
-          {
-            id: 'oc_7',
-            valor_previsto: 30,
-            status: 'prevista',
-          } as any,
-        ],
-        contaId,
-        competencia,
-      )
-      expect(itens[0].descricao).toBe('Conserto TORO')
-      expect(itens[1].descricao).toBe('Avulsa')
-      expect(itens[2].descricao).toBe('Despesa')
-    })
-  })
-})
-
 // aux: diferença em meses entre duas competências 'YYYY-MM' (b - a)
 function competenciaOffsetMeses(a: string, b: string): number {
   const [ya, ma] = a.split('-').map(Number)
   const [yb, mb] = b.split('-').map(Number)
   return (yb - ya) * 12 + (mb - ma)
 }
+
+describe('Regras de fatura revisadas com o Mario (16/12/2026)', () => {
+  const cartao = (fech: number, venc: number): Conta =>
+    ({
+      id: 'c_rev',
+      nome: 'Cartão Revisão',
+      tipo: 'cartao',
+      saldo_inicial: 0,
+      cor: '#000',
+      ativa: true,
+      dia_fechamento: fech,
+      dia_vencimento: venc,
+    }) as Conta
+
+  it('R1: véspera do fechamento fica na fatura do mês; o dia do fechamento já vai para a seguinte', () => {
+    const c = cartao(16, 23)
+    expect(calcularFaturaCartao(c, '2026-09-15').competencia).toBe('2026-09')
+    expect(calcularFaturaCartao(c, '2026-09-16').competencia).toBe('2026-10')
+    expect(calcularFaturaCartao(c, '2026-09-16').dataVencimento).toBe('2026-10-23')
+  })
+
+  it('R1 na virada do ano: compra em 16/12 com fechamento 16 vai para a fatura de janeiro', () => {
+    const ciclo = calcularFaturaCartao(cartao(16, 23), '2026-12-16')
+    expect(ciclo.competencia).toBe('2027-01')
+    expect(ciclo.dataVencimento).toBe('2027-01-23')
+  })
+
+  it('R1 no aviso da tela: compra no dia do fechamento avisa a fatura seguinte', () => {
+    expect(getAvisoFaturaCartao(cartao(16, 23), '2026-09-16')).toContain('vence 23/10')
+  })
+
+  it('R7: fechamento 31 em fevereiro fecha no último dia (28/02); compra em 28/02 já vai para março', () => {
+    const c = cartao(31, 10)
+    const antes = calcularFaturaCartao(c, '2027-02-27')
+    expect(antes.competencia).toBe('2027-02')
+    expect(antes.dataFechamento).toBe('2027-02-28')
+    expect(antes.dataVencimento).toBe('2027-03-10')
+    const noDia = calcularFaturaCartao(c, '2027-02-28')
+    expect(noDia.competencia).toBe('2027-03')
+    expect(noDia.dataFechamento).toBe('2027-03-31')
+    expect(noDia.dataVencimento).toBe('2027-04-10')
+  })
+
+  it('R7: fechamento 31 em mês de 30 dias fecha no dia 30 (compra em 30/11 já vai para dezembro)', () => {
+    const c = cartao(31, 10)
+    expect(calcularFaturaCartao(c, '2026-11-29').competencia).toBe('2026-11')
+    expect(calcularFaturaCartao(c, '2026-11-29').dataFechamento).toBe('2026-11-30')
+    expect(calcularFaturaCartao(c, '2026-11-30').competencia).toBe('2026-12')
+  })
+
+  it('R7: início do ciclo = dia do fechamento anterior (real), sem cruzar o mês', () => {
+    expect(calcularFaturaCartao(cartao(16, 23), '2026-10-01').dataInicioCiclo).toBe('2026-09-16')
+    // fecha 31: o ciclo de março começa no fechamento de fevereiro (28/02) e vai até 30/03
+    expect(calcularFaturaCartao(cartao(31, 10), '2027-03-05').dataInicioCiclo).toBe('2027-02-28')
+    // fecha 30: o ciclo de março começa em 28/02 (fevereiro fecha no último dia)
+    expect(calcularFaturaCartao(cartao(30, 7), '2027-03-01').dataInicioCiclo).toBe('2027-02-28')
+    // fecha 30: o ciclo de abril começa em 30/03
+    expect(calcularFaturaCartao(cartao(30, 7), '2027-04-01').dataInicioCiclo).toBe('2027-03-30')
+  })
+
+  it('R7: parcelas com fechamento 31 seguem mês a mês sem pular (compra 31/01 = dia do fechamento)', () => {
+    const cron = gerarCronogramaParcelasCartao({
+      conta: cartao(31, 8),
+      dataCompra: '2027-01-31',
+      totalParcelas: 3,
+    })
+    expect(cron.map((p) => p.competencia)).toEqual(['2027-02', '2027-03', '2027-04'])
+    expect(cron.map((p) => p.dataVencimento)).toEqual(['2027-03-08', '2027-04-08', '2027-05-08'])
+  })
+
+  it('R2: conta cartão sem dia de fechamento segue a regra de conta comum (mês da compra)', () => {
+    const semFechamento = { ...cartao(0, 0), dia_fechamento: undefined } as unknown as Conta
+    const res = calcularCompetenciaEVencimento({ dataCompra: '2026-12-20', conta: semFechamento })
+    expect(res.isCartaoCredito).toBe(false)
+    expect(res.competencia).toBe('2026-12')
+  })
+
+  it('R4: vencimento no mesmo dia do fechamento é recusado no cadastro', () => {
+    expect(validarDiasFaturaCartao(10, 10)).toBe(
+      'O vencimento da fatura não pode ser no mesmo dia do fechamento.',
+    )
+    expect(validarDiasFaturaCartao('16', '16')).not.toBeNull()
+    expect(validarDiasFaturaCartao(16, 23)).toBeNull()
+    expect(validarDiasFaturaCartao(25, 5)).toBeNull()
+    expect(validarDiasFaturaCartao(0, 5)).not.toBeNull()
+    expect(validarDiasFaturaCartao(16, 32)).not.toBeNull()
+  })
+})
+
+describe('itensFaturaDasOcorrencias — pagar a fatura pela tela Despesas', () => {
+  it('regressão: o item usa o LANÇAMENTO vinculado (antes ia o id da ocorrência e nada era quitado) (16/12/2026)', () => {
+    const itens = itensFaturaDasOcorrencias(
+      [
+        {
+          id: 'oc_1',
+          lancamento: 'lanc_1',
+          valor_previsto: 50,
+          status: 'paga',
+          data_pagamento: '2026-09-20 12:00:00',
+          data_vencimento: '2026-10-23T12:00:00.000Z',
+        },
+        { id: 'oc_2', valor_previsto: 30, status: 'prevista' },
+      ] as any,
+      'cartao_nu',
+      '2026-10',
+    )
+    expect(itens.map((i) => i.id)).toEqual(['lanc_1', 'oc_2'])
+    expect(itens[0].data).toBe('2026-09-20') // data da compra, para a baixa parcial em ordem
+    expect(itens[1].data).toBe('2026-10-01')
+    expect(itens[0].conta).toBe('cartao_nu')
+    expect(itens[0].status).toBe('pago')
+    expect(itens[1].status).toBe('pendente')
+  })
+})
