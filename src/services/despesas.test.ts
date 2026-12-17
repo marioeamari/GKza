@@ -987,33 +987,445 @@ describe('despesasService - Agrupador de Despesas e Helpers', () => {
   })
 
   describe('agruparDespesasParaVisualizacao', () => {
-    // REESCREVER (classificado em 2026-12-11): agruparDespesasParaVisualizacao
-    // passou a devolver a lista única `contas` com abas por tipo de pagamento
-    // (05/11); `assinaturas` e `cartoes` ficaram vazios por compatibilidade.
-    it.todo(
-      'REESCREVER para a lista única de contas: distribui corretamente boletos, pix, dinheiro, assinaturas anuais, cartões e sem conta',
-    )
+    it('lista única de contas: distribui boletos, pix, dinheiro, anual, cartão e sem conta', () => {
+      const contaItau: Conta = {
+        id: 'conta_itau',
+        nome: 'Itaú Empresas',
+        tipo: 'bancaria',
+        tipos_pagamento: ['pix', 'boletos', 'transferencia', 'debito'],
+        ativa: true,
+      } as Conta
 
-    // REESCREVER (classificado em 2026-12-11): agruparDespesasParaVisualizacao
-    // passou a devolver a lista única `contas` com abas por tipo de pagamento
-    // (05/11); `assinaturas` e `cartoes` ficaram vazios por compatibilidade.
-    it.todo(
-      'REESCREVER para a lista única de contas: particiona ocorrências do cartão nas abas de acordo com os tipos de pagamento cadastrados (ex: crédito, boletos, pix)',
-    )
+      const contaCartaoNubank: Conta = {
+        id: 'cartao_nu',
+        nome: 'Nubank PJ',
+        tipo: 'cartao',
+        tipos_pagamento: ['credito'],
+        ativa: true,
+      } as Conta
 
-    // REESCREVER (classificado em 2026-12-11): agruparDespesasParaVisualizacao
-    // passou a devolver a lista única `contas` com abas por tipo de pagamento
-    // (05/11); `assinaturas` e `cartoes` ficaram vazios por compatibilidade.
-    it.todo(
-      'REESCREVER para a lista única de contas: cartão inativo/arquivado não gera grupo próprio e suas ocorrências são alocadas em semConta',
-    )
+      const metodoPix: MetodoPagamento = {
+        id: 'm_pix',
+        nome: 'Pix',
+        tipo: 'pix',
+        ativo: true,
+      } as MetodoPagamento
 
-    // REESCREVER (classificado em 2026-12-11): agruparDespesasParaVisualizacao
-    // passou a devolver a lista única `contas` com abas por tipo de pagamento
-    // (05/11); `assinaturas` e `cartoes` ficaram vazios por compatibilidade.
-    it.todo(
-      'REESCREVER para a lista única de contas: todas as despesas migradas de NuBank t para NuBank aparecem no grupo NuBank',
-    )
+      const metodoBoleto: MetodoPagamento = {
+        id: 'm_bol',
+        nome: 'Boleto',
+        tipo: 'boleto',
+        ativo: true,
+      } as MetodoPagamento
+
+      const metodoDinheiro: MetodoPagamento = {
+        id: 'm_din',
+        nome: 'Dinheiro',
+        tipo: 'dinheiro',
+        ativo: true,
+      } as MetodoPagamento
+
+      // Compromissos
+      const compLuz: DespesaCompromisso = {
+        id: 'comp_luz',
+        descricao: 'Energia Elétrica',
+        secao: 'contas_mensais_pix_boleto',
+        conta_padrao: 'conta_itau',
+        metodo_pagamento: 'm_bol',
+        regra_repeticao: 'mensal',
+        ativo: true,
+      } as DespesaCompromisso
+
+      const compInternet: DespesaCompromisso = {
+        id: 'comp_net',
+        descricao: 'Internet Fibra',
+        secao: 'contas_mensais_pix_boleto',
+        conta_padrao: 'conta_itau',
+        metodo_pagamento: 'm_pix',
+        regra_repeticao: 'mensal',
+        ativo: true,
+      } as DespesaCompromisso
+
+      const compAssinatura: DespesaCompromisso = {
+        id: 'comp_anual',
+        descricao: 'Domínio Registro.br',
+        secao: 'assinaturas_anuais',
+        conta_padrao: 'conta_itau',
+        regra_repeticao: 'anual',
+        ativo: true,
+      } as DespesaCompromisso
+
+      const compCartao: DespesaCompromisso = {
+        id: 'comp_card',
+        descricao: 'Compra Teclado',
+        secao: 'cartoes_credito',
+        conta_padrao: 'cartao_nu',
+        regra_repeticao: 'parcelado',
+        ativo: true,
+      } as DespesaCompromisso
+
+      const compDinheiro: DespesaCompromisso = {
+        id: 'comp_din',
+        descricao: 'Almoço em Dinheiro',
+        secao: 'contas_mensais_pix_boleto',
+        metodo_pagamento: 'm_din',
+        regra_repeticao: 'avulso',
+        ativo: true,
+      } as DespesaCompromisso
+
+      const compSemConta: DespesaCompromisso = {
+        id: 'comp_sem_conta',
+        descricao: 'Serviço sem Conta',
+        secao: 'contas_mensais_pix_boleto',
+        conta_padrao: 'conta_inexistente_deletada',
+        regra_repeticao: 'mensal',
+        ativo: true,
+      } as DespesaCompromisso
+
+      // Ocorrências
+      const ocLuz: DespesaOcorrencia = {
+        id: 'oc_luz',
+        compromisso: 'comp_luz',
+        conta: 'conta_itau',
+        secao: 'contas_mensais_pix_boleto',
+        valor_previsto: 250,
+        data_vencimento: '2026-10-10',
+        status: 'prevista',
+      } as DespesaOcorrencia
+
+      const ocNet: DespesaOcorrencia = {
+        id: 'oc_net',
+        compromisso: 'comp_net',
+        conta: 'conta_itau',
+        secao: 'contas_mensais_pix_boleto',
+        valor_previsto: 120,
+        data_vencimento: '2026-10-15',
+        status: 'prevista',
+      } as DespesaOcorrencia
+
+      const ocAssinatura: DespesaOcorrencia = {
+        id: 'oc_anual',
+        compromisso: 'comp_anual',
+        secao: 'assinaturas_anuais',
+        valor_previsto: 40,
+        data_vencimento: '2026-10-20',
+        status: 'prevista',
+      } as DespesaOcorrencia
+
+      const ocCartao: DespesaOcorrencia = {
+        id: 'oc_card',
+        compromisso: 'comp_card',
+        conta: 'cartao_nu',
+        secao: 'cartoes_credito',
+        valor_previsto: 90,
+        data_vencimento: '2026-10-25',
+        status: 'prevista',
+      } as DespesaOcorrencia
+
+      const ocDinheiro: DespesaOcorrencia = {
+        id: 'oc_din',
+        compromisso: 'comp_din',
+        secao: 'contas_mensais_pix_boleto',
+        valor_previsto: 35,
+        data_vencimento: '2026-10-05',
+        status: 'prevista',
+      } as DespesaOcorrencia
+
+      const ocSemConta: DespesaOcorrencia = {
+        id: 'oc_sem_conta',
+        compromisso: 'comp_sem_conta',
+        secao: 'contas_mensais_pix_boleto',
+        valor_previsto: 80,
+        data_vencimento: '2026-10-08',
+        status: 'prevista',
+      } as DespesaOcorrencia
+
+      const resultado = despesasService.agruparDespesasParaVisualizacao({
+        ocorrencias: [ocLuz, ocNet, ocAssinatura, ocCartao, ocDinheiro, ocSemConta],
+        contas: [contaItau, contaCartaoNubank],
+        compromissos: [
+          compLuz,
+          compInternet,
+          compAssinatura,
+          compCartao,
+          compDinheiro,
+          compSemConta,
+        ],
+        metodosPagamento: [metodoPix, metodoBoleto, metodoDinheiro],
+      })
+
+      // Grupos legados ficam vazios (só compatibilidade)
+      expect(resultado.assinaturas).toHaveLength(0)
+      expect(resultado.cartoes).toHaveLength(0)
+
+      // Dinheiro e sem conta continuam em grupos próprios
+      expect(resultado.dinheiro.map((o) => o.id)).toEqual(['oc_din'])
+      expect(resultado.semConta.map((o) => o.id)).toEqual(['oc_sem_conta'])
+
+      // Lista única: Itaú e Nubank PJ (ordem por nome quando não há `ordem`)
+      expect(resultado.contas.map((g) => g.conta.id)).toEqual(['conta_itau', 'cartao_nu'])
+      expect(resultado.contasNaoCartao).toBe(resultado.contas)
+
+      // Itaú: luz (boleto), internet (pix) e o anual — que agora fica DENTRO da conta,
+      // na aba do método (sem método -> primeiro tipo da conta, 'pix')
+      const itau = resultado.contas[0]
+      expect(itau.totalOcorrencias).toBe(3)
+      expect(itau.abas.map((a) => a.tipo)).toEqual(['pix', 'boletos', 'transferencia', 'debito'])
+      const aba = (t: string) => itau.abas.find((a) => a.tipo === t)!.ocorrencias.map((o) => o.id)
+      expect(aba('pix').sort()).toEqual(['oc_anual', 'oc_net'])
+      expect(aba('boletos')).toEqual(['oc_luz'])
+      expect(aba('transferencia')).toEqual([])
+
+      // Cartão: grupo da própria conta com a aba crédito
+      const nu = resultado.contas[1]
+      expect(nu.ocorrencias.map((o) => o.id)).toEqual(['oc_card'])
+      expect(nu.abas).toHaveLength(1)
+      expect(nu.abas[0].tipo).toBe('credito')
+      expect(nu.abas[0].ocorrencias.map((o) => o.id)).toEqual(['oc_card'])
+    })
+
+    it('lista única de contas: particiona as ocorrências do cartão nas abas dos tipos cadastrados (crédito, boletos, pix)', () => {
+      const cartaoPorto: Conta = {
+        id: 'cartao_porto',
+        nome: 'Porto Seguro',
+        tipo: 'cartao',
+        tipos_pagamento: ['credito', 'boletos', 'pix'],
+        ativa: true,
+      } as Conta
+
+      const metodoPix: MetodoPagamento = {
+        id: 'm_pix',
+        nome: 'Pix',
+        tipo: 'pix',
+        ativo: true,
+      } as MetodoPagamento
+
+      const metodoBoleto: MetodoPagamento = {
+        id: 'm_bol',
+        nome: 'Boleto Bancário',
+        tipo: 'boleto',
+        ativo: true,
+      } as MetodoPagamento
+
+      const metodoCredito: MetodoPagamento = {
+        id: 'm_cred',
+        nome: 'Cartão de Crédito',
+        tipo: 'cartao',
+        ativo: true,
+      } as MetodoPagamento
+
+      const compCredito: DespesaCompromisso = {
+        id: 'comp_c1',
+        descricao: 'Compra Mercado Crédito',
+        secao: 'cartoes_credito',
+        conta_padrao: 'cartao_porto',
+        metodo_pagamento: 'm_cred',
+        ativo: true,
+      } as DespesaCompromisso
+
+      const compBoleto: DespesaCompromisso = {
+        id: 'comp_c2',
+        descricao: 'Fatura Boleto Seguro',
+        secao: 'cartoes_credito',
+        conta_padrao: 'cartao_porto',
+        metodo_pagamento: 'm_bol',
+        ativo: true,
+      } as DespesaCompromisso
+
+      const compPix: DespesaCompromisso = {
+        id: 'comp_c3',
+        descricao: 'Pagamento Pix no Cartão',
+        secao: 'cartoes_credito',
+        conta_padrao: 'cartao_porto',
+        metodo_pagamento: 'm_pix',
+        ativo: true,
+      } as DespesaCompromisso
+
+      const compSemMetodo: DespesaCompromisso = {
+        id: 'comp_c4',
+        descricao: 'Compra Sem Método (Cai no primeiro tipo: crédito)',
+        secao: 'cartoes_credito',
+        conta_padrao: 'cartao_porto',
+        ativo: true,
+      } as DespesaCompromisso
+
+      const ocCredito: DespesaOcorrencia = {
+        id: 'oc_c1',
+        compromisso: 'comp_c1',
+        conta: 'cartao_porto',
+        secao: 'cartoes_credito',
+        valor_previsto: 150,
+      } as DespesaOcorrencia
+
+      const ocBoleto: DespesaOcorrencia = {
+        id: 'oc_c2',
+        compromisso: 'comp_c2',
+        conta: 'cartao_porto',
+        secao: 'cartoes_credito',
+        valor_previsto: 200,
+      } as DespesaOcorrencia
+
+      const ocPix: DespesaOcorrencia = {
+        id: 'oc_c3',
+        compromisso: 'comp_c3',
+        conta: 'cartao_porto',
+        secao: 'cartoes_credito',
+        valor_previsto: 50,
+      } as DespesaOcorrencia
+
+      const ocSemMetodo: DespesaOcorrencia = {
+        id: 'oc_c4',
+        compromisso: 'comp_c4',
+        conta: 'cartao_porto',
+        secao: 'cartoes_credito',
+        valor_previsto: 80,
+      } as DespesaOcorrencia
+
+      const resultado = despesasService.agruparDespesasParaVisualizacao({
+        ocorrencias: [ocCredito, ocBoleto, ocPix, ocSemMetodo],
+        contas: [cartaoPorto],
+        compromissos: [compCredito, compBoleto, compPix, compSemMetodo],
+        metodosPagamento: [metodoPix, metodoBoleto, metodoCredito],
+      })
+
+      expect(resultado.cartoes).toHaveLength(0)
+      expect(resultado.contas).toHaveLength(1)
+      const portoGroup = resultado.contas[0]
+      expect(portoGroup.conta.id).toBe('cartao_porto')
+      expect(portoGroup.ocorrencias).toHaveLength(4)
+
+      // Deve ter 3 abas na mesma ordem do cadastro: credito, boletos, pix
+      expect(portoGroup.abas).toHaveLength(3)
+      expect(portoGroup.abas[0].tipo).toBe('credito')
+      expect(portoGroup.abas[1].tipo).toBe('boletos')
+      expect(portoGroup.abas[2].tipo).toBe('pix')
+
+      // Crédito deve conter ocCredito e ocSemMetodo (fallback para o primeiro tipo)
+      expect(portoGroup.abas[0].ocorrencias).toHaveLength(2)
+      expect(portoGroup.abas[0].ocorrencias.map((o) => o.id)).toContain('oc_c1')
+      expect(portoGroup.abas[0].ocorrencias.map((o) => o.id)).toContain('oc_c4')
+
+      // Boletos
+      expect(portoGroup.abas[1].ocorrencias).toHaveLength(1)
+      expect(portoGroup.abas[1].ocorrencias[0].id).toBe('oc_c2')
+
+      // Pix
+      expect(portoGroup.abas[2].ocorrencias).toHaveLength(1)
+      expect(portoGroup.abas[2].ocorrencias[0].id).toBe('oc_c3')
+    })
+
+    it('lista única de contas: cartão inativo/arquivado não gera grupo e suas ocorrências vão para semConta', () => {
+      const cartaoAtivo: Conta = {
+        id: 'cartao_nu_dest',
+        nome: 'NuBank',
+        tipo: 'cartao',
+        tipos_pagamento: ['credito'],
+        ativa: true,
+      } as Conta
+
+      const cartaoInativo: Conta = {
+        id: 'cartao_antigo_arq',
+        nome: '0',
+        tipo: 'cartao',
+        tipos_pagamento: ['credito'],
+        ativa: false,
+      } as Conta
+
+      const compAtivo: DespesaCompromisso = {
+        id: 'comp_ativo',
+        descricao: 'Compra Ativa',
+        secao: 'cartoes_credito',
+        conta_padrao: 'cartao_nu_dest',
+        ativo: true,
+      } as DespesaCompromisso
+
+      const compArquivado: DespesaCompromisso = {
+        id: 'comp_arq',
+        descricao: 'Compra Antiga Arquivada',
+        secao: 'cartoes_credito',
+        conta_padrao: 'cartao_antigo_arq',
+        ativo: true,
+      } as DespesaCompromisso
+
+      const ocAtiva: DespesaOcorrencia = {
+        id: 'oc_ativa',
+        compromisso: 'comp_ativo',
+        conta: 'cartao_nu_dest',
+        secao: 'cartoes_credito',
+        valor_previsto: 100,
+        status: 'paga',
+      } as DespesaOcorrencia
+
+      const ocArquivada: DespesaOcorrencia = {
+        id: 'oc_arq',
+        compromisso: 'comp_arq',
+        conta: 'cartao_antigo_arq',
+        secao: 'cartoes_credito',
+        valor_previsto: 200,
+        status: 'paga',
+      } as DespesaOcorrencia
+
+      const resultado = despesasService.agruparDespesasParaVisualizacao({
+        ocorrencias: [ocAtiva, ocArquivada],
+        contas: [cartaoAtivo, cartaoInativo],
+        compromissos: [compAtivo, compArquivado],
+        metodosPagamento: [],
+      })
+
+      // Apenas o cartão ativo deve ter grupo gerado
+      expect(resultado.contas).toHaveLength(1)
+      expect(resultado.contas[0].conta.id).toBe('cartao_nu_dest')
+      expect(resultado.contas[0].ocorrencias).toHaveLength(1)
+      expect(resultado.contas[0].ocorrencias[0].id).toBe('oc_ativa')
+
+      // Ocorrência do cartão arquivado não sumiu: foi para semConta
+      expect(resultado.semConta).toHaveLength(1)
+      expect(resultado.semConta[0].id).toBe('oc_arq')
+    })
+
+    it('lista única de contas: despesas migradas de NuBank t para NuBank aparecem no grupo NuBank', () => {
+      const contaDestino: Conta = {
+        id: 'sglo7dfsqvgfsni',
+        nome: 'NuBank',
+        tipo: 'cartao',
+        tipos_pagamento: ['debito', 'transferencia', 'boletos', 'pix', 'credito'],
+        ativa: true,
+      } as Conta
+
+      const compMigrado: DespesaCompromisso = {
+        id: 'comp_migrado',
+        descricao: 'Supermercado Pão de Açúcar',
+        secao: 'cartoes_credito',
+        conta_padrao: 'sglo7dfsqvgfsni',
+        ativo: true,
+      } as DespesaCompromisso
+
+      const ocMigrada: DespesaOcorrencia = {
+        id: 'oc_migrada_1',
+        compromisso: 'comp_migrado',
+        conta: 'sglo7dfsqvgfsni',
+        secao: 'cartoes_credito',
+        valor_previsto: 684.2,
+        status: 'paga',
+      } as DespesaOcorrencia
+
+      const resultado = despesasService.agruparDespesasParaVisualizacao({
+        ocorrencias: [ocMigrada],
+        contas: [contaDestino],
+        compromissos: [compMigrado],
+        metodosPagamento: [],
+      })
+
+      expect(resultado.contas).toHaveLength(1)
+      expect(resultado.contas[0].conta.id).toBe('sglo7dfsqvgfsni')
+      expect(resultado.contas[0].conta.nome).toBe('NuBank')
+      expect(resultado.contas[0].ocorrencias).toHaveLength(1)
+      expect(resultado.contas[0].ocorrencias[0].id).toBe('oc_migrada_1')
+      // sem método: cai no primeiro tipo cadastrado da conta (débito)
+      expect(resultado.contas[0].abas[0].tipo).toBe('debito')
+      expect(resultado.contas[0].abas[0].ocorrencias[0].id).toBe('oc_migrada_1')
+      expect(resultado.semConta).toHaveLength(0)
+    })
 
     it('deve incluir todas as contas ativas mesmo sem despesas no mês para garantir botão de adicionar uniforme', () => {
       const contaSemDespesa: Conta = {
