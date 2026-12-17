@@ -530,10 +530,18 @@ export const despesasService = {
       competenciaFinal = resRegraUnica.competencia
       vencimentoFinalIso = resRegraUnica.dataVencimentoIso
     } else {
-      // Não-cartão: mantém a regra retroativa vigente (competência = mês do pagamento real)
-      const dataCompraBase = compRecord?.data_inicio
-        ? compRecord.data_inicio.slice(0, 10)
-        : params.dataPagamento
+      // Não-cartão: regra retroativa vigente (competência = mês do pagamento real).
+      // CORREÇÃO 16/12/2026 (defeito 1 da revisão): em despesa que se repete (mensal/anual,
+      // não parcelada) a base TEM de ser a data real do pagamento. Antes usava a data de
+      // início do compromisso, sem offset, e MOVIA a ocorrência paga para o primeiro mês da
+      // série (ex.: internet de dezembro paga em 09/12 ia para agosto, venc. 10/08).
+      // Parcelado continua pela data da compra + parcela; avulsa pela data da compra.
+      const ehSerieNaoParcelada =
+        !!compRecord && compRecord.regra_repeticao !== 'avulso' && Number(totParcelas) <= 1
+      const dataCompraBase =
+        compRecord?.data_inicio && !ehSerieNaoParcelada
+          ? compRecord.data_inicio.slice(0, 10)
+          : params.dataPagamento
 
       const resRegraUnica = calcularCompetenciaEVencimento({
         dataCompra: dataCompraBase,
@@ -782,13 +790,19 @@ export const despesasService = {
     }
     const compromissoEhCartaoCredito = Boolean(contaCartaoCompromisso)
 
-    // Data da compra base: se o compromisso possuir data_inicio, usamos como referência de compra (NUNCA dataPagamento para cartão)
-    const dataCompraBase = compRecord?.data_inicio
-      ? compRecord.data_inicio.slice(0, 10)
-      : params.dataPagamento
-
     const numParcela = compRecord?.parcela_inicial || 1
     const totParcelas = compRecord?.total_parcelas || 1
+
+    // Data da compra base: parcelado e avulso usam a data_inicio (data da compra).
+    // CORREÇÃO 16/12/2026 (defeito 1 da revisão): em despesa que se repete (mensal/anual,
+    // não parcelada) a data_inicio é o PRIMEIRO mês da série; usá-la jogava o pagamento
+    // de hoje para aquele mês. Nesse caso a base é a data real do pagamento.
+    const ehSerieNaoParcelada =
+      !!compRecord && compRecord.regra_repeticao !== 'avulso' && Number(totParcelas) <= 1
+    const dataCompraBase =
+      compRecord?.data_inicio && !ehSerieNaoParcelada
+        ? compRecord.data_inicio.slice(0, 10)
+        : params.dataPagamento
 
     const resRegraUnica = calcularCompetenciaEVencimento({
       dataCompra: dataCompraBase,
@@ -1292,6 +1306,11 @@ export const despesasService = {
         : new Date().toISOString().slice(0, 10)
 
     for (const oc of todasOcorrencias) {
+      // REGRA DO MARIO (16/12/2026, R25): ocorrência já paga é definitiva — ele confere
+      // cada uma antes de pagar. Editar o compromisso NUNCA altera uma paga (nem
+      // competência, vencimento, conta, valores, nem o lançamento vinculado).
+      if (oc.status !== 'prevista') continue
+
       const updates: Partial<DespesaOcorrencia> = {}
       const isPrevista = oc.status === 'prevista'
 
@@ -1337,7 +1356,7 @@ export const despesasService = {
         updates.link_pagamento = compromisso.link_pagamento || null
       }
 
-      // Aplica a REGRA ÚNICA para competência e vencimento em TODAS as ocorrências (previstas e pagas)
+      // Aplica a REGRA ÚNICA para competência e vencimento nas ocorrências previstas
       let novaCompetencia: string | undefined
       let novaDataVencimentoIso: string | undefined
 
@@ -1447,7 +1466,29 @@ export const despesasService = {
     compromisso: DespesaCompromisso,
     targetCompetencias?: string[],
     cachedOcorrencias?: DespesaOcorrencia[],
+    opcoes?: {
+      /** Nenhuma ocorrência com competência ANTERIOR a esta é criada ('YYYY-MM'). O lote passa o mês corrente. */
+      competenciaMinima?: string
+    },
   ) => {
+    const competenciaMinima = opcoes?.competenciaMinima
+    // O cache do lote traz ocorrências de TODOS os compromissos: a barreira
+    // verificarPodeGerarOcorrencia só pode olhar as DESTE compromisso (item 4 do quadro:
+    // a ocorrência de outro compromisso no mesmo mês bloqueava a geração deste).
+    // Maior entre o piso próprio do ramo (ex.: mês do cadastro) e o piso pedido pelo lote
+    const pisoCompetencia = (propria?: string): string | undefined => {
+      if (!competenciaMinima) return propria
+      if (!propria) return competenciaMinima
+      return propria > competenciaMinima ? propria : competenciaMinima
+    }
+    const cacheDesteCompromisso = () =>
+      cachedOcorrencias?.filter((oc) => {
+        const compId =
+          typeof oc.compromisso === 'object' && oc.compromisso
+            ? (oc.compromisso as any).id
+            : oc.compromisso
+        return compId === compromisso.id
+      })
     // Helper para verificar se já existe ocorrência em memória ou via PocketBase.
     // REGRA DE OURO: "Paga vence prevista" — se já existe ocorrência (em especial paga/com lançamento)
     // para o mesmo compromisso e competência (ou número de parcela), NUNCA deve ser gerada ocorrência prevista.
@@ -1587,7 +1628,8 @@ export const despesasService = {
         competenciaAlvo: compStr,
         isCompromissoAvulso: true,
         hasAnyOcorrencia: await hasExistingOcorrencia({ onlyCompromisso: true }),
-        ocorrenciasExistentes: cachedOcorrencias,
+        ocorrenciasExistentes: cacheDesteCompromisso(),
+        competenciaCorrente: pisoCompetencia(),
       })
       if (!podeGerarAvulso) {
         return
@@ -1655,7 +1697,8 @@ export const despesasService = {
         const podeGerarParcela = verificarPodeGerarOcorrencia({
           competenciaAlvo: res.competencia,
           numeroParcela: p,
-          ocorrenciasExistentes: cachedOcorrencias,
+          ocorrenciasExistentes: cacheDesteCompromisso(),
+          competenciaCorrente: pisoCompetencia(),
         })
         if (!podeGerarParcela) {
           continue
@@ -1764,8 +1807,8 @@ export const despesasService = {
       const compStr = res.competencia
       const podeGerarAnual = verificarPodeGerarOcorrencia({
         competenciaAlvo: compStr,
-        competenciaCorrente: compCreatedMonth,
-        ocorrenciasExistentes: cachedOcorrencias,
+        competenciaCorrente: pisoCompetencia(compCreatedMonth),
+        ocorrenciasExistentes: cacheDesteCompromisso(),
       })
       if (!podeGerarAnual) {
         return
@@ -1867,8 +1910,8 @@ export const despesasService = {
 
         const podeGerar = verificarPodeGerarOcorrencia({
           competenciaAlvo: compStr,
-          competenciaCorrente: startCompStr,
-          ocorrenciasExistentes: cachedOcorrencias,
+          competenciaCorrente: pisoCompetencia(startCompStr),
+          ocorrenciasExistentes: cacheDesteCompromisso(),
         })
         if (!podeGerar) {
           continue
@@ -2040,8 +2083,8 @@ export const despesasService = {
 
       const podeGerar = verificarPodeGerarOcorrencia({
         competenciaAlvo: compStr,
-        competenciaCorrente: startCompStr,
-        ocorrenciasExistentes: cachedOcorrencias,
+        competenciaCorrente: pisoCompetencia(startCompStr),
+        ocorrenciasExistentes: cacheDesteCompromisso(),
       })
       if (!podeGerar) {
         continue
@@ -2178,6 +2221,8 @@ export const despesasService = {
             comp,
             todasCompetencias,
             ocorrenciasExistentes,
+            // Lote nunca cria competência anterior ao mês corrente (item 4 do quadro)
+            { competenciaMinima: realCurrentComp },
           ),
         ),
       )

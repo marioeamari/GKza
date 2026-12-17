@@ -135,10 +135,21 @@ export const financeService = {
     cartaoContaId: string
     competencia: string
   }) => {
-    // 1. Desmarcar as compras vinculadas
-    const itens = await pb.collection<Lancamento>('lancamentos').getFullList({
-      filter: `conta = '${params.cartaoContaId}' && (fatura_pagamento_id = '${params.pagamentoLancamentoId}' || competencia = '${params.competencia}')`,
-    })
+    // 1. Desmarcar SÓ as compras quitadas por ESTE pagamento (R22, 16/12/2026).
+    // Antes a busca incluía todas as compras do cartão na competência, e desfazer um
+    // pagamento parcial desmarcava também as compras quitadas por outro pagamento.
+    // Sem id de pagamento (faturas antigas, sem vínculo), desmarca apenas as compras
+    // pagas da competência que não têm vínculo com nenhum pagamento.
+    const filtro = params.pagamentoLancamentoId
+      ? pb.filter('conta = {:conta} && fatura_pagamento_id = {:pag}', {
+          conta: params.cartaoContaId,
+          pag: params.pagamentoLancamentoId,
+        })
+      : pb.filter(
+          "conta = {:conta} && competencia = {:comp} && fatura_paga = true && fatura_pagamento_id = ''",
+          { conta: params.cartaoContaId, comp: params.competencia },
+        )
+    const itens = await pb.collection<Lancamento>('lancamentos').getFullList({ filter: filtro })
 
     for (const item of itens) {
       try {
