@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import {
-  buildTriagemCartaoPayload,
   buildDespesaAvulsaCanonica,
   verificarPodeGerarOcorrencia,
   prepararDuplicacaoCompromisso,
@@ -42,7 +41,7 @@ describe('despesas-pipeline - Cobertura dos 8 Fluxos do Usuário', () => {
       expect(resNaoCartao.dataVencimentoIso.slice(0, 10)).toBe('2025-05-10')
     })
 
-    it('crédito: compra até o fechamento cai na competência do mês corrente', () => {
+    it('crédito: compra antes do dia do fechamento cai na competência do mês corrente', () => {
       const cartao = {
         id: 'cartao_c6',
         nome: 'Cartão C6 Carbon',
@@ -51,9 +50,10 @@ describe('despesas-pipeline - Cobertura dos 8 Fluxos do Usuário', () => {
         dia_vencimento: 23,
       } as any
 
-      // Dia 16 (limite do fechamento) -> ciclo corrente (2025-05)
+      // Dia 15 (véspera do fechamento) -> ciclo corrente (2025-05).
+      // No dia 16 (fechamento) já seria o ciclo seguinte (regra de 16/12/2026).
       const resAteFechamento = calcularCompetenciaEVencimento({
-        dataCompra: '2025-05-16',
+        dataCompra: '2025-05-15',
         conta: cartao,
         metodoEhCredito: true,
       })
@@ -193,14 +193,15 @@ describe('despesas-pipeline - Cobertura dos 8 Fluxos do Usuário', () => {
       expect(canonica.ocorrencia.status).toBe('paga')
       expect(canonica.ocorrencia.valor_pago).toBe(5.0)
       expect(canonica.ocorrencia.valor_previsto).toBe(5.0)
-      expect(canonica.ocorrencia.data_pagamento).toBe('2026-11-23 12:00:00')
+      expect(canonica.ocorrencia.data_pagamento).toBe('2026-10-23 12:00:00')
       expect(canonica.ocorrencia.data_vencimento).toBe('2026-11-23T12:00:00.000Z')
 
-      // Lançamento
-      expect(canonica.lancamento.status).toBe('pago')
+      // Lançamento: pendente na fatura até a fatura ser paga (R20, 16/12/2026)
+      expect(canonica.lancamento.status).toBe('pendente')
+      expect(canonica.lancamento.fatura_paga).toBe(false)
       expect(canonica.lancamento.tipo).toBe('despesa')
       expect(canonica.lancamento.competencia).toBe('2026-11')
-      expect(canonica.lancamento.data).toBe('2026-11-23 12:00:00')
+      expect(canonica.lancamento.data).toBe('2026-10-23 12:00:00')
       expect(canonica.lancamento.valor).toBe(5.0)
     })
 
@@ -226,9 +227,10 @@ describe('despesas-pipeline - Cobertura dos 8 Fluxos do Usuário', () => {
       expect(canonica.competencia).toBe('2026-10')
       expect(canonica.dataVencimentoStr).toBe('2026-10-23')
       expect(canonica.ocorrencia.competencia).toBe('2026-10')
-      expect(canonica.ocorrencia.data_pagamento).toBe('2026-10-23 12:00:00')
+      expect(canonica.ocorrencia.data_pagamento).toBe('2026-10-10 12:00:00')
       expect(canonica.lancamento.competencia).toBe('2026-10')
-      expect(canonica.lancamento.data).toBe('2026-10-23 12:00:00')
+      expect(canonica.lancamento.data).toBe('2026-10-10 12:00:00')
+      expect(canonica.lancamento.status).toBe('pendente')
     })
 
     it('gera compromisso + ocorrencia + lancamento para despesa avulsa não-cartão (PIX/Dinheiro)', () => {
@@ -313,8 +315,9 @@ describe('despesas-pipeline - Cobertura dos 8 Fluxos do Usuário', () => {
 
       expect(canonica.competencia).toBe('2026-10')
       expect(canonica.dataVencimentoStr).toBe('2026-11-10')
-      expect(canonica.ocorrencia.data_pagamento).toBe('2026-11-10 12:00:00')
-      expect(canonica.lancamento.data).toBe('2026-11-10 12:00:00')
+      expect(canonica.ocorrencia.data_pagamento).toBe('2026-10-09 12:00:00')
+      expect(canonica.lancamento.data).toBe('2026-10-09 12:00:00')
+      expect(canonica.lancamento.status).toBe('pendente')
       expect(canonica.compromisso.secao).toBe('cartoes_credito')
       expect(canonica.ocorrencia.secao).toBe('cartoes_credito')
     })
@@ -342,36 +345,11 @@ describe('despesas-pipeline - Cobertura dos 8 Fluxos do Usuário', () => {
 
       expect(canonica.competencia).toBe('2026-11')
       expect(canonica.dataVencimentoStr).toBe('2026-12-05')
-      expect(canonica.ocorrencia.data_pagamento).toBe('2026-12-05 12:00:00')
-      expect(canonica.lancamento.data).toBe('2026-12-05 12:00:00')
+      expect(canonica.ocorrencia.data_pagamento).toBe('2026-10-25 12:00:00')
+      expect(canonica.lancamento.data).toBe('2026-10-25 12:00:00')
+      expect(canonica.lancamento.status).toBe('pendente')
       expect(canonica.compromisso.secao).toBe('cartoes_credito')
       expect(canonica.ocorrencia.secao).toBe('cartoes_credito')
-    })
-
-    it('mantém buildTriagemCartaoPayload para compatibilidade com código legado', () => {
-      const cartao = {
-        id: 'cartao_xp',
-        nome: 'XP Visa Infinite',
-        tipo: 'cartao' as const,
-        dia_fechamento: 5,
-        dia_vencimento: 15,
-      }
-
-      const payload = buildTriagemCartaoPayload({
-        descricao: 'Almoço Restaurante',
-        valor: 150.5,
-        dataCompra: '2025-04-10',
-        contaId: 'cartao_xp',
-        conta: cartao,
-        categoriaId: 'cat_alimentacao',
-        titularTipo: 'cpf',
-        titularPessoaId: 'pes_guilherme',
-      })
-
-      expect(payload.tipo).toBe('despesa')
-      expect(payload.status).toBe('pago')
-      expect(payload.competencia).toBe('2025-05')
-      expect(payload.data).toBe('2025-05-15 12:00:00')
     })
   })
   // --------------------------------------------------------------------------

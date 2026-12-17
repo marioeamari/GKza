@@ -9,34 +9,6 @@ import type {
 
 export type CartaoContaParam = Conta | (Partial<Conta> & { [key: string]: unknown })
 
-export interface BuildTriagemCartaoParams {
-  descricao: string
-  valor: number
-  dataCompra: string // 'YYYY-MM-DD' ou ISO string
-  contaId: string
-  conta: CartaoContaParam
-  categoriaId?: string
-  titularTipo?: TitularTipo
-  titularEmpresaId?: string
-  titularPessoaId?: string
-  observacoes?: string
-}
-
-export interface TriagemCartaoLancamentoPayload {
-  descricao: string
-  valor: number
-  tipo: 'despesa'
-  data: string // 'YYYY-MM-DD 12:00:00'
-  competencia: string
-  status: 'pago'
-  conta: string
-  categoria: string
-  empresa: string
-  pessoa: string
-  observacoes: string
-  dizimo: false
-}
-
 export interface BuildDespesaCanonicaParams {
   descricao: string
   valor: number
@@ -68,7 +40,7 @@ export interface DespesaCanonicaPayloads {
 
 /**
  * REGRA PERMANENTE DE ENTRADA UNIFICADA:
- * "Independente de onde a despesa é gerada (Telegram, triagem PWA, Despesa Rápida ou /despesa),
+ * "Independente de onde a despesa é gerada (triagem, Despesa Rápida do PWA ou /despesa),
  * tem que ser o mesmo tipo de registro, tanto de origem quanto de finalidade. Não deve haver distinção.
  * O que varia são os campos vindo sendo preenchidos. Toda despesa gera o modelo canônico:
  * despesas_compromisso (regra 'avulso' para avulsas) + despesas_ocorrencias (na competência calculada pela
@@ -76,8 +48,11 @@ export interface DespesaCanonicaPayloads {
  *
  * buildDespesaAvulsaCanonica calcula o trio de registros consistentes:
  * - Não-cartão: competência = mês da compra; data_pagamento = data da compra.
- * - Cartão de crédito: competência via ciclo da fatura (compra até fechamento = mês corrente, após = mês seguinte);
- *   data_pagamento / data_vencimento = vencimento da fatura da competência.
+ * - Cartão de crédito: competência via ciclo da fatura (compra antes do fechamento = mês corrente;
+ *   no dia do fechamento ou depois = mês seguinte); data_vencimento = vencimento da fatura.
+ *   Regra do Mario (16/12/2026, R20): igual à baixa no cartão em /despesas — a ocorrência fica
+ *   registrada (paga, com a data da compra) e o LANÇAMENTO fica PENDENTE na fatura
+ *   (fatura_paga = false, data = data da compra) até a fatura ser paga de verdade.
  */
 export function buildDespesaAvulsaCanonica(
   params: BuildDespesaCanonicaParams,
@@ -120,7 +95,8 @@ export function buildDespesaAvulsaCanonica(
     titularTipo === 'cpf' ? params.titularPessoaId || '' : params.titularPessoaId || ''
 
   const dataVencimentoStr = compVenc.dataVencimento.slice(0, 10)
-  const dataPagamentoEfetiva = ehCredito ? dataVencimentoStr : dataCompraStr
+  // Data do registro = data da compra (no cartão, o dinheiro só sai ao pagar a fatura)
+  const dataPagamentoEfetiva = dataCompraStr
   const secao = ehCredito ? 'cartoes_credito' : 'contas_mensais_pix_boleto'
 
   const obs =
@@ -200,7 +176,8 @@ export function buildDespesaAvulsaCanonica(
     tipo: 'despesa',
     data: `${dataPagamentoEfetiva} 12:00:00`,
     competencia: compVenc.competencia,
-    status: 'pago',
+    status: ehCredito ? 'pendente' : 'pago',
+    ...(ehCredito ? { fatura_paga: false } : {}),
     conta: params.contaId,
     categoria: params.categoriaId || '',
     empresa: empresaId,
@@ -214,51 +191,6 @@ export function buildDespesaAvulsaCanonica(
     lancamento,
     competencia: compVenc.competencia,
     dataVencimentoStr,
-  }
-}
-
-/**
- * @deprecated Mantido para compatibilidade com testes legados existentes.
- * O fluxo canônico utiliza buildDespesaAvulsaCanonica garantindo compromisso + ocorrência + lançamento.
- */
-export function buildTriagemCartaoPayload(
-  params: BuildTriagemCartaoParams,
-): TriagemCartaoLancamentoPayload {
-  const dataCompraStr = params.dataCompra.slice(0, 10)
-  const rawVenc = Number((params.conta as any)?.dia_vencimento)
-  const diaVencimentoNum = !isNaN(rawVenc) && rawVenc > 0 ? rawVenc : undefined
-
-  const compVenc = calcularCompetenciaEVencimento({
-    dataCompra: dataCompraStr,
-    conta: params.conta as Conta,
-    metodoEhCredito: true,
-    diaVencimento: diaVencimentoNum,
-  })
-
-  const titularTipo = params.titularTipo || (params.titularEmpresaId ? 'cnpj' : 'cpf')
-  const empresaId = titularTipo === 'cnpj' ? params.titularEmpresaId || '' : ''
-  const pessoaId =
-    titularTipo === 'cpf' ? params.titularPessoaId || '' : params.titularPessoaId || ''
-
-  const obs =
-    params.observacoes ||
-    `Compra cartão Telegram (competência ${compVenc.competencia}, venc. fatura ${compVenc.dataVencimento})`
-
-  const dataVencimentoStr = compVenc.dataVencimento.slice(0, 10)
-
-  return {
-    descricao: params.descricao.trim(),
-    valor: Number(params.valor),
-    tipo: 'despesa',
-    data: `${dataVencimentoStr} 12:00:00`,
-    competencia: compVenc.competencia,
-    status: 'pago',
-    conta: params.contaId,
-    categoria: params.categoriaId || '',
-    empresa: empresaId,
-    pessoa: pessoaId,
-    observacoes: obs,
-    dizimo: false,
   }
 }
 
