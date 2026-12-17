@@ -2139,8 +2139,10 @@ describe('despesasService - Agrupador de Despesas e Helpers', () => {
     })
   })
 
-  describe('Regra de vencimento retroativo para NÃO crédito', () => {
-    it('baixarOcorrencia: pagamento em 30/09 de ocorrência com venc 30/10 recalcula venc para 30/09 (dia 30)', async () => {
+  // REGRA MUDADA pelo Mario em 17/12/2026: conta comum paga ADIANTADA fica no MÊS DA CONTA.
+  // (Antes: a competência ia para o mês do pagamento — "vencimento retroativo".)
+  describe('Conta comum (NÃO crédito) paga adiantada fica no mês da conta', () => {
+    it('baixarOcorrencia: pagamento em 30/09 de ocorrência com venc 30/10 mantém outubro (competência e vencimento intocados)', async () => {
       const mockContaSicred = {
         id: 'c_sicred',
         nome: 'Sicred',
@@ -2192,11 +2194,12 @@ describe('despesasService - Agrupador de Despesas e Helpers', () => {
       expect(mockUpdate).toHaveBeenCalled()
       const updatePayload = mockUpdate.mock.calls[0][1]
       expect(updatePayload.status).toBe('paga')
-      expect(updatePayload.competencia).toBe('2026-09')
-      expect(updatePayload.data_vencimento.slice(0, 10)).toBe('2026-09-30')
+      expect(updatePayload).not.toHaveProperty('competencia')
+      expect(updatePayload).not.toHaveProperty('data_vencimento')
+      expect(String(updatePayload.data_pagamento).slice(0, 10)).toBe('2026-09-30')
     })
 
-    it('baixarOcorrencia: pagamento em 05/09 com dia_vencimento 30 recalcula venc para 30/09 (clamp/corrida no mês do pagamento)', async () => {
+    it('baixarOcorrencia: pagamento em 05/09 da conta de outubro (venc 05/10) mantém outubro', async () => {
       const mockContaSicred = {
         id: 'c_sicred',
         nome: 'Sicred',
@@ -2273,9 +2276,8 @@ describe('despesasService - Agrupador de Despesas e Helpers', () => {
       expect(mockUpdate).toHaveBeenCalled()
       const updatePayload = mockUpdate.mock.calls[0][1]
       expect(updatePayload.status).toBe('paga')
-      expect(updatePayload.competencia).toBe('2026-09')
-      // Mês de pagamento é 2026-09, dia_vencimento do compromisso é 30 -> 2026-09-30
-      expect(updatePayload.data_vencimento.slice(0, 10)).toBe('2026-09-30')
+      expect(updatePayload).not.toHaveProperty('competencia')
+      expect(updatePayload).not.toHaveProperty('data_vencimento')
     })
 
     it('crédito permanece no ciclo da fatura mesmo se pago antes', async () => {

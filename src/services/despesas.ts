@@ -511,7 +511,11 @@ export const despesasService = {
     // Só quando FALTA competência ou vencimento é que a baixa os preenche, e aí sempre
     // pelas funções canônicas (calcularCompetenciaEVencimento / calcularCicloParcelaCartao)
     // usando a CONTA DE CARTÃO DO COMPROMISSO — nunca a conta bancária da baixa.
-    if (ocorrEhCartaoCredito && ocorrAtual.competencia && ocorrAtual.data_vencimento) {
+    //
+    // REGRA DO MARIO (17/12/2026): vale também para conta comum (Pix, boleto, débito).
+    // Conta paga adiantada (ex.: a de dezembro paga em 30/11) PERMANECE no mês da conta;
+    // a data real do pagamento vai só em data_pagamento e no lançamento.
+    if (ocorrAtual.competencia && ocorrAtual.data_vencimento) {
       competenciaFinal = ocorrAtual.competencia
       vencimentoFinalIso = ocorrAtual.data_vencimento
     } else if (ocorrEhCartaoCredito && contaCartaoCompromisso) {
@@ -530,7 +534,7 @@ export const despesasService = {
       competenciaFinal = resRegraUnica.competencia
       vencimentoFinalIso = resRegraUnica.dataVencimentoIso
     } else {
-      // Não-cartão: regra retroativa vigente (competência = mês do pagamento real).
+      // Não-cartão SEM competência/vencimento (registro antigo): preenche pela regra única.
       // CORREÇÃO 16/12/2026 (defeito 1 da revisão): em despesa que se repete (mensal/anual,
       // não parcelada) a base TEM de ser a data real do pagamento. Antes usava a data de
       // início do compromisso, sem offset, e MOVIA a ocorrência paga para o primeiro mês da
@@ -555,12 +559,9 @@ export const despesasService = {
       vencimentoFinalIso = resRegraUnica.dataVencimentoIso
     }
 
-    // Escrita de competência/data_vencimento na ocorrência:
-    // - CARTÃO: NUNCA sobrescreve; só PREENCHE quando a ocorrência não os tem.
-    // - NÃO-CARTÃO: mantém a regra retroativa vigente (competência = mês do pagamento real).
-    const ocorrCartaoSemDatas =
-      ocorrEhCartaoCredito && (!ocorrAtual.competencia || !ocorrAtual.data_vencimento)
-    const deveGravarDatasNaOcorrencia = ocorrEhCartaoCredito ? ocorrCartaoSemDatas : true
+    // Escrita de competência/data_vencimento na ocorrência (cartão OU conta comum):
+    // NUNCA sobrescreve; só PREENCHE quando a ocorrência não os tem.
+    const deveGravarDatasNaOcorrencia = !ocorrAtual.competencia || !ocorrAtual.data_vencimento
 
     // A data efetiva do pagamento é SEMPRE a data REAL digitada pelo usuário
     const dataEfetivaPagamentoStr = params.dataPagamento

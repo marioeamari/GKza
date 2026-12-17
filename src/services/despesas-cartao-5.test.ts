@@ -286,7 +286,7 @@ describe('despesasService - anti-retroatividade e deduplicação no gerador e si
     expect(ocUpdates.valor_pago).toBe(72.09)
   })
 
-  it('trava da nova regra em baixarOcorrencia: método Pix em conta tipo cartao gera lançamento pago na data real e competência do pagamento', async () => {
+  it('trava da nova regra em baixarOcorrencia: método Pix em conta tipo cartao gera lançamento pago na data real, no mês da conta', async () => {
     const mockContaCartaoPix: Conta = {
       id: 'qgdga7rawa3p00a',
       collectionId: 'contas',
@@ -382,7 +382,8 @@ describe('despesasService - anti-retroatividade e deduplicação no gerador e si
     expect(mockUpdateOcorr).toHaveBeenCalledTimes(1)
     const ocUpdates = mockUpdateOcorr.mock.calls[0][1]
     expect(ocUpdates.status).toBe('paga')
-    expect(ocUpdates.competencia).toBe('2026-10')
+    // competência preservada (já era 2026-10): não é reescrita na baixa
+    expect(ocUpdates).not.toHaveProperty('competencia')
     expect(ocUpdates.data_pagamento).toBe('2026-10-09 12:00:00')
     expect(ocUpdates.valor_pago).toBe(9500)
   })

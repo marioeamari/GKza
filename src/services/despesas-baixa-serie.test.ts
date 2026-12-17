@@ -11,7 +11,9 @@ vi.mock('@/lib/pocketbase/client', () => ({ default: { collection: vi.fn() } }))
  * (sem offset de parcela) e movia a ocorrência paga — e o lançamento — para o
  * primeiro mês da série. Ex.: internet mensal desde 05/08, a de dezembro paga em
  * 09/12 ia para agosto (venc. 10/08) e sumia de dezembro.
- * Regra vigente mantida: não-cartão usa o mês do pagamento real.
+ * Regra do Mario (17/12/2026): a ocorrência que já tem competência/vencimento NUNCA é
+ * movida na baixa — conta comum paga adiantada fica no mês da conta. A data real do
+ * pagamento vai só em data_pagamento e no lançamento.
  */
 describe('Baixa de despesa que se repete em conta comum não volta para o mês de início', () => {
   const conta = { id: 'banco', nome: 'Banco', tipo: 'bancaria', tipos_pagamento: ['pix'] }
@@ -45,7 +47,7 @@ describe('Baixa de despesa que se repete em conta comum não volta para o mês d
 
   beforeEach(() => vi.clearAllMocks())
 
-  it('mensal: pagar a de dezembro em 09/12 mantém dezembro (venc. 10/12) na ocorrência e no lançamento', async () => {
+  it('mensal: pagar a de dezembro em 09/12 mantém dezembro na ocorrência e no lançamento', async () => {
     montar(
       {
         id: 'comp',
@@ -80,8 +82,9 @@ describe('Baixa de despesa que se repete em conta comum não volta para o mês d
 
     const oc = updOcorr.mock.calls[0][1]
     expect(oc.status).toBe('paga')
-    expect(oc.competencia).toBe('2026-12')
-    expect(oc.data_vencimento.slice(0, 10)).toBe('2026-12-10')
+    // competência e vencimento preservados (não são reescritos na baixa)
+    expect(oc).not.toHaveProperty('competencia')
+    expect(oc).not.toHaveProperty('data_vencimento')
     const lanc = createLanc.mock.calls[0][0]
     expect(lanc.competencia).toBe('2026-12')
     expect(lanc.status).toBe('pago')
@@ -121,8 +124,8 @@ describe('Baixa de despesa que se repete em conta comum não volta para o mês d
     })
 
     const oc = updOcorr.mock.calls[0][1]
-    expect(oc.competencia).toBe('2027-03')
-    expect(oc.data_vencimento.slice(0, 10)).toBe('2027-03-15')
+    expect(oc).not.toHaveProperty('competencia')
+    expect(createLanc.mock.calls[0][0].competencia).toBe('2027-03')
   })
 
   it('parcelado em conta comum continua no mês da própria parcela (data da compra + parcela)', async () => {
@@ -160,7 +163,8 @@ describe('Baixa de despesa que se repete em conta comum não volta para o mês d
       descricao: 'Curso',
     })
 
-    expect(updOcorr.mock.calls[0][1].competencia).toBe('2026-10')
+    expect(updOcorr.mock.calls[0][1]).not.toHaveProperty('competencia')
+    expect(createLanc.mock.calls[0][0].competencia).toBe('2026-10')
   })
 
   it('registrar pagamento direto de compromisso anual usa o mês do pagamento, não o ano de início', async () => {
@@ -197,5 +201,63 @@ describe('Baixa de despesa que se repete em conta comum não volta para o mês d
 
     const lanc = createLanc.mock.calls[0][0]
     expect(lanc.competencia).toBe('2026-06')
+  })
+})
+
+describe('Conta comum paga ADIANTADA fica no mês da conta (Mario, 17/12/2026)', () => {
+  it('a de dezembro (venc. 10/12) paga em 30/11 continua em dezembro; o lançamento sai em 30/11 com competência de dezembro', async () => {
+    const updOcorr = vi.fn().mockImplementation((id, data) => Promise.resolve({ id, ...data }))
+    const createLanc = vi.fn().mockResolvedValue({ id: 'L9' })
+    vi.mocked(pb.collection).mockImplementation(
+      ((nome: string) =>
+        ({
+          contas: {
+            getOne: vi.fn().mockResolvedValue({ id: 'banco', nome: 'Banco', tipo: 'bancaria' }),
+          },
+          despesas_ocorrencias: {
+            getOne: vi.fn().mockResolvedValue({
+              id: 'oc_dez',
+              compromisso: 'comp_net',
+              competencia: '2026-12',
+              data_vencimento: '2026-12-10T12:00:00.000Z',
+              valor_previsto: 120,
+              status: 'prevista',
+            }),
+            update: updOcorr,
+          },
+          despesas_compromisso: {
+            getOne: vi.fn().mockResolvedValue({
+              id: 'comp_net',
+              regra_repeticao: 'mensal',
+              data_inicio: '2026-08-05 00:00:00.000Z',
+              dia_vencimento: 10,
+              metodo_pagamento: 'mpix',
+              categoria: 'cat',
+            }),
+          },
+          metodos_pagamento: { getOne: vi.fn().mockResolvedValue({ id: 'mpix', tipo: 'pix' }) },
+          lancamentos: { create: createLanc },
+          categorias: { getOne: vi.fn().mockResolvedValue({ id: 'cat' }) },
+        })[nome] as any) as any,
+    )
+
+    await despesasService.baixarOcorrencia({
+      ocorrenciaId: 'oc_dez',
+      valorPago: 120,
+      dataPagamento: '2026-11-30',
+      contaId: 'banco',
+      categoriaId: 'cat',
+      descricao: 'Internet',
+    })
+
+    const oc = updOcorr.mock.calls[0][1]
+    expect(oc.status).toBe('paga')
+    expect(oc).not.toHaveProperty('competencia')
+    expect(oc).not.toHaveProperty('data_vencimento')
+    expect(String(oc.data_pagamento).slice(0, 10)).toBe('2026-11-30')
+    const lanc = createLanc.mock.calls[0][0]
+    expect(lanc.competencia).toBe('2026-12')
+    expect(String(lanc.data).slice(0, 10)).toBe('2026-11-30')
+    expect(lanc.status).toBe('pago')
   })
 })
