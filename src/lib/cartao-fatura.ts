@@ -1,4 +1,4 @@
-import type { Conta, Lancamento } from '@/types/domain'
+import type { Conta, DespesaOcorrencia, Lancamento } from '@/types/domain'
 
 /**
  * Representa os detalhes de ciclo de uma fatura de cartão de crédito.
@@ -86,14 +86,40 @@ function formatYearMonth(year: number, month: number): string {
 }
 
 /**
+ * Valida os dias de fechamento e vencimento da fatura no cadastro da conta/cartão.
+ * Regra do Mario (16/12/2026): vencimento NO MESMO dia do fechamento não existe nos
+ * cartões dele — é erro de cadastro, então o sistema impede.
+ * Devolve a mensagem de erro, ou null quando está tudo certo.
+ */
+export function validarDiasFaturaCartao(
+  diaFechamento: unknown,
+  diaVencimento: unknown,
+): string | null {
+  const fech = Number(diaFechamento)
+  const venc = Number(diaVencimento)
+  if (!Number.isInteger(fech) || fech < 1 || fech > 31) {
+    return 'Informe o dia de fechamento da fatura (1 a 31).'
+  }
+  if (!Number.isInteger(venc) || venc < 1 || venc > 31) {
+    return 'Informe o dia de vencimento da fatura (1 a 31).'
+  }
+  if (fech === venc) {
+    return 'O vencimento da fatura não pode ser no mesmo dia do fechamento.'
+  }
+  return null
+}
+
+/**
  * Calcula a competência da fatura e os ciclos para uma transação de cartão de crédito.
- * Regra:
- * Se o dia da compra <= dia_fechamento da conta:
+ * Regra (decisão do Mario, 16/12/2026 — igual aos bancos dele):
+ * Se o dia da compra < dia_fechamento da conta:
  *   pertence à fatura que fecha neste mesmo mês no dia_fechamento.
  *   Competência = 'YYYY-MM' da data da compra.
- * Se o dia da compra > dia_fechamento da conta:
- *   o ciclo deste mês já fechou, portanto entra na fatura que fecha no mês seguinte.
+ * Se o dia da compra >= dia_fechamento da conta (INCLUSIVE o próprio dia do fechamento):
+ *   entra na fatura que fecha no mês seguinte.
  *   Competência = 'YYYY-MM' do mês seguinte.
+ * Dia de fechamento que não existe no mês (ex.: 31 em fevereiro) = último dia do mês;
+ * a comparação usa esse dia real (fecha 31 → compra em 28/02 já vai para março).
  *
  * Data de Vencimento da fatura:
  *   Geralmente vence em dia_vencimento do mês em que vence a fatura.
@@ -111,8 +137,10 @@ export function calcularFaturaCartao(conta: Conta, dataTransacao: string): Carta
   let fechamentoYear = year
   let fechamentoMonth = month
 
-  if (day > diaFechamento) {
-    // Passou do fechamento -> cai na fatura do mês seguinte
+  // Dia real do fechamento no mês da compra (31 em fevereiro -> 28/29)
+  const realDiaFechamentoMesCompra = Math.min(diaFechamento, getDaysInMonth(year, month))
+  if (day >= realDiaFechamentoMesCompra) {
+    // No dia do fechamento ou depois -> cai na fatura do mês seguinte
     fechamentoMonth += 1
   }
 
@@ -133,9 +161,9 @@ export function calcularFaturaCartao(conta: Conta, dataTransacao: string): Carta
   const pMonth = prevMonthNorm.getUTCMonth()
   const maxDiasPrev = getDaysInMonth(pYear, pMonth)
   const realDiaFechamentoPrev = Math.min(diaFechamento, maxDiasPrev)
-  // Ciclo inicia no dia subsequente ao fechamento do mês anterior
-  const startDay = Math.min(realDiaFechamentoPrev + 1, maxDiasPrev)
-  const dataInicioCiclo = `${pYear}-${String(pMonth + 1).padStart(2, '0')}-${String(startDay).padStart(2, '0')}`
+  // O ciclo começa NO DIA do fechamento anterior (compra no dia do fechamento já
+  // pertence ao ciclo seguinte) e termina na véspera do fechamento deste mês.
+  const dataInicioCiclo = `${pYear}-${String(pMonth + 1).padStart(2, '0')}-${String(realDiaFechamentoPrev).padStart(2, '0')}`
 
   // Data de vencimento da fatura
   // Se dia_vencimento >= dia_fechamento: vence no mesmo mês do fechamento (ex: fecha 13, vence 20 do mesmo mês)
@@ -375,7 +403,7 @@ export function simularCronogramaParcelas(params: {
  * Calcula a competência e data de vencimento de uma parcela N de uma compra parcelada no cartão de crédito.
  * Regra:
  * - Parcela 1 vai para o ciclo da fatura em que a data de compra cai:
- *   se dia_compra > dia_fechamento, fatura do mês seguinte; se <=, fatura do próprio mês.
+ *   se dia_compra >= dia_fechamento, fatura do mês seguinte; se <, fatura do próprio mês.
  * - Parcela N (N >= 1) avança (N - 1) ciclos a partir do ciclo inicial da parcela 1.
  * - Vencimento da parcela = vencimento da fatura do ciclo correspondente (dia_vencimento da conta).
  */
@@ -454,8 +482,8 @@ export function calcularCicloParcelaCartao(
  *
  * 2. Crédito (conta tipo "cartao" com dia_fechamento e dia_vencimento):
  *    - Competência = ciclo da fatura definido por dia_fechamento/dia_vencimento da conta.
- *      Compra <= dia_fechamento -> fatura do mês corrente ('YYYY-MM').
- *      Compra > dia_fechamento -> fatura do mês seguinte.
+ *      Compra < dia_fechamento -> fatura do mês corrente ('YYYY-MM').
+ *      Compra >= dia_fechamento (inclusive no dia) -> fatura do mês seguinte.
  *    - Vencimento = dia_vencimento da fatura do ciclo correspondente (calcularVencimentoFatura).
  *
  * 3. Parcelas e recorrências:
@@ -796,4 +824,38 @@ export function calcularEstadoCicloFatura(
     dataUltimoPagamento: dataMaisRecente,
     pagamentosCount: countPagamentos,
   }
+}
+
+/**
+ * Monta os itens da fatura (tela Despesas) a partir das ocorrências do cartão.
+ * O pagamento da fatura (financeService.pagarFaturaCartao) quita LANÇAMENTOS; por isso o
+ * `id` de cada item é o lançamento vinculado à ocorrência. Correção de 16/12/2026: antes ia
+ * o id da OCORRÊNCIA, o update em `lancamentos` dava 404 (ignorado) e as compras nunca
+ * ficavam marcadas como pagas — Lançamentos e Painel mostravam a fatura em aberto.
+ * Ocorrência ainda sem lançamento (prevista) mantém o próprio id: não há o que quitar.
+ * A data do item é a da compra (data_pagamento) quando existe, para a ordem da baixa parcial.
+ */
+export function itensFaturaDasOcorrencias(
+  ocorrencias: DespesaOcorrencia[],
+  contaId: string,
+  competencia: string,
+): Lancamento[] {
+  return ocorrencias.map((oc) => {
+    const lancamentoId =
+      typeof oc.lancamento === 'object' && oc.lancamento !== null
+        ? (oc.lancamento as { id?: string }).id
+        : oc.lancamento
+    const dataBase = (oc.data_pagamento || oc.data_vencimento || '').slice(0, 10)
+    return {
+      id: lancamentoId || oc.id,
+      descricao: oc.expand?.compromisso?.descricao || oc.observacoes || 'Despesa',
+      valor: oc.valor_previsto || 0,
+      data: dataBase || `${competencia}-01`,
+      conta: contaId,
+      status: oc.status === 'paga' ? 'pago' : 'pendente',
+      tipo: 'despesa',
+      created: oc.created || '',
+      updated: oc.updated || '',
+    } as unknown as Lancamento
+  })
 }
