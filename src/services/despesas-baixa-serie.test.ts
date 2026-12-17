@@ -261,3 +261,34 @@ describe('Conta comum paga ADIANTADA fica no mês da conta (Mario, 17/12/2026)',
     expect(lanc.status).toBe('pago')
   })
 })
+
+describe('baixarOcorrencia com apenasSePrevista (baixa automática no fechamento)', () => {
+  it('não cria lançamento nem altera nada se a ocorrência já foi paga por outra tela', async () => {
+    const update = vi.fn()
+    const create = vi.fn()
+    vi.mocked(pb.collection).mockImplementation(
+      ((nome: string) =>
+        ({
+          contas: { getOne: vi.fn().mockResolvedValue({ id: 'nu', nome: 'NuBank' }) },
+          despesas_ocorrencias: {
+            getOne: vi.fn().mockResolvedValue({ id: 'oc', status: 'paga', competencia: '2026-12' }),
+            update,
+          },
+          lancamentos: { create },
+        })[nome] as any) as any,
+    )
+
+    const res = await despesasService.baixarOcorrencia({
+      ocorrenciaId: 'oc',
+      valorPago: 10,
+      dataPagamento: '2026-12-15',
+      contaId: 'nu',
+      descricao: 'X',
+      apenasSePrevista: true,
+    })
+
+    expect(res.lancamento).toBeNull()
+    expect(create).not.toHaveBeenCalled()
+    expect(update).not.toHaveBeenCalled()
+  })
+})

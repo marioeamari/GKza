@@ -414,6 +414,8 @@ export const despesasService = {
     comprovanteArquivo?: File | null
     descricao: string
     dizimoPercentual?: number
+    /** Baixa automática: não faz nada se a ocorrência já não estiver prevista. */
+    apenasSePrevista?: boolean
   }) => {
     let contaObj: Conta | null = null
     try {
@@ -426,6 +428,11 @@ export const despesasService = {
     const ocorrAtual = await pb
       .collection<DespesaOcorrencia>('despesas_ocorrencias')
       .getOne(params.ocorrenciaId)
+
+    // Baixa automática (fechamento da fatura): outra tela/aparelho já deu baixa → ignora
+    if (params.apenasSePrevista && ocorrAtual.status !== 'prevista') {
+      return { lancamento: null, ocorrencia: ocorrAtual }
+    }
 
     // Busca o registro completo do compromisso para obter data_inicio, regra, parcelas e dia_vencimento
     let compRecord: DespesaCompromisso | null = null

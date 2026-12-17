@@ -106,3 +106,10 @@ que reproduz o bug: falha com o código antigo, passa com a correção).
 - Compra no cartão vinda da Triagem/Despesa Rápida: lançamento PENDENTE na fatura (fatura_paga = false, data da compra) até a fatura ser paga.
 - Robô do Telegram retirado (hooks `telegram_*.js`, card de configuração, filtro "Pendentes do Telegram"); a Triagem continua para a Despesa Rápida do PWA e o Open Finance. Removido `buildTriagemCartaoPayload` (obsoleto) e o teste dele.
 - `src/services/despesas-cartao.test.ts` (74 KB) foi dividido em `despesas-cartao.test.ts` e `despesas-cartao-2…5.test.ts` (até ~17 KB cada), mesmos 34 testes: a Skip sobrescreveu o arquivo grande com um rascunho de 4 linhas ao aplicar trechos (v0.0.433).
+
+## Cartões: baixa automática, situação da fatura e próximas despesas (17/12/2026)
+
+- Conta comum (Pix, boleto, débito) paga ADIANTADA fica no MÊS DA CONTA: a baixa não reescreve competência nem vencimento que a ocorrência já tem (antes ia para o mês do pagamento). Testes antigos de "vencimento retroativo" atualizados: `src/services/despesas.test.ts`, `src/services/despesas-cartao-5.test.ts`, `src/services/despesas-baixa-serie.test.ts`.
+- Compra no crédito não precisa de baixa manual: no dia do fechamento da fatura, as previstas daquele ciclo viram pagas sozinhas (baixa no próprio cartão → lançamento pendente na fatura). `baixarOcorrencia({ apenasSePrevista })` não faz nada se outra tela já deu baixa. Testes: `src/services/cartoesFatura.test.ts`, `src/services/despesas-baixa-serie.test.ts`.
+- Faixa de cartões no topo de Despesas (aberta, fechou hoje, vence em X dias, vence hoje, atrasada, paga) e confirmação verde depois de pagar a fatura. Regras em `src/lib/cartaoSituacao.ts` (testes em `src/lib/cartaoSituacao.test.ts`).
+- Quadro amarelo "Vencem nos próximos N dias" (padrão 7, guardado no aparelho; compras no crédito ficam de fora porque quem vence é a fatura).

@@ -37,7 +37,14 @@ interface PagarFaturaDialogProps {
   contas: Conta[]
   categorias: Categoria[]
   modo?: ModoPagamentoFatura
-  onSuccess?: () => void
+  /** Recebe o resumo do pagamento para a confirmação na tela (17/12/2026). */
+  onSuccess?: (info?: {
+    valor: number
+    data: string
+    contaPagadoraId: string
+    parcial: boolean
+    restante: number
+  }) => void
 }
 
 export function PagarFaturaDialog({
@@ -187,7 +194,13 @@ export function PagarFaturaDialog({
       })
 
       onOpenChange(false)
-      onSuccess?.()
+      onSuccess?.({
+        valor: valorEfetivo,
+        data: dataPagamento,
+        contaPagadoraId,
+        parcial: isParcial,
+        restante: diferenca,
+      })
     } catch (err) {
       toast({
         variant: 'destructive',

@@ -53,6 +53,23 @@ import { BaixaOcorrenciaDialog } from '@/components/despesas/BaixaOcorrenciaDial
 import { DespesaCompromissoDialog } from '@/components/despesas/DespesaCompromissoDialog'
 import { CronogramaParcelasDialog } from '@/components/despesas/CronogramaParcelasDialog'
 import {
+  CartoesSituacaoFaixa,
+  type ConfirmacaoPagamentoFatura,
+} from '@/components/cartao/CartoesSituacaoFaixa'
+import {
+  ProximasDespesasQuadro,
+  filtrarProximasDespesas,
+  lerDiasProximas,
+  salvarDiasProximas,
+} from '@/components/despesas/ProximasDespesasQuadro'
+import {
+  baixarComprasDeFaturasFechadas,
+  cartaoDaOcorrencia,
+  resumoFaturasCartoes,
+  type ResumoFaturaCartao,
+} from '@/services/cartoesFatura'
+import { nomeMesCompetencia, somarDias } from '@/lib/cartaoSituacao'
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -724,6 +741,17 @@ export default function Despesas() {
   // Lançamentos de pagamento de fatura da competência (is_pagamento_fatura = true)
   const [pagamentosFatura, setPagamentosFatura] = useState<Lancamento[]>([])
 
+  // Quadro amarelo: previstas que vencem nos próximos 30 dias (a tela filtra pelos N dias)
+  const [ocorrenciasProximas, setOcorrenciasProximas] = useState<DespesaOcorrencia[]>([])
+  const [diasProximas, setDiasProximas] = useState<number>(() => lerDiasProximas())
+
+  // Faixa de cartões (situação da fatura) e confirmação depois de pagar
+  const [resumosCartoes, setResumosCartoes] = useState<ResumoFaturaCartao[]>([])
+  const [confirmacaoFatura, setConfirmacaoFatura] = useState<ConfirmacaoPagamentoFatura | null>(
+    null,
+  )
+  const baixaAutomaticaFeitaRef = useRef(false)
+
   const executeLoadData = useCallback(async () => {
     try {
       // 1. Carrega dados de apoio essenciais (contas, categorias, cadastros) com cache de módulo/sessão
@@ -811,6 +839,12 @@ export default function Despesas() {
       })
       await new Promise((r) => setTimeout(r, 60))
 
+      // Quadro amarelo: previstas que vencem de hoje até hoje + 30 dias
+      const allOcsProximas = await despesasService.listOcorrencias({
+        filter: `status = 'prevista' && data_vencimento >= '${realTodayStr} 00:00:00' && data_vencimento <= '${somarDias(realTodayStr, 30)} 23:59:59'`,
+        sort: 'data_vencimento',
+      })
+
       // Função de correspondência ao grupo de contexto ativo
       const isCompromissoInContext = (comp: DespesaCompromisso): boolean => {
         if (activeContext.isAll) return true
@@ -867,11 +901,13 @@ export default function Despesas() {
       const comps = allComps.filter(isCompromissoInContext)
       const ocs = allOcs.filter(isOcorrenciaInContext)
       const ocsAtrasadas = allOcsAtrasadas.filter(isOcorrenciaInContext)
+      const ocsProximas = (allOcsProximas || []).filter(isOcorrenciaInContext)
 
       // Carga concluída com sucesso: atualiza dados e limpa estados de erro
       setCompromissos(comps)
       setOcorrencias(ocs)
       setOcorrenciasAtrasadas(ocsAtrasadas)
+      setOcorrenciasProximas(ocsProximas)
       setPagamentosFatura(allPagamentosFatura || [])
       setHasLoadedOnce(true)
       setInitialLoadError(null)
@@ -1311,6 +1347,98 @@ export default function Despesas() {
       }, 0)
   }, [ocorrenciasDaCompetencia])
 
+  // ========================================================
+  // CARTÕES: baixa automática no fechamento + faixa de situação (17/12/2026)
+  // ========================================================
+  const contasPorId = useMemo(() => new Map(contas.map((c) => [c.id, c])), [contas])
+
+  const carregarResumoCartoes = useCallback(async () => {
+    if (contas.length === 0) return
+    try {
+      const resumos = await resumoFaturasCartoes({ hoje: getLocalDateStr(), contas })
+      setResumosCartoes(
+        resumos.filter(
+          ({ conta }) =>
+            activeContext.isAll ||
+            activeContext.contaIds.includes(conta.id) ||
+            !activeContext.linkedContaIds.includes(conta.id),
+        ),
+      )
+    } catch (err) {
+      console.warn('Não foi possível carregar a situação dos cartões:', err)
+    }
+  }, [contas, activeContext])
+
+  useEffect(() => {
+    if (!hasLoadedOnce || contas.length === 0) return
+    let cancelado = false
+    const rodar = async () => {
+      // Compras no crédito de faturas que já fecharam viram pagas sozinhas (1x por abertura)
+      if (!baixaAutomaticaFeitaRef.current) {
+        baixaAutomaticaFeitaRef.current = true
+        try {
+          const feitas = await baixarComprasDeFaturasFechadas({ hoje: getLocalDateStr(), contas })
+          if (!cancelado && feitas.length > 0) {
+            const texto = feitas
+              .map(
+                (f) =>
+                  `${f.contaNome}: ${f.quantidade} ${f.quantidade === 1 ? 'compra' : 'compras'} (${formatCurrency(f.total)})`,
+              )
+              .join(' · ')
+            toast({
+              title: 'Compras no crédito lançadas nas faturas fechadas',
+              description: texto,
+            })
+            loadData()
+          }
+        } catch (err) {
+          console.warn('Baixa automática das compras no crédito falhou:', err)
+        }
+      }
+      if (!cancelado) await carregarResumoCartoes()
+    }
+    rodar()
+    return () => {
+      cancelado = true
+    }
+  }, [hasLoadedOnce, contas, carregarResumoCartoes, loadData, toast])
+
+  const abrirPagamentoCartao = (r: ResumoFaturaCartao) => {
+    const estado = calcularEstadoCicloFatura({
+      totalFatura: r.fechada.total,
+      pagamentos:
+        r.fechada.pago > 0
+          ? [{ valor: r.fechada.pago, data: r.fechada.ultimoPagamento || undefined }]
+          : [],
+    })
+    setFaturaToPay({
+      id: `${r.conta.id}_${r.fechada.competencia}`,
+      conta: r.conta,
+      competencia: r.fechada.competencia,
+      dataFechamento: r.fechada.ciclo.dataFechamento,
+      dataVencimento: r.fechada.ciclo.dataVencimento,
+      totalFatura: r.fechada.total,
+      paga: false,
+      pagamentoLancamentoId: r.fechada.pagamentoLancamentoId || undefined,
+      itens: r.fechada.itens,
+      estadoCiclo: estado,
+    })
+    setModoPagamentoFatura('pagamento_completo')
+    setPayFaturaOpen(true)
+  }
+
+  // Quadro amarelo: o que vence nos próximos N dias (sem compras no crédito)
+  const ocorrenciasProximasFiltradas = useMemo(
+    () =>
+      filtrarProximasDespesas(
+        ocorrenciasProximas,
+        realTodayStr,
+        diasProximas,
+        (oc) => cartaoDaOcorrencia(oc, contasPorId) !== null,
+      ),
+    [ocorrenciasProximas, realTodayStr, diasProximas, contasPorId],
+  )
+
   // Abertura de Modais
   const handleOpenBaixa = (oc: DespesaOcorrencia) => {
     setCompromissoParaBaixar(null)
@@ -1621,6 +1749,16 @@ export default function Despesas() {
         }
       />
 
+      {/* SITUAÇÃO DOS CARTÕES (fechamento, vencimento, paga) */}
+      <div className="mb-6">
+        <CartoesSituacaoFaixa
+          resumos={resumosCartoes}
+          onPagar={abrirPagamentoCartao}
+          confirmacao={confirmacaoFatura}
+          onFecharConfirmacao={() => setConfirmacaoFatura(null)}
+        />
+      </div>
+
       {/* SELETOR DE MÊS / COMPETÊNCIA & RESUMO DOS TOTAIS */}
       <div className="space-y-4">
         <div className="flex flex-col gap-3 rounded-2xl border border-border bg-white p-4 shadow-soft sm:flex-row sm:items-center sm:justify-between">
@@ -1889,6 +2027,18 @@ export default function Despesas() {
           </div>
         </div>
       </div>
+
+      {/* PRÓXIMAS DESPESAS (quadro amarelo, N dias guardados no aparelho) */}
+      <ProximasDespesasQuadro
+        ocorrencias={ocorrenciasProximasFiltradas}
+        hoje={realTodayStr}
+        dias={diasProximas}
+        onDiasChange={(d) => {
+          setDiasProximas(d)
+          salvarDiasProximas(d)
+        }}
+        onBaixar={handleOpenBaixa}
+      />
 
       {/* ========================================================
           DESTAQUE: DESPESAS PREVISTAS ATRASADAS (MESES ANTERIORES)
@@ -2958,8 +3108,22 @@ export default function Despesas() {
         contas={contas}
         categorias={categorias}
         modo={modoPagamentoFatura}
-        onSuccess={() => {
+        onSuccess={(info) => {
+          if (info && faturaToPay) {
+            setConfirmacaoFatura({
+              cartaoNome: faturaToPay.conta.nome,
+              mes: nomeMesCompetencia(faturaToPay.competencia),
+              valor: info.valor,
+              contaPagadoraNome:
+                contasPorId.get(info.contaPagadoraId)?.nome || 'conta pagadora',
+              data: info.data,
+              parcial: info.parcial,
+              restante: info.restante,
+            })
+            window.scrollTo({ top: 0, behavior: 'smooth' })
+          }
           loadData()
+          carregarResumoCartoes()
           setFaturaToPay(null)
         }}
       />
