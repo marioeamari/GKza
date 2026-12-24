@@ -118,3 +118,7 @@ que reproduz o bug: falha com o código antigo, passa com a correção).
 ## Marketplaces não cria mais receita sozinho (24/12/2026)
 
 - Confirmar repasse ou marcar venda como paga não gera lançamento: o saque é lançado só em Receitas. Saíram as abas Repasses e Contas de Repasse; a ficha dos canais (usada pela Precificação) fica. Teste: `pocketbase/tests/repasses-sem-receita.test.ts`.
+
+## Saldo a partir de uma data (24/12/2026)
+
+- Conta com "Saldo a partir de": o saldo inicial vale no começo daquele dia e lançamentos anteriores não contam. Sem data, soma tudo como antes. Migration 0162. Testes: `src/lib/saldo-desde.test.ts`, `pocketbase/tests/saldo-desde.test.ts`.

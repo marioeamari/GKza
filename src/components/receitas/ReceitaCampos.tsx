@@ -8,6 +8,8 @@ import {
   type ReceitaForm,
   type TipoOrigem,
 } from '@/lib/receitas'
+import { antesDoSaldo } from '@/lib/faturas'
+import { formatDate } from '@/lib/format'
 import type { Categoria, Conta } from '@/types/domain'
 
 const TIPOS: { id: TipoOrigem; label: string }[] = [
@@ -135,6 +137,12 @@ export function ReceitaCampos({
             onChange={(e) => mudar({ data: e.target.value })}
           />
         </div>
+        {antesDoSaldo(contaAtual, form.data) && (
+          <p className="rounded-lg bg-amber-50 p-2.5 text-xs text-amber-900 sm:col-span-2">
+            Data anterior ao início do saldo desta conta ({formatDate(contaAtual?.saldo_desde)}):
+            fica no histórico, mas não muda o saldo.
+          </p>
+        )}
       </div>
 
       <div className="space-y-1.5">

@@ -519,6 +519,8 @@ const CAMPOS_NOVOS_COMPLEMENTO = {
   ],
   // migration 0161 (ETAPA 6): modalidade em uso quando há mais de uma aprovada.
   prec_precificacoes: [{ name: 'em_uso', type: 'bool' }],
+  // migration 0162: dia em que o saldo inicial da conta passa a valer.
+  contas: [{ name: 'saldo_desde', type: 'date' }],
 }
 
 function complementarColecoesNovas(colecoesFonte, avisos) {

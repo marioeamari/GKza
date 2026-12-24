@@ -46,13 +46,18 @@ export function ehCompraDaFatura(l: Lancamento): boolean {
   return !!compromisso || l.status !== 'pago'
 }
 
+/** Lançamento anterior ao "saldo a partir de" da conta: fica no histórico, fora do saldo. */
+export const antesDoSaldo = (conta: Pick<Conta, 'saldo_desde'> | undefined, data: string) =>
+  !!conta?.saldo_desde && !!data && data.slice(0, 10) < conta.saldo_desde.slice(0, 10)
+
 /** Saldo da conta: inicial + entradas − saídas, sem contar a compra e o pagamento em dobro. */
 export function saldoDaConta(
-  conta: Pick<Conta, 'id' | 'saldo_inicial'>,
+  conta: Pick<Conta, 'id' | 'saldo_inicial' | 'saldo_desde'>,
   lancamentos: Lancamento[],
 ): number {
   const movimento = lancamentos.reduce((t, l) => {
     if (l.conta !== conta.id || l.status !== 'pago') return t
+    if (antesDoSaldo(conta, String(l.data || ''))) return t
     if (ehDescontoFatura(l)) return t
     if (l.fatura_paga === true && ehCompraDaFatura(l)) return t
     return t + (l.tipo === 'receita' ? l.valor : -l.valor)

@@ -47,7 +47,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/hooks/use-toast'
 import { apiFieldErrors, apiMessage } from '@/lib/api-error'
 import { validarDiasFaturaCartao } from '@/lib/cartao-fatura'
-import { formatCurrency, toPocketBaseDate } from '@/lib/format'
+import { formatCurrency, formatDate, toPocketBaseDate } from '@/lib/format'
 import { can } from '@/lib/permissions'
 import { ContaContextoWarning } from '@/components/ContaContextoWarning'
 import { contextoService } from '@/services/contexto'
@@ -83,6 +83,7 @@ const initial = {
   natureza: 'fisica' as ContaNatureza,
   tipos_pagamento: ['debito', 'transferencia', 'boletos', 'pix'] as ContaTipoPagamento[],
   saldo_inicial: 0,
+  saldo_desde: '',
   cor: '#DF5830',
   ativa: true,
   dia_fechamento: 1,
@@ -240,6 +241,7 @@ export default function Contas() {
                   ? ['credito']
                   : ['debito', 'transferencia', 'boletos', 'pix'],
             saldo_inicial: account.saldo_inicial,
+            saldo_desde: (account.saldo_desde || '').slice(0, 10),
             cor: account.cor || '#DF5830',
             ativa: account.ativa,
             dia_fechamento: account.dia_fechamento || 1,
@@ -302,7 +304,10 @@ export default function Contas() {
     }
     setSaving(true)
     try {
-      const savedConta = await financeService.saveConta(form, editing?.id)
+      const savedConta = await financeService.saveConta(
+        { ...form, saldo_desde: toPocketBaseDate(form.saldo_desde) },
+        editing?.id,
+      )
       const targetContaId = editing?.id || savedConta.id
 
       // Sincroniza vínculos de grupos de contexto para a conta
@@ -563,6 +568,11 @@ export default function Contas() {
             >
               {formatCurrency(balances[account.id] || 0)}
             </p>
+            {account.saldo_desde && (
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                Contando desde {formatDate(account.saldo_desde)}
+              </p>
+            )}
           </div>
         </div>
 
@@ -728,14 +738,28 @@ export default function Contas() {
               </div>
             </div>
             <div className="space-y-2">
-              <Label>Saldo inicial (caixa disponível)</Label>
-              <MoneyInput
-                value={form.saldo_inicial}
-                onChange={(saldo_inicial) => setForm({ ...form, saldo_inicial })}
-              />
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-2">
+                  <Label>Saldo inicial</Label>
+                  <MoneyInput
+                    value={form.saldo_inicial}
+                    onChange={(saldo_inicial) => setForm({ ...form, saldo_inicial })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="conta-saldo-desde">Saldo a partir de</Label>
+                  <Input
+                    id="conta-saldo-desde"
+                    type="date"
+                    value={form.saldo_desde}
+                    onChange={(e) => setForm({ ...form, saldo_desde: e.target.value })}
+                  />
+                </div>
+              </div>
               <p className="text-xs text-muted-foreground">
-                Saldo de partida da conta e caixa disponível para pagamentos (débito, transferência,
-                boletos e Pix).
+                {form.saldo_desde
+                  ? `Informe o saldo do banco no começo do dia ${formatDate(form.saldo_desde)}. O que veio antes fica no histórico, sem mexer no saldo.`
+                  : 'Sem data, o saldo soma todos os lançamentos da conta, desde o primeiro.'}
               </p>
             </div>
 

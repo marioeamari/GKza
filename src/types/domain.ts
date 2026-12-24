@@ -219,6 +219,8 @@ export interface Conta extends RecordModel {
   natureza?: ContaNatureza
   tipos_pagamento?: ContaTipoPagamento[]
   saldo_inicial: number
+  /** O saldo inicial vale no começo deste dia; o que é anterior não mexe no saldo. */
+  saldo_desde?: string
   cor: string
   ativa: boolean
   dia_fechamento?: number
