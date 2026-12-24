@@ -25,6 +25,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Brand } from '@/components/Brand'
+import { MeuDiaAviso } from '@/components/meudia/MeuDiaAviso'
 import { useAuth } from '@/contexts/AuthContext'
 import { cn } from '@/lib/utils'
 import { initials, roleLabel } from '@/lib/format'
@@ -682,6 +683,7 @@ export function AppLayout() {
         >
           <Outlet />
         </main>
+        <MeuDiaAviso />
       </div>
     </TooltipProvider>
   )

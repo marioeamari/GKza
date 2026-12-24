@@ -76,6 +76,7 @@ que reproduz o bug: falha com o código antigo, passa com a correção).
 | 24/12/2026 | servidor próprio | Limpeza do backup da Skip preserva os dados; backup próprio mantém acessos e configurações | pocketbase/tests/servidor-limpar.test.ts |
 | 24/12/2026 | servidor próprio | Ícone do atalho era SVG (iPhone não mostra) e o da aba era o da Skip | src/lib/icones.test.ts |
 | 24/12/2026 | servidor próprio | Regra nova: páginas sempre conferidas com o servidor, para a atualização aparecer sem Ctrl+F5 | pocketbase/tests/cache-site.test.ts |
+| 24/12/2026 | servidor próprio | Regra nova: tela "Meu dia" e aviso adiável (1h ou 3h, sempre no mesmo dia); dashboard fora do menu | src/lib/meuDia.test.ts |
 
 <!-- Item D (2026-12-10, v0.0.386): classificação estática das falhas restantes
      da suíte inteira. Nenhuma divergência nova teste x código-fonte foi

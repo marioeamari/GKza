@@ -12,6 +12,7 @@ const Categorias = lazy(() => import('@/pages/Categorias'))
 const Configuracoes = lazy(() => import('@/pages/Configuracoes'))
 const Dizimos = lazy(() => import('@/pages/Dizimos'))
 const Contas = lazy(() => import('@/pages/Contas'))
+const Inicio = lazy(() => import('@/pages/Inicio'))
 const Dashboard = lazy(() => import('@/pages/Dashboard'))
 const Despesas = lazy(() => import('@/pages/Despesas'))
 const Empresas = lazy(() => import('@/pages/Empresas'))
@@ -109,7 +110,9 @@ export default function App() {
         </Route>
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>
-            <Route index element={<Dashboard />} />
+            <Route index element={<Inicio />} />
+            {/* Fora do menu desde 24/12/2026: volta quando os dados estiverem confiáveis. */}
+            <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/pendentes" element={<Pendentes />} />
             <Route path="/despesas" element={<Despesas />} />
             <Route path="/funcionarios" element={<FuncionariosPage />} />

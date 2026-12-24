@@ -25,6 +25,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useAppContext } from '@/contexts/AppContext'
 import { lembretesService } from '@/services/lembretes'
 import { getLocalDateStr } from '@/lib/format'
+import { MeuDiaAviso } from '@/components/meudia/MeuDiaAviso'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -519,6 +520,7 @@ export default function MobileHubPage() {
           </div>
         </footer>
       </div>
+      <MeuDiaAviso />
     </div>
   )
 }
