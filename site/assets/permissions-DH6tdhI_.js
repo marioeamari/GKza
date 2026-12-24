@@ -1,1 +1,0 @@
-function e(e,t){return e===`admin`?!0:t===`manageUsers`?!1:t===`deleteFinance`||t===`writeRegistry`?e===`gestor`:t===`writeFinance`||t===`writeMarketplace`?e===`gestor`||e===`financeiro`:!1}export{e as t};
