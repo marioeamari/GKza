@@ -1,5 +1,5 @@
 #!/bin/bash
-# Comandos do servidor do GKza. Uso: gkza estado|senha|google|restaurar|backup|atualizar
+# Comandos do servidor do GKza. Uso: gkza estado|senha|google|nuvem|restaurar|backup|atualizar
 set -euo pipefail
 umask 077
 RAIZ=${GKZA_RAIZ:-/opt/gkza}
@@ -9,6 +9,11 @@ DOMINIO=${GKZA_DOMINIO:-gkza.kzamari.com.br}
 SAUDE=${GKZA_SAUDE:-https://$DOMINIO/api/health}
 ENV_ARQ=${GKZA_ENV:-/etc/gkza.env}
 PB="$RAIZ/bin/pocketbase"
+NUVEM_CONF=${GKZA_NUVEM_CONF:-/etc/gkza-nuvem.conf}
+NUVEM_SENHA=${GKZA_NUVEM_SENHA:-/etc/gkza-nuvem.senha}
+NUVEM_PASTA="nuvem:GKza Backups"
+RCLONE_VERSAO=v1.76.1
+RCLONE_SHA256=76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31
 OPCOES=(--dir "$DADOS/pb_data" --hooksDir "$RAIZ/app/hooks" --migrationsDir "$RAIZ/app/migrations" --automigrate=false)
 
 como_gkza() { runuser -u gkza -- "$@"; }
@@ -23,18 +28,85 @@ no_ar() {
 }
 reiniciar() { systemctl reset-failed gkza 2>/dev/null || true; systemctl restart gkza; no_ar; }
 
-senha() {
-  local email s1 s2
-  read -rp "Seu e-mail: " email </dev/tty
+# Pede uma senha duas vezes e a deixa em SENHA_LIDA.
+pedir_senha() {
+  local s1 s2
   while true; do
-    read -rsp "Senha nova do painel (14 ou mais caracteres; não aparece ao digitar): " s1 </dev/tty; echo
+    read -rsp "$1 (14 ou mais caracteres; não aparece ao digitar): " s1 </dev/tty; echo
     read -rsp "Repita a senha: " s2 </dev/tty; echo
     [ "$s1" = "$s2" ] || { echo "As senhas não são iguais. Tente de novo."; continue; }
     [ ${#s1} -ge 14 ] || { echo "Senha curta demais."; continue; }
     break
   done
-  como_gkza "$PB" superuser upsert "$email" "$s1" "${OPCOES[@]}" >/dev/null 2>&1 \
+  SENHA_LIDA=$s1
+}
+
+senha() {
+  local email
+  read -rp "Seu e-mail: " email </dev/tty
+  pedir_senha "Senha nova do painel"
+  como_gkza "$PB" superuser upsert "$email" "$SENHA_LIDA" "${OPCOES[@]}" >/dev/null 2>&1 \
     && echo "Pronto: painel em https://$DOMINIO/_/" || { echo "ERRO ao gravar a senha."; exit 1; }
+}
+
+rclone_() { "$RAIZ/bin/rclone" --config "$NUVEM_CONF" "$@"; }
+
+# cifrar|abrir ENTRADA SAIDA ARQUIVO_COM_A_SENHA
+gpg_() {
+  local casa r=0 modo=(--decrypt); casa=$(mktemp -d)
+  [ "$1" = cifrar ] && modo=(--symmetric --cipher-algo AES256 --compress-algo none)
+  gpg --homedir "$casa" --batch --yes --quiet --no-tty --pinentry-mode loopback \
+    --passphrase-file "$4" -o "$3" "${modo[@]}" "$2" 2>/dev/null || r=1
+  gpgconf --homedir "$casa" --kill all 2>/dev/null || true
+  rm -rf "$casa"; return $r
+}
+
+# Envia o backup criptografado e só então apaga da nuvem os de mais de 30 dias.
+enviar_nuvem() {
+  [ -f "$NUVEM_CONF" ] && [ -f "$NUVEM_SENHA" ] || { echo "Nuvem ainda não configurada (gkza nuvem)."; return 0; }
+  local t r=0 nome; t=$(mktemp -d "$COPIAS/envio.XXXXXX"); nome=$(basename "$1").gpg
+  if gpg_ cifrar "$1" "$t/$nome" "$NUVEM_SENHA" && rclone_ copy "$t/$nome" "$NUVEM_PASTA" --retries 5 \
+    && rclone_ check "$t" "$NUVEM_PASTA" --one-way --include "$nome" 2>/dev/null; then
+    date '+%d/%m/%Y %H:%M UTC' > "$COPIAS/ultimo-envio"
+    rclone_ delete "$NUVEM_PASTA" --min-age 30d --include 'gkza-*.zip.gpg' || true
+    echo "Enviado para o OneDrive: $nome"
+  else
+    r=1; echo "ERRO: o backup não chegou ao OneDrive."
+  fi
+  rm -rf "$t"; return $r
+}
+
+nuvem() {
+  local t; t=$(mktemp -d)
+  if [ ! -x "$RAIZ/bin/rclone" ]; then
+    echo "Baixando o programa de envio..."
+    curl -fsSL -o "$t/r.zip" "https://github.com/rclone/rclone/releases/download/$RCLONE_VERSAO/rclone-$RCLONE_VERSAO-linux-amd64.zip"
+    echo "$RCLONE_SHA256  $t/r.zip" | sha256sum -c --quiet
+    unzip -qoj "$t/r.zip" '*/rclone' -d "$t"
+    install -m 755 "$t/rclone" "$RAIZ/bin/rclone"
+  fi
+  command -v gpg >/dev/null || apt-get -qq -y install gpg >/dev/null
+  echo; echo "Abra no navegador DESTE computador o endereço que vai aparecer abaixo"
+  echo "e entre com a sua conta da Microsoft (a do OneDrive)."; echo
+  "$RAIZ/bin/rclone" --config "$t/vazio" authorize onedrive --auth-no-open-browser > "$t/saida" \
+    || { rm -rf "$t"; echo "ERRO: a autorização não terminou."; exit 1; }
+  python3 -I "$RAIZ/app/servidor/onedrive.py" "$t/saida" "$t/conf" || { rm -rf "$t"; exit 1; }
+  if [ -f "$NUVEM_SENHA" ]; then
+    echo "A senha dos backups continua a mesma."
+  else
+    echo; echo "Agora crie a SENHA DOS BACKUPS. Sem ela ninguém abre as cópias, nem você:"
+    echo "anote em papel ou num gerenciador de senhas, fora deste servidor."
+    pedir_senha "Senha dos backups"
+    printf '%s' "$SENHA_LIDA" > "$NUVEM_SENHA"; chmod 600 "$NUVEM_SENHA"
+  fi
+  install -m 600 "$t/conf" "$NUVEM_CONF"
+  echo "Fazendo o primeiro envio e conferindo se ele abre..."
+  fazer_backup; enviar_nuvem "$ULTIMO" || { rm -rf "$t"; exit 1; }
+  local nome; nome=$(basename "$ULTIMO").gpg
+  rclone_ copy "$NUVEM_PASTA/$nome" "$t/volta" && gpg_ abrir "$t/volta/$nome" "$t/volta.zip" "$NUVEM_SENHA" \
+    && cmp -s "$t/volta.zip" "$ULTIMO" || { rm -rf "$t"; echo "ERRO: a cópia da nuvem não abriu."; exit 1; }
+  rm -rf "$t"
+  echo; echo "TUDO CERTO: a cópia foi ao OneDrive, voltou e abriu igual à original."
 }
 
 google() {
@@ -57,13 +129,25 @@ fazer_backup() {
   local arq="$COPIAS/gkza-$(date +%Y%m%d-%H%M%S).zip"
   python3 -I "$RAIZ/app/servidor/copiar.py" "$DADOS/pb_data" "$arq"
   ls -1t "$COPIAS"/gkza-*.zip | tail -n +15 | xargs -r rm -f
+  ULTIMO=$arq
   echo "Backup: $arq ($(du -h "$arq" | cut -f1))"
 }
 
 restaurar() {
   local zip=${1:-} novo antigo
-  if [ -z "$zip" ]; then zip=$(ls -1t /root/*.zip 2>/dev/null | head -1 || true); fi
-  [ -f "$zip" ] || { echo "ERRO: não achei nenhum backup .zip em /root."; exit 1; }
+  if [ -z "$zip" ]; then zip=$(ls -1t /root/*.zip /root/*.zip.gpg 2>/dev/null | head -1 || true); fi
+  [ -f "$zip" ] || { echo "ERRO: não achei nenhum backup em /root."; exit 1; }
+  if [[ $zip == *.gpg ]]; then
+    # Cópia do OneDrive: usa a senha guardada aqui ou pede (servidor novo).
+    local aberto chave; aberto=$(mktemp -d "$DADOS/aberto.XXXXXX"); trap "rm -rf '$aberto'" EXIT
+    chave=$NUVEM_SENHA
+    if [ ! -f "$chave" ]; then
+      read -rsp "Senha dos backups: " SENHA_LIDA </dev/tty; echo
+      chave="$aberto/s"; printf '%s' "$SENHA_LIDA" > "$chave"
+    fi
+    gpg_ abrir "$zip" "$aberto/$(basename "${zip%.gpg}")" "$chave" || { echo "ERRO: senha errada ou arquivo danificado."; exit 1; }
+    zip="$aberto/$(basename "${zip%.gpg}")"
+  fi
   echo "Restaurando $(basename "$zip")..."
   novo=$(mktemp -d "$DADOS/novo.XXXXXX")
   unzip -q "$zip" -d "$novo" || { rm -rf "$novo"; echo "ERRO: o .zip está incompleto. Envie de novo."; exit 1; }
@@ -105,13 +189,14 @@ estado() {
   echo "Serviço: $(systemctl is-active gkza || true)"
   echo "Endereço: $(curl -fsS -m 25 "$SAUDE" >/dev/null 2>&1 && echo "https://$DOMINIO respondendo" || echo "https://$DOMINIO ainda não responde (confira o DNS)")"
   echo "Último backup: $(ls -1t "$COPIAS"/gkza-*.zip 2>/dev/null | head -1 || true)"
+  if [ -f "$NUVEM_CONF" ]; then echo "Último envio ao OneDrive: $(cat "$COPIAS/ultimo-envio" 2>/dev/null || echo nenhum)"; else echo "OneDrive: não configurado (gkza nuvem)"; fi
   echo "Disco: $(df -h "$DADOS" | awk 'NR==2{print $5" usado"}')"
 }
 
 [ "$(id -u)" = 0 ] || { echo "Entre como root."; exit 1; }
 case "${1:-}" in
-  estado) estado ;; senha) senha ;; backup) fazer_backup ;; atualizar) atualizar ;;
-  google) google ;;
+  estado) estado ;; senha) senha ;; backup) fazer_backup; enviar_nuvem "$ULTIMO" ;; atualizar) atualizar ;;
+  google) google ;; nuvem) nuvem ;;
   restaurar) restaurar "${2:-}" ;;
-  *) echo "Uso: gkza estado | senha | google | restaurar [arquivo.zip] | backup | atualizar" ;;
+  *) echo "Uso: gkza estado | senha | google | nuvem | restaurar [arquivo.zip] | backup | atualizar" ;;
 esac
