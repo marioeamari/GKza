@@ -1,6 +1,6 @@
 // Helper dos testes de servidor (hooks PocketBase).
-// Baixa o binário do PocketBase na versão fixada (v0.36.0 — mesma linha da
-// versão real do Skip Cloud, ver AGENTS.md), sobe um servidor real com os
+// Baixa o binário do PocketBase na versão fixada (v0.40.6 — a do
+// servidor próprio, ver servidor/instalar.sh), sobe um servidor real com os
 // hooks do repositório e um diretório de migrations VAZIO (migrations do
 // projeto usam $ai, exclusivo do Skip Cloud, e não rodam em PocketBase puro),
 // importa o retrato do esquema (pocketbase/tests/pb_schema.json) via
@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const PB_VERSION = '0.36.0'
+export const PB_VERSION = '0.40.6'
 
 const RAIZ = fileURLToPath(new URL('../../', import.meta.url))
 const HOOKS_DIR = join(RAIZ, 'pocketbase', 'hooks')

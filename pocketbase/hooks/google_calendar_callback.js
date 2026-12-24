@@ -57,6 +57,7 @@ routerAdd('GET', '/backend/v1/google/callback', (e) => {
   if (stateOrigin && typeof stateOrigin === 'string') {
     const trimmed = stateOrigin.trim()
     const isAllowed =
+      trimmed === 'https://gkza.kzamari.com.br' ||
       trimmed.includes('.goskip.app') ||
       trimmed.includes('.goskip.dev') ||
       trimmed.includes('localhost') ||
