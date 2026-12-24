@@ -114,3 +114,7 @@ que reproduz o bug: falha com o código antigo, passa com a correção).
 - Compra no crédito não precisa de baixa manual: no dia do fechamento da fatura, as previstas daquele ciclo viram pagas sozinhas (baixa no próprio cartão → lançamento pendente na fatura). `baixarOcorrencia({ apenasSePrevista })` não faz nada se outra tela já deu baixa. Testes: `src/services/cartoesFatura.test.ts`, `src/services/despesas-baixa-serie.test.ts`.
 - Faixa de cartões no topo de Despesas (aberta, fechou hoje, vence em X dias, vence hoje, atrasada, paga) e confirmação verde depois de pagar a fatura. Regras em `src/lib/cartaoSituacao.ts` (testes em `src/lib/cartaoSituacao.test.ts`).
 - Quadro amarelo "Vencem nos próximos N dias" (padrão 7, guardado no aparelho; compras no crédito ficam de fora porque quem vence é a fatura).
+
+## Marketplaces não cria mais receita sozinho (24/12/2026)
+
+- Confirmar repasse ou marcar venda como paga não gera lançamento: o saque é lançado só em Receitas. Saíram as abas Repasses e Contas de Repasse; a ficha dos canais (usada pela Precificação) fica. Teste: `pocketbase/tests/repasses-sem-receita.test.ts`.

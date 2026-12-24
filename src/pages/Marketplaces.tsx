@@ -2,14 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowRight,
   Banknote,
-  Clock3,
   Coins,
   ExternalLink,
   Layers,
-  Pencil,
   Percent,
-  Plus,
-  Receipt,
   ShieldAlert,
   Sparkles,
   Store,
@@ -17,23 +13,8 @@ import {
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { AuditoriaTaxasTab } from '@/components/marketplaces/AuditoriaTaxasTab'
-import { ConfirmPayoutDialog } from '@/components/marketplaces/ConfirmPayoutDialog'
-import { MarketplaceAccountDialog } from '@/components/marketplaces/MarketplaceAccountDialog'
-import { PayoutDialog } from '@/components/marketplaces/PayoutDialog'
 import { LoadingState } from '@/components/LoadingState'
 import { PageHeader } from '@/components/PageHeader'
-import { PeriodSelector } from '@/components/PeriodSelector'
-import { PermissionButton } from '@/components/PermissionButton'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -45,23 +26,13 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { useAuth } from '@/contexts/AuthContext'
 import { useRealtime } from '@/hooks/use-realtime'
 import { useToast } from '@/hooks/use-toast'
 import { apiMessage } from '@/lib/api-error'
-import { formatCurrency, formatDate, getPeriodRange, isWithin, parseDate } from '@/lib/format'
-import { can } from '@/lib/permissions'
-import { financeService } from '@/services/finance'
+import { formatCurrency, getPeriodRange, isWithin } from '@/lib/format'
 import { marketplacesService } from '@/services/marketplaces'
 import { precificacaoService } from '@/services/precificacao'
-import type {
-  Conta,
-  Marketplace,
-  MarketplaceConta,
-  PeriodRange,
-  Repasse,
-  Venda,
-} from '@/types/domain'
+import type { Marketplace, MarketplaceConta, PeriodRange, Venda } from '@/types/domain'
 import type {
   PrecCanalModalidadeRecord,
   PrecCanalRecord,
@@ -69,12 +40,11 @@ import type {
 } from '@/types/precificacao'
 
 export default function Marketplaces() {
-  const { user } = useAuth(),
-    { toast } = useToast()
+  const { toast } = useToast()
   const [params, setParams] = useSearchParams(),
     rawTab = params.get('tab') || 'catalogo',
-    // Aba "vendas" removida: redireciona para "catalogo" caso chegue na URL
-    tab = rawTab === 'vendas' ? 'catalogo' : rawTab,
+    // Abas de vendas, repasses e contas de repasse saíram: links antigos abrem a ficha
+    tab = rawTab === 'auditoria' ? rawTab : 'catalogo',
     periodKey = (params.get('periodo') || 'current') as PeriodRange['key'],
     period = getPeriodRange(
       ['current', 'previous', '90days'].includes(periodKey) ? periodKey : 'current',
@@ -82,39 +52,24 @@ export default function Marketplaces() {
   const [marketplaces, setMarketplaces] = useState<Marketplace[]>([]),
     [selectedMarketplaceId, setSelectedMarketplaceId] = useState<string>(''),
     [accounts, setAccounts] = useState<MarketplaceConta[]>([]),
-    [financial, setFinancial] = useState<Conta[]>([]),
     [precCanais, setPrecCanais] = useState<PrecCanalRecord[]>([]),
     [precModalidades, setPrecModalidades] = useState<PrecCanalModalidadeRecord[]>([]),
     [precTaxas, setPrecTaxas] = useState<PrecTaxaRecord[]>([]),
     [sales, setSales] = useState<Venda[]>([]),
-    [payouts, setPayouts] = useState<Repasse[]>([]),
     [loading, setLoading] = useState(true)
-  const [accountDialog, setAccountDialog] = useState(false),
-    [editingAccount, setEditingAccount] = useState<MarketplaceConta | null>(null),
-    [payoutDialog, setPayoutDialog] = useState(false),
-    [confirmPayout, setConfirmPayout] = useState<Repasse | null>(null),
-    [deleteTarget, setDeleteTarget] = useState<{
-      type: 'account' | 'payout'
-      id: string
-      label: string
-    } | null>(null)
   const load = useCallback(async () => {
     try {
-      const [a, b, c, d, e, chans, mods, txs] = await Promise.all([
+      const [a, b, d, chans, mods, txs] = await Promise.all([
         marketplacesService.listMarketplaces(),
         marketplacesService.listContas(),
-        financeService.listContas(),
         marketplacesService.listVendas(),
-        marketplacesService.listRepasses(),
         precificacaoService.listCanais(),
         precificacaoService.listModalidades(),
         precificacaoService.listTaxas(),
       ])
       setMarketplaces(a)
       setAccounts(b)
-      setFinancial(c)
       setSales(d)
-      setPayouts(e)
       setPrecCanais(chans)
       setPrecModalidades(mods)
       setPrecTaxas(txs)
@@ -132,7 +87,6 @@ export default function Marketplaces() {
     load()
   }, [load])
   useRealtime('vendas', load)
-  useRealtime('repasses', load)
   useRealtime('prec_canais', load)
   useRealtime('prec_taxas', load)
   const setParam = (key: string, value: string) => {
@@ -154,23 +108,6 @@ export default function Marketplaces() {
       (!selectedStatus || s.status === selectedStatus)
     )
   })
-  const remove = async () => {
-    if (!deleteTarget) return
-    try {
-      if (deleteTarget.type === 'account') await marketplacesService.deleteConta(deleteTarget.id)
-      else await marketplacesService.deleteRepasse(deleteTarget.id)
-      toast({ title: 'Registro excluído' })
-      load()
-    } catch (e) {
-      toast({
-        variant: 'destructive',
-        title: 'Não foi possível excluir',
-        description: apiMessage(e),
-      })
-    } finally {
-      setDeleteTarget(null)
-    }
-  }
 
   // Seleção padrão do marketplace na ficha de consulta
   const activeMarketplace = useMemo(() => {
@@ -205,64 +142,36 @@ export default function Marketplaces() {
     return accounts.filter((a) => a.marketplace === activeMarketplace.id)
   }, [activeMarketplace, accounts])
 
-  const action =
-    tab === 'contas'
-      ? () => {
-          setEditingAccount(null)
-          setAccountDialog(true)
-        }
-      : tab === 'repasses'
-        ? () => setPayoutDialog(true)
-        : undefined
-
-  const actionLabel =
-    tab === 'contas' ? 'Nova conta de repasse' : tab === 'repasses' ? 'Novo repasse' : undefined
-
   if (loading) return <LoadingState label="Conciliando marketplaces..." />
 
   return (
     <>
       <PageHeader
         title="Marketplaces"
-        description="Ficha central de consulta do catálogo de marketplaces, canais vinculados, modalidades, taxas e conciliação de repasses financeiros."
+        description="Ficha central de consulta do catálogo de marketplaces, canais vinculados, modalidades e taxas."
         action={
-          action ? (
-            <PermissionButton allowed={can(user?.role, 'writeMarketplace')} onClick={action}>
-              <Plus className="mr-2 h-4 w-4" />
-              {actionLabel}
-            </PermissionButton>
-          ) : (
-            <Button asChild variant="outline">
-              <Link to="/precificacao/canais">
-                <Store className="mr-2 h-4 w-4 text-primary" />
-                Gerenciar canais no catálogo
-              </Link>
-            </Button>
-          )
+          <Button asChild variant="outline">
+            <Link to="/precificacao/canais">
+              <Store className="mr-2 h-4 w-4 text-primary" />
+              Gerenciar canais no catálogo
+            </Link>
+          </Button>
         }
       />
 
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Tabs value={tab} onValueChange={(v) => setParam('tab', v)}>
-          <TabsList className="grid w-full grid-cols-4 sm:w-auto">
+          <TabsList className="grid w-full grid-cols-2 sm:w-auto">
             <TabsTrigger value="catalogo" className="gap-1.5">
               <Store className="h-3.5 w-3.5" />
               Ficha do Catálogo
             </TabsTrigger>
-            <TabsTrigger value="contas">Contas de Repasse</TabsTrigger>
-            <TabsTrigger value="repasses">Repasses</TabsTrigger>
             <TabsTrigger value="auditoria" className="gap-1.5">
               <ShieldAlert className="h-3.5 w-3.5 text-primary" />
               Auditoria de Taxas
             </TabsTrigger>
           </TabsList>
         </Tabs>
-        {tab === 'repasses' && (
-          <PeriodSelector
-            value={period.key}
-            onChange={(v) => setParam('periodo', v === 'current' ? '' : v)}
-          />
-        )}
       </div>
 
       <Tabs value={tab} onValueChange={(v) => setParam('tab', v)}>
@@ -540,261 +449,7 @@ export default function Marketplaces() {
           </Card>
         </TabsContent>
 
-        {/* ABA 2: CONTAS DE REPASSE */}
-        <TabsContent value="contas" className="mt-0">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {accounts.map((account, index) => {
-              const mp = account.expand?.marketplace,
-                total = inPeriod.filter((s) => s.marketplace_conta === account.id),
-                gross = total.reduce((n, s) => n + s.valor_bruto, 0),
-                commission = total.reduce((n, s) => n + s.comissao + s.taxas, 0),
-                liquid = total.reduce((n, s) => n + s.valor_liquido, 0)
-              return (
-                <Card
-                  key={account.id}
-                  className="card-hover rise-in overflow-hidden"
-                  style={{ animationDelay: `${index * 50}ms` }}
-                >
-                  <div
-                    className="flex h-16 items-center justify-between px-5"
-                    style={{
-                      background: `linear-gradient(115deg,${mp?.cor || '#DF5830'}30,${mp?.cor || '#DF5830'}10)`,
-                    }}
-                  >
-                    <div className="flex items-center gap-3">
-                      <span className="grid h-9 w-9 place-items-center rounded-xl bg-white shadow-sm">
-                        <Store className="h-5 w-5" style={{ color: mp?.cor || '#DF5830' }} />
-                      </span>
-                      <span>
-                        <span className="block text-xs font-bold text-muted-foreground">
-                          {mp?.nome}
-                        </span>
-                        <strong className="text-sm">{account.apelido}</strong>
-                      </span>
-                    </div>
-                    {can(user?.role, 'writeMarketplace') && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => {
-                          setEditingAccount(account)
-                          setAccountDialog(true)
-                        }}
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                    )}
-                  </div>
-                  <CardContent className="p-5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-muted-foreground">Conta de destino</span>
-                      <Link to="/contas" className="font-bold text-primary">
-                        {account.expand?.conta?.nome}
-                        <ArrowRight className="ml-1 inline h-3 w-3" />
-                      </Link>
-                    </div>
-                    <div className="mt-3 flex items-center justify-between text-xs">
-                      <span className="text-muted-foreground">Comissão padrão</span>
-                      <Badge variant="secondary">
-                        {account.comissao_percentual.toFixed(2).replace('.', ',')}%
-                      </Badge>
-                    </div>
-                    <div className="mt-5 grid grid-cols-3 gap-2 border-t border-border pt-4">
-                      <span>
-                        <small className="micro-label block">Bruto concil.</small>
-                        <strong className="mt-1 block text-sm tabular-nums">
-                          {formatCurrency(gross)}
-                        </strong>
-                      </span>
-                      <span>
-                        <small className="micro-label block">Comissões</small>
-                        <strong className="mt-1 block text-sm tabular-nums text-primary">
-                          {formatCurrency(commission)}
-                        </strong>
-                      </span>
-                      <span>
-                        <small className="micro-label block">Líquido</small>
-                        <strong className="mt-1 block text-sm tabular-nums text-success">
-                          {formatCurrency(liquid)}
-                        </strong>
-                      </span>
-                    </div>
-                  </CardContent>
-                </Card>
-              )
-            })}
-          </div>
-        </TabsContent>
-
-        {/* ABA 3: REPASSES FINANCEIROS REAIS */}
-        <TabsContent value="repasses" className="mt-0">
-          <div className="grid gap-5 lg:grid-cols-2">
-            {(['previsto', 'realizado'] as const).map((status) => (
-              <section
-                key={status}
-                className="rounded-2xl border border-border bg-white shadow-soft"
-              >
-                <header className="flex items-center gap-3 border-b border-border p-5">
-                  <span
-                    className={`grid h-9 w-9 place-items-center rounded-xl ${status === 'previsto' ? 'bg-warning/10 text-warning' : 'bg-success/10 text-success'}`}
-                  >
-                    {status === 'previsto' ? (
-                      <Clock3 className="h-5 w-5" />
-                    ) : (
-                      <Banknote className="h-5 w-5" />
-                    )}
-                  </span>
-                  <div>
-                    <h2 className="font-bold">
-                      {status === 'previsto' ? 'Previstos' : 'Realizados'}
-                    </h2>
-                    <p className="text-xs text-muted-foreground">
-                      {payouts.filter((p) => p.status === status).length} repasses
-                    </p>
-                  </div>
-                </header>
-                <div className="divide-y divide-border">
-                  {payouts
-                    .filter((p) => p.status === status)
-                    .map((p) => {
-                      const acc = p.expand?.marketplace_conta,
-                        mp = acc?.expand?.marketplace,
-                        days = Math.ceil(
-                          (parseDate(p.data_prevista).getTime() - new Date().setHours(0, 0, 0, 0)) /
-                            86400000,
-                        )
-
-                      // Validação com canal vinculado
-                      const canalVinculado = precCanais.find((c) => c.marketplace === mp?.id)
-                      const taxaDoCanal = precTaxas.find(
-                        (t) =>
-                          t.canal === canalVinculado?.id &&
-                          t.tipo_valor === 'percentual' &&
-                          (t.tipo_regra === 'comissao' || t.nome.toLowerCase().includes('comiss')),
-                      )
-                      const taxaEsperadaPct =
-                        taxaDoCanal?.valor !== undefined
-                          ? taxaDoCanal.valor
-                          : acc?.comissao_percentual || 0
-
-                      const dInicio = new Date(p.periodo_inicio)
-                      const dFim = new Date(p.periodo_fim)
-                      const vendasPeriodo = sales.filter(
-                        (s) =>
-                          s.marketplace_conta === p.marketplace_conta &&
-                          isWithin(s.data, dInicio, dFim),
-                      )
-                      const brutoPeriodo = vendasPeriodo.reduce(
-                        (n, s) => n + (s.valor_bruto || 0),
-                        0,
-                      )
-                      const esperadoPeriodo = Math.max(
-                        0,
-                        Math.round(brutoPeriodo * (1 - taxaEsperadaPct / 100) * 100) / 100,
-                      )
-                      const diffRepasse = Math.round((p.valor - esperadoPeriodo) * 100) / 100
-
-                      return (
-                        <article
-                          key={p.id}
-                          className={`p-4 ${status === 'previsto' && days < 0 ? 'bg-destructive/5' : ''}`}
-                        >
-                          <div className="flex items-start gap-3">
-                            <span
-                              className="mt-1 h-10 w-1 rounded-full"
-                              style={{ background: mp?.cor || '#DF5830' }}
-                            />
-                            <span className="flex-1">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <strong className="text-sm">{acc?.apelido}</strong>
-                                {canalVinculado && (
-                                  <Badge
-                                    variant="outline"
-                                    className="text-[10px] h-4.5 px-1.5 border-primary/30 text-primary bg-primary/5"
-                                  >
-                                    🔗 {canalVinculado.nome} ({taxaEsperadaPct}%)
-                                  </Badge>
-                                )}
-                              </div>
-                              <p className="mt-1 text-xs text-muted-foreground">
-                                {formatDate(p.periodo_inicio)} a {formatDate(p.periodo_fim)}
-                              </p>
-                              <p
-                                className={`mt-1 text-xs font-bold ${days < 0 && status === 'previsto' ? 'text-destructive' : 'text-muted-foreground'}`}
-                              >
-                                {status === 'realizado'
-                                  ? `Recebido em ${formatDate(p.data_realizada)}`
-                                  : days < 0
-                                    ? `${Math.abs(days)} dias em atraso`
-                                    : days === 0
-                                      ? 'Vence hoje'
-                                      : `Previsto em ${days} dias`}
-                              </p>
-
-                              {/* Conciliação inline no card do repasse */}
-                              {vendasPeriodo.length > 0 && (
-                                <div className="mt-2 text-[11px] rounded-md bg-secondary/30 p-2 flex items-center justify-between">
-                                  <span className="text-muted-foreground">
-                                    Vendas: {formatCurrency(brutoPeriodo)} (esperado:{' '}
-                                    {formatCurrency(esperadoPeriodo)})
-                                  </span>
-                                  {Math.abs(diffRepasse) <= 0.5 ? (
-                                    <Badge className="bg-emerald-600 text-[10px] text-white h-4.5">
-                                      ✓ Comissão bate
-                                    </Badge>
-                                  ) : diffRepasse < 0 ? (
-                                    <Badge
-                                      variant="destructive"
-                                      className="text-[10px] bg-red-600 text-white h-4.5"
-                                    >
-                                      Faltando {formatCurrency(Math.abs(diffRepasse))}
-                                    </Badge>
-                                  ) : (
-                                    <Badge className="bg-blue-600 text-[10px] text-white h-4.5">
-                                      +{formatCurrency(diffRepasse)} a mais
-                                    </Badge>
-                                  )}
-                                </div>
-                              )}
-                            </span>
-                            <strong className="text-sm tabular-nums">
-                              {formatCurrency(p.valor)}
-                            </strong>
-                          </div>
-                          {status === 'previsto' && (
-                            <PermissionButton
-                              allowed={can(user?.role, 'writeMarketplace')}
-                              size="sm"
-                              className="mt-3 w-full"
-                              onClick={() => setConfirmPayout(p)}
-                            >
-                              Confirmar repasse
-                            </PermissionButton>
-                          )}
-                          {p.lancamento && (
-                            <Link
-                              to={`/lancamentos?editar=${p.lancamento}`}
-                              className="mt-3 block text-xs font-bold text-success"
-                            >
-                              <Receipt className="mr-1 inline h-3 w-3" />
-                              Lançamento criado
-                            </Link>
-                          )}
-                        </article>
-                      )
-                    })}
-                  {!payouts.some((p) => p.status === status) && (
-                    <p className="p-10 text-center text-sm text-muted-foreground">
-                      Nenhum repasse {status}.
-                    </p>
-                  )}
-                </div>
-              </section>
-            ))}
-          </div>
-        </TabsContent>
-
-        {/* ABA 4: AUDITORIA DE TAXAS */}
+        {/* ABA 2: AUDITORIA DE TAXAS */}
         <TabsContent value="auditoria" className="mt-0">
           <AuditoriaTaxasTab
             sales={filteredSales}
@@ -806,42 +461,6 @@ export default function Marketplaces() {
           />
         </TabsContent>
       </Tabs>
-
-      <MarketplaceAccountDialog
-        open={accountDialog}
-        onOpenChange={setAccountDialog}
-        record={editingAccount}
-        marketplaces={marketplaces}
-        contas={financial}
-        onSaved={load}
-      />
-      <PayoutDialog
-        open={payoutDialog}
-        onOpenChange={setPayoutDialog}
-        contas={accounts}
-        onSaved={load}
-      />
-      <ConfirmPayoutDialog
-        record={confirmPayout}
-        onOpenChange={(v) => !v && setConfirmPayout(null)}
-        onSaved={load}
-      />
-      <AlertDialog open={!!deleteTarget} onOpenChange={(v) => !v && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Excluir registro?</AlertDialogTitle>
-            <AlertDialogDescription>
-              “{deleteTarget?.label}” será removido permanentemente.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction className="bg-destructive" onClick={remove}>
-              Excluir
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   )
 }
