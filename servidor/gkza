@@ -1,0 +1,100 @@
+#!/bin/bash
+# Comandos do servidor do GKza. Uso: gkza estado|senha|restaurar|backup|atualizar
+set -euo pipefail
+umask 077
+RAIZ=${GKZA_RAIZ:-/opt/gkza}
+DADOS=${GKZA_DADOS:-/var/lib/gkza}
+COPIAS=${GKZA_COPIAS:-/var/backups/gkza}
+DOMINIO=${GKZA_DOMINIO:-gkza.kzamari.com.br}
+SAUDE=${GKZA_SAUDE:-https://$DOMINIO/api/health}
+PB="$RAIZ/bin/pocketbase"
+OPCOES=(--dir "$DADOS/pb_data" --hooksDir "$RAIZ/app/hooks" --migrationsDir "$RAIZ/app/migrations" --automigrate=false)
+
+como_gkza() { runuser -u gkza -- "$@"; }
+no_ar() {
+  for _ in $(seq 20); do
+    if systemctl is-active --quiet gkza && [ "$(systemctl show gkza -p NRestarts --value)" = "${1:-0}" ]; then
+      sleep 1; systemctl is-active --quiet gkza && return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+reiniciar() { systemctl reset-failed gkza 2>/dev/null || true; systemctl restart gkza; no_ar; }
+
+senha() {
+  local email s1 s2
+  read -rp "Seu e-mail: " email </dev/tty
+  while true; do
+    read -rsp "Senha nova do painel (14 ou mais caracteres; não aparece ao digitar): " s1 </dev/tty; echo
+    read -rsp "Repita a senha: " s2 </dev/tty; echo
+    [ "$s1" = "$s2" ] || { echo "As senhas não são iguais. Tente de novo."; continue; }
+    [ ${#s1} -ge 14 ] || { echo "Senha curta demais."; continue; }
+    break
+  done
+  como_gkza "$PB" superuser upsert "$email" "$s1" "${OPCOES[@]}" >/dev/null 2>&1 \
+    && echo "Pronto: painel em https://$DOMINIO/_/" || { echo "ERRO ao gravar a senha."; exit 1; }
+}
+
+fazer_backup() {
+  mkdir -p "$COPIAS"
+  local arq="$COPIAS/gkza-$(date +%Y%m%d-%H%M%S).zip"
+  python3 -I "$RAIZ/app/servidor/copiar.py" "$DADOS/pb_data" "$arq"
+  ls -1t "$COPIAS"/gkza-*.zip | tail -n +15 | xargs -r rm -f
+  echo "Backup: $arq ($(du -h "$arq" | cut -f1))"
+}
+
+restaurar() {
+  local zip=${1:-} novo antigo
+  if [ -z "$zip" ]; then zip=$(ls -1t /root/*.zip 2>/dev/null | head -1 || true); fi
+  [ -f "$zip" ] || { echo "ERRO: não achei nenhum backup .zip em /root."; exit 1; }
+  echo "Restaurando $(basename "$zip")..."
+  novo=$(mktemp -d "$DADOS/novo.XXXXXX")
+  unzip -q "$zip" -d "$novo" || { rm -rf "$novo"; echo "ERRO: o .zip está incompleto. Envie de novo."; exit 1; }
+  python3 -I "$RAIZ/app/servidor/limpar.py" "$novo" "https://$DOMINIO" || { rm -rf "$novo"; exit 1; }
+  antigo="$DADOS/anterior-$(date +%Y%m%d-%H%M%S)"
+  systemctl stop gkza
+  if [ -d "$DADOS/pb_data" ]; then
+    # Certificado HTTPS continua o mesmo.
+    [ -d "$DADOS/pb_data/.autocert_cache" ] && cp -a "$DADOS/pb_data/.autocert_cache" "$novo/"
+    mv "$DADOS/pb_data" "$antigo"
+  fi
+  mv "$novo" "$DADOS/pb_data"
+  chown -R gkza:gkza "$DADOS/pb_data"
+  if reiniciar; then
+    echo "Sistema no ar com os dados restaurados."
+  else
+    echo "ERRO: não subiu com esta cópia. Voltando ao que estava antes."
+    systemctl stop gkza; mv "$DADOS/pb_data" "$DADOS/recusado-$(date +%s)"
+    [ -d "$antigo" ] && mv "$antigo" "$DADOS/pb_data"
+    reiniciar || true
+    exit 1
+  fi
+}
+
+atualizar() {
+  local antes; antes=$(git -C "$RAIZ/app" rev-parse HEAD)
+  git -C "$RAIZ/app" fetch -q --depth 1 origin claude/publicado
+  [ "$antes" = "$(git -C "$RAIZ/app" rev-parse FETCH_HEAD)" ] && { echo "Já está na última versão."; return; }
+  [ -f "$DADOS/pb_data/data.db" ] && fazer_backup
+  git -C "$RAIZ/app" reset -q --hard FETCH_HEAD
+  chmod -R a+rX "$RAIZ/app"
+  if reiniciar; then echo "Atualizado."; else
+    git -C "$RAIZ/app" reset -q --hard "$antes"; chmod -R a+rX "$RAIZ/app"; reiniciar || true
+    echo "ERRO: a versão nova não subiu. Voltei para a anterior."; exit 1
+  fi
+}
+
+estado() {
+  echo "Serviço: $(systemctl is-active gkza || true)"
+  echo "Endereço: $(curl -fsS -m 25 "$SAUDE" >/dev/null 2>&1 && echo "https://$DOMINIO respondendo" || echo "https://$DOMINIO ainda não responde (confira o DNS)")"
+  echo "Último backup: $(ls -1t "$COPIAS"/gkza-*.zip 2>/dev/null | head -1 || true)"
+  echo "Disco: $(df -h "$DADOS" | awk 'NR==2{print $5" usado"}')"
+}
+
+[ "$(id -u)" = 0 ] || { echo "Entre como root."; exit 1; }
+case "${1:-}" in
+  estado) estado ;; senha) senha ;; backup) fazer_backup ;; atualizar) atualizar ;;
+  restaurar) restaurar "${2:-}" ;;
+  *) echo "Uso: gkza estado | senha | restaurar [arquivo.zip] | backup | atualizar" ;;
+esac

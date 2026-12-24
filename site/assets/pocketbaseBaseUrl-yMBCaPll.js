@@ -1,0 +1,1 @@
+function e(){let e=`https://gkza.kzamari.com.br`;return!e&&typeof window<`u`&&window.location?.origin&&(e=window.location.origin),e.replace(/\/+$/,``)}e();export{e as t};

@@ -1,0 +1,1 @@
+import{a as e,c as t}from"./utils-BEGE4JGU.js";import{Ct as n}from"./index-73ENFqlS.js";var r=t(e(),1);function i(e,t,i=!0){let a=(0,r.useRef)(t);a.current=t,(0,r.useEffect)(()=>{if(!i)return;let t,r=!1;return n.collection(e).subscribe(`*`,e=>{a.current(e)}).then(e=>{r?e().catch(()=>{}):t=e}).catch(()=>{}),()=>{r=!0,t&&t().catch(()=>{})}},[e,i])}export{i as t};
