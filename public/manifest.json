@@ -8,11 +8,13 @@
   "theme_color": "#DF5830",
   "orientation": "portrait",
   "icons": [
+    { "src": "/icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icone-512.png", "sizes": "512x512", "type": "image/png" },
     {
-      "src": "/pwa-icon.svg",
-      "sizes": "192x192 512x512",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "/icone-mascara-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "shortcuts": [
@@ -21,14 +23,14 @@
       "short_name": "Lembrete",
       "description": "Anotar lembrete rápido",
       "url": "/lembrete-rapido",
-      "icons": [{ "src": "/pwa-icon.svg", "sizes": "192x192" }]
+      "icons": [{ "src": "/icone-192.png", "sizes": "192x192" }]
     },
     {
       "name": "Despesa Rápida",
       "short_name": "Despesa",
       "description": "Registrar despesa rápida",
       "url": "/despesa-rapida",
-      "icons": [{ "src": "/pwa-icon.svg", "sizes": "192x192" }]
+      "icons": [{ "src": "/icone-192.png", "sizes": "192x192" }]
     }
   ]
 }

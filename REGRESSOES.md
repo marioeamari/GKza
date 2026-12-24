@@ -74,6 +74,7 @@ que reproduz o bug: falha com o código antigo, passa com a correção).
 | 2026-12-12 | v0.0.418    | regra nova (Etapa 6, fase 2): períodos (semana de segunda a domingo), totais por canal/produto, agrupamento de pendências e leitura da planilha de vendas                                                                                                                                                                   | `src/lib/lucroVendas.test.ts`                                                          |
 | 24/12/2026 | servidor próprio | Google Agenda: sync lia só a 1ª página e apagava os demais eventos; também apagava os que tinham saído da janela havia até 7 dias | src/lib/googleAgendaSync.test.ts |
 | 24/12/2026 | servidor próprio | Limpeza do backup da Skip preserva os dados; backup próprio mantém acessos e configurações | pocketbase/tests/servidor-limpar.test.ts |
+| 24/12/2026 | servidor próprio | Ícone do atalho era SVG (iPhone não mostra) e o da aba era o da Skip | src/lib/icones.test.ts |
 
 <!-- Item D (2026-12-10, v0.0.386): classificação estática das falhas restantes
      da suíte inteira. Nenhuma divergência nova teste x código-fonte foi

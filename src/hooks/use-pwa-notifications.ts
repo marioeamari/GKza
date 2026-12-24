@@ -97,8 +97,8 @@ export function usePwaNotifications(lembretes: LembreteRapido[]) {
                 body: item.detalhe
                   ? `${item.detalhe}${horaText ? ` (${horaText})` : ''}`
                   : `Tarefa pendente agendada para hoje${horaText}. Toque para abrir.`,
-                icon: '/pwa-icon.svg',
-                badge: '/pwa-icon.svg',
+                icon: '/icone-192.png',
+                badge: '/icone-192.png',
                 tag: `lembrete_${item.id}`,
               },
             )
