@@ -1,5 +1,5 @@
 #!/bin/bash
-# Comandos do servidor do GKza. Uso: gkza estado|senha|restaurar|backup|atualizar
+# Comandos do servidor do GKza. Uso: gkza estado|senha|google|restaurar|backup|atualizar
 set -euo pipefail
 umask 077
 RAIZ=${GKZA_RAIZ:-/opt/gkza}
@@ -7,6 +7,7 @@ DADOS=${GKZA_DADOS:-/var/lib/gkza}
 COPIAS=${GKZA_COPIAS:-/var/backups/gkza}
 DOMINIO=${GKZA_DOMINIO:-gkza.kzamari.com.br}
 SAUDE=${GKZA_SAUDE:-https://$DOMINIO/api/health}
+ENV_ARQ=${GKZA_ENV:-/etc/gkza.env}
 PB="$RAIZ/bin/pocketbase"
 OPCOES=(--dir "$DADOS/pb_data" --hooksDir "$RAIZ/app/hooks" --migrationsDir "$RAIZ/app/migrations" --automigrate=false)
 
@@ -34,6 +35,21 @@ senha() {
   done
   como_gkza "$PB" superuser upsert "$email" "$s1" "${OPCOES[@]}" >/dev/null 2>&1 \
     && echo "Pronto: painel em https://$DOMINIO/_/" || { echo "ERRO ao gravar a senha."; exit 1; }
+}
+
+google() {
+  local id segredo
+  echo "Copie do Google Cloud: Credenciais, IDs do cliente OAuth."
+  read -rp "ID do cliente: " id </dev/tty
+  read -rsp "Chave secreta do cliente (não aparece ao colar): " segredo </dev/tty; echo
+  id=$(tr -d '[:space:]' <<<"$id"); segredo=$(tr -d '[:space:]' <<<"$segredo")
+  [[ $id =~ ^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] || { echo "ERRO: o ID deve terminar em .apps.googleusercontent.com"; exit 1; }
+  [[ $segredo =~ ^[A-Za-z0-9_-]{16,}$ ]] || { echo "ERRO: a chave secreta parece incompleta."; exit 1; }
+  local novo; novo=$(mktemp "$ENV_ARQ.XXXX")
+  grep -v '^GOOGLE_CLIENT_' "$ENV_ARQ" > "$novo" || true
+  printf 'GOOGLE_CLIENT_ID=%s\nGOOGLE_CLIENT_SECRET=%s\n' "$id" "$segredo" >> "$novo"
+  chmod 600 "$novo"; mv "$novo" "$ENV_ARQ"
+  if reiniciar; then echo "Pronto: chaves do Google gravadas."; else echo "ERRO: o sistema não reiniciou."; exit 1; fi
 }
 
 fazer_backup() {
@@ -95,6 +111,7 @@ estado() {
 [ "$(id -u)" = 0 ] || { echo "Entre como root."; exit 1; }
 case "${1:-}" in
   estado) estado ;; senha) senha ;; backup) fazer_backup ;; atualizar) atualizar ;;
+  google) google ;;
   restaurar) restaurar "${2:-}" ;;
-  *) echo "Uso: gkza estado | senha | restaurar [arquivo.zip] | backup | atualizar" ;;
+  *) echo "Uso: gkza estado | senha | google | restaurar [arquivo.zip] | backup | atualizar" ;;
 esac

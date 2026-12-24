@@ -156,6 +156,24 @@ function camposDoEventoGoogle(gEv) {
   }
 }
 
+// Busca TODAS as páginas da API do Google. buscarPagina(token) devolve a resposta
+// de $http.send. Se qualquer página falhar, lança erro: a limpeza só pode rodar com
+// a lista COMPLETA, senão apagaria compromissos que apenas não vieram.
+function buscarTodosEventos(buscarPagina) {
+  var itens = []
+  var token = ''
+  for (var pagina = 0; pagina < 50; pagina++) {
+    var res = buscarPagina(token)
+    if (!res || res.statusCode !== 200 || !res.json || !res.json.items) {
+      throw new Error('resposta ' + (res ? res.statusCode : 'vazia') + ' do Google na página ' + (pagina + 1))
+    }
+    for (var i = 0; i < res.json.items.length; i++) itens.push(res.json.items[i])
+    token = res.json.nextPageToken || ''
+    if (!token) return itens
+  }
+  throw new Error('agenda com páginas demais; nada foi alterado')
+}
+
 // Aplica o ciclo completo de IMPORTAÇÃO + LIMPEZA sobre a coleção agenda_eventos,
 // via adapters (injetados). Retorna contadores para o toast (imported/exported/removidos).
 //
@@ -226,5 +244,6 @@ module.exports = {
   instanciaCanceladaNaSerie: instanciaCanceladaNaSerie,
   deveRemover: deveRemover,
   camposDoEventoGoogle: camposDoEventoGoogle,
+  buscarTodosEventos: buscarTodosEventos,
   aplicarSync: aplicarSync,
 }

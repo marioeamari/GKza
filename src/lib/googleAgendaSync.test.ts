@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import codigoModulo from '../../pocketbase/hooks/googleAgendaSync.js?raw'
+import codigoCron from '../../pocketbase/hooks/google_calendar_cron_sync.js?raw'
+import codigoManual from '../../pocketbase/hooks/google_calendar_sync.js?raw'
 
 // O módulo dos hooks é CommonJS (module.exports) para rodar no JSVM do PocketBase.
 // Aqui ele é avaliado no Node com o mesmo contrato, sem import de Node (QA não permite).
@@ -193,16 +195,45 @@ describe('aplicarSync — ciclo completo com adapters em memória', () => {
     expect(registros.find((r: any) => r.google_event_id === 'novo')).toBeDefined()
   })
 
-  // BUG CONHECIDO (classificado em 2026-12-11): a instância de 04/01 está DENTRO
-  // da janela passada (09/11 a 10/01), então pela regra vigente "instância dentro
-  // da janela que não veio = cancelada" ela É removida — o cenário deste teste
-  // contradiz a regra. A causa real do ballet sumir é outra: o cron
-  // (google_calendar_cron_sync.js) pede maxResults=100 e o sync manual 250, sem
-  // seguir nextPageToken; instâncias além da 1ª página não vêm e são apagadas.
-  // Corrigir a paginação e então reescrever este cenário com a API paginada.
-  it.todo(
-    'BUG CONHECIDO: série do ballet em janeiro é apagada quando a resposta da API vem paginada (sync sem nextPageToken)',
-  )
+  it('série longa em várias páginas: nada da 2ª página em diante é apagado', () => {
+    const p1 = [gEvento('a', '2026-11-10T15:00:00.000Z')]
+    const p2 = [gEvento('ballet_20270104T210000Z', '2027-01-04T21:00:00.000Z')]
+    const { registros, adapters } = memoria([
+      { google_event_id: 'a', data_inicio: '2026-11-10T15:00:00.000Z' },
+      { google_event_id: 'ballet_20270104T210000Z', data_inicio: '2027-01-04T21:00:00.000Z' },
+    ])
+    const pedidos: string[] = []
+    const itens = sync.buscarTodosEventos((token: string) => {
+      pedidos.push(token)
+      return token === 'p2'
+        ? { statusCode: 200, json: { items: p2 } }
+        : { statusCode: 200, json: { items: p1, nextPageToken: 'p2' } }
+    })
+    expect(pedidos).toEqual(['', 'p2'])
+    expect(sync.aplicarSync(itens, adapters, JANELA).removidos).toBe(0)
+    expect(registros).toHaveLength(2)
+  })
+
+  it('falha no meio das páginas interrompe tudo (não devolve lista parcial)', () => {
+    expect(() =>
+      sync.buscarTodosEventos((token: string) =>
+        token
+          ? { statusCode: 500, json: {} }
+          : { statusCode: 200, json: { items: [], nextPageToken: 'p2' } },
+      ),
+    ).toThrow('página 2')
+  })
+
+  it('os dois hooks usam cópias idênticas da busca paginada e não julgam eventos fora da janela', () => {
+    const compacto = (t: string) => t.replace(/\s+/g, ' ')
+    const alvo = compacto(sync.buscarTodosEventos.toString())
+    for (const hook of [codigoCron, codigoManual]) {
+      expect(compacto(hook)).toContain(alvo)
+      expect(hook).toContain("'&pageToken='")
+      expect(hook).toContain("const limMin = timeMin.replace('T', ' ')")
+      expect(hook).toContain("const limMax = timeMax.replace('T', ' ')")
+    }
+  })
 })
 
 describe('all-day — gravado no dia correto no fuso America/Sao_Paulo', () => {

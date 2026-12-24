@@ -153,6 +153,24 @@ routerAdd(
       }
     }
 
+    // Busca TODAS as páginas da API do Google. buscarPagina(token) devolve a resposta
+    // de $http.send. Se qualquer página falhar, lança erro: a limpeza só pode rodar com
+    // a lista COMPLETA, senão apagaria compromissos que apenas não vieram.
+    function buscarTodosEventos(buscarPagina) {
+      var itens = []
+      var token = ''
+      for (var pagina = 0; pagina < 50; pagina++) {
+        var res = buscarPagina(token)
+        if (!res || res.statusCode !== 200 || !res.json || !res.json.items) {
+          throw new Error('resposta ' + (res ? res.statusCode : 'vazia') + ' do Google na página ' + (pagina + 1))
+        }
+        for (var i = 0; i < res.json.items.length; i++) itens.push(res.json.items[i])
+        token = res.json.nextPageToken || ''
+        if (!token) return itens
+      }
+      throw new Error('agenda com páginas demais; nada foi alterado')
+    }
+
     // Aplica o ciclo completo de IMPORTAÇÃO + LIMPEZA sobre a coleção agenda_eventos,
     // via adapters (injetados). Retorna contadores para o toast.
     function aplicarSync(items, adapters, janela) {
@@ -334,21 +352,24 @@ routerAdd(
       const timeMin = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString()
       const timeMax = new Date(Date.now() + 90 * 24 * 3600 * 1000).toISOString()
 
-      const eventsRes = $http.send({
-        url:
-          'https://www.googleapis.com/calendar/v3/calendars/' +
-          encodeURIComponent(calendarId) +
-          '/events?timeMin=' +
-          encodeURIComponent(timeMin) +
-          '&timeMax=' +
-          encodeURIComponent(timeMax) +
-          '&singleEvents=true&maxResults=250',
-        method: 'GET',
-        headers: { Authorization: 'Bearer ' + accessToken },
-        timeout: 20,
-      })
+      const eventos = buscarTodosEventos((token) =>
+        $http.send({
+          url:
+            'https://www.googleapis.com/calendar/v3/calendars/' +
+            encodeURIComponent(calendarId) +
+            '/events?timeMin=' +
+            encodeURIComponent(timeMin) +
+            '&timeMax=' +
+            encodeURIComponent(timeMax) +
+            '&singleEvents=true&maxResults=250' +
+            (token ? '&pageToken=' + encodeURIComponent(token) : ''),
+          method: 'GET',
+          headers: { Authorization: 'Bearer ' + accessToken },
+          timeout: 20,
+        }),
+      )
 
-      if (eventsRes.statusCode === 200 && eventsRes.json && eventsRes.json.items) {
+      {
         const agendaCol = $app.findCollectionByNameOrId('agenda_eventos')
 
         const adapters = {
@@ -384,15 +405,11 @@ routerAdd(
           },
           salvar: (rec) => $app.save(rec),
           remover: (rec) => $app.delete(rec),
-          // Candidatos à limpeza: tudo que tem id do Google e cuja data cai na janela
-          // sincronizada (com folga de 7 dias). Eventos fora da janela não são julgados.
+          // Candidatos à limpeza: só o que começa DENTRO da janela pedida ao Google.
+          // Fora dela o evento não vem na resposta, e apagá-lo destruiria o histórico.
           listarVinculados: () => {
-            const limMin = new Date(new Date(timeMin).getTime() - 7 * 24 * 3600 * 1000)
-              .toISOString()
-              .replace('T', ' ')
-            const limMax = new Date(new Date(timeMax).getTime() + 7 * 24 * 3600 * 1000)
-              .toISOString()
-              .replace('T', ' ')
+            const limMin = timeMin.replace('T', ' ')
+            const limMax = timeMax.replace('T', ' ')
             return $app.findRecordsByFilter(
               'agenda_eventos',
               "google_event_id != '' && data_inicio >= '" +
@@ -401,13 +418,13 @@ routerAdd(
                 limMax +
                 "'",
               '-created',
-              500,
+              0,
               0,
             )
           },
         }
 
-        const resumo = aplicarSync(eventsRes.json.items, adapters, {
+        const resumo = aplicarSync(eventos, adapters, {
           timeMin: timeMin,
           timeMax: timeMax,
         })
