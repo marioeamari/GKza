@@ -1,6 +1,7 @@
 import { ClientResponseError, type RecordListOptions, type RecordOptions } from 'pocketbase'
 
 import pb from '@/lib/pocketbase/client'
+import { pagoForaDoCredito } from '@/lib/faturas'
 import { alocarPagamentoFaturaFifo } from '@/lib/despesas-pipeline'
 import type { Categoria, Conta, Lancamento } from '@/types/domain'
 
@@ -216,14 +217,18 @@ export const financeService = {
           "conta = {:conta} && competencia = {:comp} && fatura_paga = true && fatura_pagamento_id = ''",
           { conta: params.cartaoContaId, comp: params.competencia },
         )
-    const itens = await pb.collection<Lancamento>('lancamentos').getFullList({ filter: filtro })
+    const itens = await pb.collection<Lancamento>('lancamentos').getFullList({
+      filter: filtro,
+      expand: 'despesas_ocorrencias_via_lancamento.compromisso.metodo_pagamento',
+    })
 
     for (const item of itens) {
       try {
         await pb.collection('lancamentos').update(item.id, {
           fatura_paga: false,
           fatura_pagamento_id: null,
-          status: 'pendente',
+          // Boleto ou Pix marcado por engano continua pago: o dinheiro dele já saiu
+          status: pagoForaDoCredito(item) ? 'pago' : 'pendente',
         })
       } catch (err: any) {
         if (

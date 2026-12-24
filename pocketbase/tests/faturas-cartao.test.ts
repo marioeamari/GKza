@@ -151,6 +151,32 @@ describe('Sicred: cartão e conta principal ao mesmo tempo', () => {
   })
 })
 
+describe('pagamentos feitos antes da correção (caso real de 24/12)', () => {
+  it('desfazer devolve a compra à fatura e mantém o boleto como pago', async () => {
+    const credito = await compra(nubank, '2026-12', 300, '2026-12-05')
+    const boleto = await compra(nubank, '2026-12', 57, '2026-12-08', compPix, 'pago')
+    // A versão antiga somava o boleto na fatura e pagava os dois
+    const pag = await pagar(nubank, 357, { itens: [credito, boleto] })
+    expect((await resumo(nubank)).fechada.total).toBe(300)
+
+    await financeService.estornarPagamentoFaturaCartao({
+      pagamentoLancamentoId: pag.id,
+      cartaoContaId: nubank.id,
+      competencia: '2026-12',
+    })
+    const lidos = await financeService.listLancamentos({ filter: filtroContas() })
+    const status = (id: string) => lidos.find((l) => l.id === id)?.status
+    expect([status(credito.id), status(boleto.id)]).toEqual(['pendente', 'pago'])
+    expect(await saldo(sicred)).toBe(10000)
+    expect(await saldo(nubank)).toBe(9943)
+
+    const { fechada } = await resumo(nubank)
+    expect([fechada.restante, fechada.itens.length]).toEqual([300, 1])
+    await pagar(nubank, 300)
+    expect(await saldo(sicred)).toBe(9700)
+  })
+})
+
 describe('pagamentos diferentes do normal', () => {
   it('dois pagamentos parciais que somam o total quitam todas as compras', async () => {
     await compra(nubank, '2026-12', 100, '2026-12-01')

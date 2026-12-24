@@ -21,6 +21,11 @@ describe('o que entra na fatura (24/12/2026)', () => {
     expect(ehCompraDaFatura(comMetodo({ nome: 'Boleto', tipo: 'boleto' }))).toBe(false)
     expect(ehCompraDaFatura(comMetodo(undefined))).toBe(true)
   })
+  it('boleto marcado como quitado por engano não vira compra e desconta uma vez do saldo', () => {
+    const boleto = comMetodo({ nome: 'Boleto', tipo: 'boleto' }, { fatura_paga: true })
+    expect(ehCompraDaFatura(boleto)).toBe(false)
+    expect(saldoDaConta({ id: 'sic', saldo_inicial: 1000 }, [boleto])).toBe(900)
+  })
   it('avulso: pendente entra; já pago saiu do saldo na hora e não entra', () => {
     expect(ehCompraDaFatura(l({ status: 'pendente' }))).toBe(true)
     expect(ehCompraDaFatura(l({}))).toBe(false)

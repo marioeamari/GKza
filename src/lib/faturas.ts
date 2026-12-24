@@ -16,15 +16,31 @@ const somar = (lista: Array<{ valor?: number }>) =>
 export const ehDescontoFatura = (l: Lancamento) =>
   l.tipo === 'receita' && !!l.cartao_fatura_conta && !l.is_pagamento_fatura
 
+/** Método do compromisso ligado ao lançamento (null quando não há como saber). */
+function metodoDoLancamento(l: Lancamento) {
+  const via = l.expand?.despesas_ocorrencias_via_lancamento as any
+  const compromisso = (Array.isArray(via) ? via[0] : via)?.expand?.compromisso
+  return {
+    compromisso,
+    metodo: compromisso?.expand?.metodo_pagamento || compromisso?.metodo_pagamento || null,
+  }
+}
+
+/** Pix, boleto, débito…: o dinheiro já saiu na hora, nunca espera a fatura. */
+export function pagoForaDoCredito(l: Lancamento): boolean {
+  const { metodo } = metodoDoLancamento(l)
+  return !!metodo && !isMetodoCredito(metodo)
+}
+
 /** Lançamento da conta do cartão que faz parte da fatura (compra no crédito). */
 export function ehCompraDaFatura(l: Lancamento): boolean {
   // Pagamento, juros e desconto de fatura apontam para o cartão em cartao_fatura_conta
   if (l.is_pagamento_fatura || l.cartao_fatura_conta || l.tipo === 'receita') return false
-  if (l.fatura_paga === true) return true
-  const via = l.expand?.despesas_ocorrencias_via_lancamento as any
-  const compromisso = (Array.isArray(via) ? via[0] : via)?.expand?.compromisso
-  const metodo = compromisso?.expand?.metodo_pagamento || compromisso?.metodo_pagamento
-  if (metodo) return isMetodoCredito(metodo)
+  // Antes de 24/12/2026 o pagamento da fatura marcava boleto e Pix como quitados por engano:
+  // o método vale mais que a marca.
+  if (pagoForaDoCredito(l)) return false
+  const { compromisso, metodo } = metodoDoLancamento(l)
+  if (l.fatura_paga === true || metodo) return true
   // Sem método no compromisso = crédito (mesma regra da baixa); lançamento avulso já
   // pago saiu do saldo na hora, então não é da fatura.
   return !!compromisso || l.status !== 'pago'
@@ -38,7 +54,7 @@ export function saldoDaConta(
   const movimento = lancamentos.reduce((t, l) => {
     if (l.conta !== conta.id || l.status !== 'pago') return t
     if (ehDescontoFatura(l)) return t
-    if (l.fatura_paga === true && !l.is_pagamento_fatura) return t
+    if (l.fatura_paga === true && ehCompraDaFatura(l)) return t
     return t + (l.tipo === 'receita' ? l.valor : -l.valor)
   }, 0)
   return centavos((conta.saldo_inicial || 0) + movimento)

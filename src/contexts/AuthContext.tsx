@@ -194,7 +194,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout: () => pb.authStore.clear(),
       refreshUser,
     }),
-    [refreshUser, user],
+    // Sem `loading` aqui, quem não estava logado via "Conexão lenta" em vez do login
+    [refreshUser, user, loading],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
