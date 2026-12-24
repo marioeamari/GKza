@@ -1,5 +1,7 @@
 # Testes de regressão — Parte C e D
-# Roda em todo push na main e em todo pull request.
+# Roda em todo push na main e em claude/servidor-proprio, e em todo pull request.
+# Em claude/servidor-proprio, se TUDO passar, a versão é publicada em
+# claude/publicado e o servidor (gkza.kzamari.com.br) a instala em até 5 minutos.
 # Falha (X vermelho no commit / bloqueio de merge no PR) se lint, test, build
 # ou os testes de servidor falharem.
 # Notificação: o GitHub envia e-mail ao dono do repositório automaticamente em falha de push na main.
@@ -11,8 +13,11 @@ name: Testes
 
 on:
   push:
-    branches: [main]
+    branches: [main, claude/servidor-proprio]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   frontend:
@@ -76,3 +81,40 @@ jobs:
       # e o desliga ao final dos testes.
       - name: Testes de servidor (vitest — pocketbase/tests)
         run: npx vitest run --config vitest.servidor.config.ts
+
+  publicar:
+    name: Publicar no servidor
+    needs: [frontend, servidor]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/claude/servidor-proprio'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: publicar
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Baixar a versão publicada
+        uses: actions/checkout@v4
+        with:
+          ref: claude/publicado
+          path: publicado
+      - name: Gerar e publicar
+        run: |
+          # Se um push mais novo já chegou, quem publica é ele.
+          atual=$(git ls-remote origin refs/heads/claude/servidor-proprio | cut -f1)
+          [ "$atual" = "$GITHUB_SHA" ] || { echo "Há versão mais nova; nada a publicar."; exit 0; }
+          servidor/publicar.sh "$PWD/publicado"
+          cd publicado
+          git config user.name "GKza publicação"
+          git config user.email "noreply@github.com"
+          git add -A
+          git diff --cached --quiet || git commit -qm "Publica ${GITHUB_SHA::7}"
+          git push -q origin HEAD:claude/publicado

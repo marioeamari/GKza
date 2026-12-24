@@ -35,7 +35,7 @@ export interface ServidorTeste {
 // (module.exports, ex.: googleAgendaSync.js) ficam com .js para o require()
 // deles continuar funcionando.
 const PADRAO_REGISTRO_HOOK =
-  /\b(routerAdd|cronAdd|onBootstrap|onServe|onRecord[A-Za-z]*|onMail[A-Za-z]*|onCollection[A-Za-z]*|onFile[A-Za-z]*|onSettings[A-Za-z]*)\s*\(/
+  /\b(routerAdd|routerUse|cronAdd|onBootstrap|onServe|onRecord[A-Za-z]*|onMail[A-Za-z]*|onCollection[A-Za-z]*|onFile[A-Za-z]*|onSettings[A-Za-z]*)\s*\(/
 
 function copiarArvoreHooks(origem: string, destino: string): void {
   mkdirSync(destino, { recursive: true })

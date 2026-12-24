@@ -1,5 +1,5 @@
 #!/bin/bash
-# Comandos do servidor do GKza. Uso: gkza estado|senha|google|nuvem|restaurar|backup|atualizar
+# Comandos do servidor do GKza. Uso: gkza estado|senha|google|nuvem|restaurar|backup|atualizar|automatico
 set -euo pipefail
 umask 077
 RAIZ=${GKZA_RAIZ:-/opt/gkza}
@@ -7,6 +7,7 @@ DADOS=${GKZA_DADOS:-/var/lib/gkza}
 COPIAS=${GKZA_COPIAS:-/var/backups/gkza}
 DOMINIO=${GKZA_DOMINIO:-gkza.kzamari.com.br}
 SAUDE=${GKZA_SAUDE:-https://$DOMINIO/api/health}
+UNIDADES=${GKZA_UNIDADES:-/etc/systemd/system}
 ENV_ARQ=${GKZA_ENV:-/etc/gkza.env}
 PB="$RAIZ/bin/pocketbase"
 NUVEM_CONF=${GKZA_NUVEM_CONF:-/etc/gkza-nuvem.conf}
@@ -126,9 +127,12 @@ google() {
 
 fazer_backup() {
   mkdir -p "$COPIAS"
-  local arq="$COPIAS/gkza-$(date +%Y%m%d-%H%M%S).zip"
+  # As cópias feitas antes de atualizar têm nome próprio, para não empurrar
+  # para fora as diárias: ficam 14 diárias e 5 de atualização.
+  local prefixo=${1:-gkza} manter=${2:-14}
+  local arq="$COPIAS/$prefixo-$(date +%Y%m%d-%H%M%S).zip"
   python3 -I "$RAIZ/app/servidor/copiar.py" "$DADOS/pb_data" "$arq"
-  ls -1t "$COPIAS"/gkza-*.zip | tail -n +15 | xargs -r rm -f
+  ls -1t "$COPIAS/$prefixo"-*.zip | tail -n +$((manter + 1)) | xargs -r rm -f
   ULTIMO=$arq
   echo "Backup: $arq ($(du -h "$arq" | cut -f1))"
 }
@@ -172,22 +176,73 @@ restaurar() {
   fi
 }
 
+# Troca o código pela versão $1. Os arquivos da versão anterior do site ficam por
+# 45 dias, para quem está com o sistema aberto não ver tela em branco.
+trocar_versao() {
+  local app="$RAIZ/app" t f; t=$(mktemp -d "$RAIZ/troca.XXXXXX")
+  cp -a "$app/site/assets/." "$t/"
+  git -C "$app" reset -q --hard "$1"
+  for f in "$t"/*; do
+    [ -e "$app/site/assets/$(basename "$f")" ] || { cp "$f" "$app/site/assets/"; }
+  done
+  rm -rf "$t"
+  (cd "$app" && git ls-files -o site/assets | while read -r f; do find "$f" -mtime +45 -delete; done)
+  chmod -R a+rX "$app"
+}
+
 atualizar() {
-  local antes; antes=$(git -C "$RAIZ/app" rev-parse HEAD)
-  git -C "$RAIZ/app" fetch -q --depth 1 origin claude/publicado
-  [ "$antes" = "$(git -C "$RAIZ/app" rev-parse FETCH_HEAD)" ] && { echo "Já está na última versão."; return; }
-  [ -f "$DADOS/pb_data/data.db" ] && fazer_backup
-  git -C "$RAIZ/app" reset -q --hard FETCH_HEAD
-  chmod -R a+rX "$RAIZ/app"
-  if reiniciar; then echo "Atualizado."; else
-    git -C "$RAIZ/app" reset -q --hard "$antes"; chmod -R a+rX "$RAIZ/app"; reiniciar || true
+  local app="$RAIZ/app" recusada="$COPIAS/versao-recusada" antes novo muda
+  exec 9>"$RAIZ/atualizar.lock"
+  flock -n 9 || { echo "Já há uma atualização em andamento."; return 0; }
+  antes=$(git -C "$app" rev-parse HEAD)
+  git -C "$app" fetch -q --depth 1 origin claude/publicado
+  novo=$(git -C "$app" rev-parse FETCH_HEAD)
+  [ "$antes" != "$novo" ] || { echo "Já está na última versão."; return 0; }
+  # Versão que não subiu não é tentada de novo sozinha a cada 5 minutos.
+  if [ "${1:-}" = --auto ] && [ "$(cat "$recusada" 2>/dev/null)" = "$novo" ]; then
+    echo "Aguardando correção: a versão publicada não subiu."; return 0
+  fi
+  # Só reinicia (uns 2 segundos fora do ar) quando muda algo no servidor.
+  muda=$(git -C "$app" diff --name-only "$antes" "$novo" -- hooks migrations | head -1)
+  if [ -n "$muda" ] && [ -f "$DADOS/pb_data/data.db" ]; then fazer_backup antes-atualizacao 5; fi
+  trocar_versao "$novo"
+  if [ -z "$muda" ] || reiniciar 9>&-; then rm -f "$recusada"; echo "Atualizado."; else
+    trocar_versao "$antes"; reiniciar 9>&- || true; echo "$novo" > "$recusada"
     echo "ERRO: a versão nova não subiu. Voltei para a anterior."; exit 1
   fi
+}
+
+automatico() {
+  cat > "$UNIDADES/gkza-atualizar.service" <<'UNIDADE'
+[Unit]
+Description=Atualiza o GKza quando há versão nova aprovada nos testes
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/gkza atualizar --auto
+UNIDADE
+  cat > "$UNIDADES/gkza-atualizar.timer" <<'UNIDADE'
+[Unit]
+Description=Procura versão nova do GKza a cada 5 minutos
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=5min
+
+[Install]
+WantedBy=timers.target
+UNIDADE
+  systemctl daemon-reload
+  systemctl enable -q --now gkza-atualizar.timer
+  systemctl start gkza-atualizar.service
+  echo "Pronto: o GKza agora se atualiza sozinho."
 }
 
 estado() {
   echo "Serviço: $(systemctl is-active gkza || true)"
   echo "Endereço: $(curl -fsS -m 25 "$SAUDE" >/dev/null 2>&1 && echo "https://$DOMINIO respondendo" || echo "https://$DOMINIO ainda não responde (confira o DNS)")"
+  echo "Versão: $(git -C "$RAIZ/app" log -1 --format='%h de %cd' --date=format:'%d/%m/%Y %H:%M') (atualização automática: $(systemctl is-active gkza-atualizar.timer 2>/dev/null || true))"
   echo "Último backup: $(ls -1t "$COPIAS"/gkza-*.zip 2>/dev/null | head -1 || true)"
   if [ -f "$NUVEM_CONF" ]; then echo "Último envio ao OneDrive: $(cat "$COPIAS/ultimo-envio" 2>/dev/null || echo nenhum)"; else echo "OneDrive: não configurado (gkza nuvem)"; fi
   echo "Disco: $(df -h "$DADOS" | awk 'NR==2{print $5" usado"}')"
@@ -195,8 +250,8 @@ estado() {
 
 [ "$(id -u)" = 0 ] || { echo "Entre como root."; exit 1; }
 case "${1:-}" in
-  estado) estado ;; senha) senha ;; backup) fazer_backup; enviar_nuvem "$ULTIMO" ;; atualizar) atualizar ;;
+  estado) estado ;; senha) senha ;; backup) fazer_backup; enviar_nuvem "$ULTIMO" ;; atualizar) atualizar "${2:-}" ;; automatico) automatico ;;
   google) google ;; nuvem) nuvem ;;
   restaurar) restaurar "${2:-}" ;;
-  *) echo "Uso: gkza estado | senha | google | nuvem | restaurar [arquivo.zip] | backup | atualizar" ;;
+  *) echo "Uso: gkza estado | senha | google | nuvem | restaurar [arquivo.zip] | backup | atualizar | automatico" ;;
 esac
