@@ -30,6 +30,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { cn } from '@/lib/utils'
 import { initials, roleLabel } from '@/lib/format'
 import pb from '@/lib/pocketbase/client'
+import { receitasService } from '@/services/receitas'
 import { telegramPendentesService } from '@/services/telegramPendentes'
 import { DespesaRapidaModal } from '@/components/DespesaRapidaModal'
 import { MobileDesktopNotice } from '@/components/MobileDesktopNotice'
@@ -50,6 +51,7 @@ export function AppLayout() {
   const navigate = useNavigate()
   const location = useLocation()
   const [pendentesCount, setPendentesCount] = useState(0)
+  const [receitasCount, setReceitasCount] = useState(0)
 
   // Persistência do estado recolhido/expandido
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
@@ -120,6 +122,9 @@ export function AppLayout() {
           if (active) setPendentesCount(count)
         })
         .catch(() => {})
+      receitasService.countAConferir().then((count) => {
+        if (active) setReceitasCount(count)
+      })
     }
 
     const fetchCountDebounced = () => {
@@ -162,9 +167,13 @@ export function AppLayout() {
     }
   }, [location.pathname])
 
-  // Triagem recebe o badge de pendentes na árvore compartilhada
+  // Triagem e Receitas mostram quantos registros do celular esperam conferência
   const navTree: NavItemConfig[] = NAV_TREE.map((item) =>
-    item.to === '/pendentes' ? { ...item, badge: pendentesCount } : item,
+    item.to === '/pendentes'
+      ? { ...item, badge: pendentesCount }
+      : item.children?.some((s) => s.to === '/receitas')
+        ? { ...item, badge: receitasCount }
+        : item,
   )
 
   const renderSubItem = (sub: SubItem, compact = false) => {
@@ -185,6 +194,14 @@ export function AppLayout() {
       >
         <SubIcon className={cn('shrink-0', compact ? 'h-4 w-4' : 'h-3.5 w-3.5')} />
         <span className="truncate">{sub.label}</span>
+        {sub.to === '/receitas' && receitasCount > 0 && (
+          <span
+            className="ml-auto rounded-full bg-primary px-1.5 text-[10px] font-extrabold text-white"
+            title={`${receitasCount} a conferir`}
+          >
+            {receitasCount > 99 ? '99+' : receitasCount}
+          </span>
+        )}
       </Link>
     )
   }

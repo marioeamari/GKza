@@ -13,7 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import { LancamentoDialog } from '@/components/LancamentoDialog'
 import { EmptyState, LoadingState } from '@/components/LoadingState'
@@ -374,10 +374,19 @@ export default function Lancamentos() {
         title="Lançamentos"
         description={`Todas as entradas e saídas do caixa no contexto ${activeContext.label}.`}
         action={
-          <PermissionButton allowed={can(user?.role, 'writeFinance')} onClick={openNew}>
-            <Plus className="mr-2 h-4 w-4" />
-            Novo lançamento
-          </PermissionButton>
+          <div className="flex gap-2">
+            {can(user?.role, 'writeFinance') && (
+              <Button variant="outline" asChild>
+                <Link to="/receitas?nova=1">
+                  <Plus className="mr-2 h-4 w-4" /> Nova receita
+                </Link>
+              </Button>
+            )}
+            <PermissionButton allowed={can(user?.role, 'writeFinance')} onClick={openNew}>
+              <Plus className="mr-2 h-4 w-4" />
+              Nova saída
+            </PermissionButton>
+          </div>
         }
       />
 

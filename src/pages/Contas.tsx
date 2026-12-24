@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   Archive,
   ArrowDownLeft,
-  ArrowUpDown,
   ArrowUpRight,
   Calendar,
   CreditCard,
@@ -58,7 +58,6 @@ import type {
   ContaNatureza,
   ContaTipoPagamento,
   Lancamento,
-  TransactionType,
 } from '@/types/domain'
 
 const colors = ['#DF5830', '#1E6F5C', '#2B5BA8', '#4C3A8C', '#B7791F', '#A8556A', '#61737E']
@@ -92,7 +91,6 @@ const initial = {
 }
 
 interface MovementForm {
-  tipo: TransactionType
   valor: number
   descricao: string
   categoria: string
@@ -100,7 +98,6 @@ interface MovementForm {
 }
 
 const initialMovement: MovementForm = {
-  tipo: 'receita',
   valor: 0,
   descricao: '',
   categoria: '',
@@ -341,28 +338,14 @@ export default function Contas() {
 
   const openMovement = (account: Conta) => {
     setMovementAccount(account)
-    // Categoria padrão de acordo com o tipo inicial 'receita'
-    const defaultCat = categorias.find((c) => c.tipo === 'receita')?.id || ''
+    const defaultCat = categorias.find((c) => c.tipo === 'despesa')?.id || ''
     setMovementForm({
-      tipo: 'receita',
       valor: 0,
       descricao: '',
       categoria: defaultCat,
       data: new Date().toISOString().slice(0, 10),
     })
     setMovementErrors({})
-  }
-
-  const handleMovementTypeChange = (tipo: TransactionType) => {
-    // Ao alternar tipo, ajusta categoria correspondente caso a atual não seja do tipo
-    const validCat = categorias.find((c) => c.tipo === tipo)?.id || ''
-    setMovementForm((prev) => ({
-      ...prev,
-      tipo,
-      categoria: categorias.some((c) => c.id === prev.categoria && c.tipo === tipo)
-        ? prev.categoria
-        : validCat,
-    }))
   }
 
   const saveMovement = async (e: React.FormEvent) => {
@@ -379,7 +362,7 @@ export default function Contas() {
 
     // Se houver categorias do tipo correspondente e nenhuma estiver selecionada, seleciona a primeira
     let catId = movementForm.categoria
-    const availableCategories = categorias.filter((c) => c.tipo === movementForm.tipo)
+    const availableCategories = categorias.filter((c) => c.tipo === 'despesa')
     if (!catId && availableCategories.length > 0) {
       catId = availableCategories[0].id
     }
@@ -392,7 +375,7 @@ export default function Contas() {
       await financeService.saveLancamento({
         descricao: movementForm.descricao.trim(),
         valor: movementForm.valor,
-        tipo: movementForm.tipo,
+        tipo: 'despesa',
         status: 'pago',
         conta: movementAccount.id,
         categoria: catId || undefined,
@@ -584,13 +567,18 @@ export default function Contas() {
         </div>
 
         <div className="p-5 pt-5">
-          <Button
-            className="w-full bg-primary text-white shadow-sm hover:bg-primary/90 font-medium"
-            onClick={() => openMovement(account)}
-          >
-            <ArrowUpDown className="mr-2 h-4 w-4" />
-            Movimentar
-          </Button>
+          <div className="grid grid-cols-2 gap-2">
+            <Button asChild variant="outline" className="font-medium text-success">
+              <Link to={`/receitas?nova=1&conta=${account.id}`}>
+                <ArrowDownLeft className="mr-2 h-4 w-4" />
+                Entrada
+              </Link>
+            </Button>
+            <Button className="font-medium" onClick={() => openMovement(account)}>
+              <ArrowUpRight className="mr-2 h-4 w-4" />
+              Saída
+            </Button>
+          </div>
         </div>
       </article>
     )
@@ -913,14 +901,14 @@ export default function Contas() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-lg">
               <span className="grid h-8 w-8 place-items-center rounded-lg bg-primary/10 text-primary">
-                <ArrowUpDown className="h-4 w-4" />
+                <ArrowUpRight className="h-4 w-4" />
               </span>
-              Movimentar saldo
+              Registrar saída
             </DialogTitle>
             <DialogDescription>
               {movementAccount && (
                 <>
-                  Registrar entrada ou saída na conta{' '}
+                  Dinheiro que saiu da conta{' '}
                   <strong className="font-semibold text-foreground">{movementAccount.nome}</strong>.
                   O saldo será atualizado imediatamente.
                 </>
@@ -930,37 +918,6 @@ export default function Contas() {
 
           <form onSubmit={saveMovement} className="space-y-4">
             {movementAccount && <ContaContextoWarning conta={movementAccount} className="mb-2" />}
-            {/* Seletor Tipo: Entrada (receita) ou Saída (despesa) */}
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Tipo de movimentação</Label>
-              <div className="grid grid-cols-2 gap-2 rounded-xl bg-secondary/60 p-1">
-                <button
-                  type="button"
-                  onClick={() => handleMovementTypeChange('receita')}
-                  className={`flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-bold transition ${
-                    movementForm.tipo === 'receita'
-                      ? 'bg-success text-white shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  <ArrowDownLeft className="h-4 w-4" />
-                  Entrada (+ Saldo)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleMovementTypeChange('despesa')}
-                  className={`flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-bold transition ${
-                    movementForm.tipo === 'despesa'
-                      ? 'bg-primary text-white shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  <ArrowUpRight className="h-4 w-4" />
-                  Saída (− Saldo)
-                </button>
-              </div>
-            </div>
-
             {/* Valor */}
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold">Valor</Label>
@@ -980,11 +937,7 @@ export default function Contas() {
                 id="mov-descricao"
                 value={movementForm.descricao}
                 onChange={(e) => setMovementForm({ ...movementForm, descricao: e.target.value })}
-                placeholder={
-                  movementForm.tipo === 'receita'
-                    ? 'Ex.: Depósito inicial, aporte, transferência recebida'
-                    : 'Ex.: Retirada, pagamento avulso, taxa bancária'
-                }
+                placeholder="Ex.: Retirada, pagamento avulso, taxa bancária"
               />
               {movementErrors.descricao && (
                 <p className="field-error">{movementErrors.descricao}</p>
@@ -992,7 +945,7 @@ export default function Contas() {
             </div>
 
             {/* Categoria (se houver cadastradas) */}
-            {categorias.filter((c) => c.tipo === movementForm.tipo).length > 0 && (
+            {categorias.filter((c) => c.tipo === 'despesa').length > 0 && (
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">Categoria (opcional)</Label>
                 <Select
@@ -1004,7 +957,7 @@ export default function Contas() {
                   </SelectTrigger>
                   <SelectContent>
                     {categorias
-                      .filter((c) => c.tipo === movementForm.tipo)
+                      .filter((c) => c.tipo === 'despesa')
                       .map((c) => (
                         <SelectItem key={c.id} value={c.id}>
                           {c.nome}
@@ -1041,21 +994,12 @@ export default function Contas() {
                   <span className="text-muted-foreground">Novo saldo após movimentação:</span>
                   <span
                     className={`font-bold tabular-nums ${
-                      (balances[movementAccount.id] || 0) +
-                        (movementForm.tipo === 'receita'
-                          ? movementForm.valor
-                          : -movementForm.valor) <
-                      0
+                      (balances[movementAccount.id] || 0) - movementForm.valor < 0
                         ? 'text-destructive'
                         : 'text-foreground'
                     }`}
                   >
-                    {formatCurrency(
-                      (balances[movementAccount.id] || 0) +
-                        (movementForm.tipo === 'receita'
-                          ? movementForm.valor
-                          : -movementForm.valor),
-                    )}
+                    {formatCurrency((balances[movementAccount.id] || 0) - movementForm.valor)}
                   </span>
                 </div>
               </div>
@@ -1086,7 +1030,7 @@ export default function Contas() {
                 ) : (
                   <Save className="mr-2 h-4 w-4" />
                 )}
-                Confirmar movimentação
+                Confirmar saída
               </Button>
             </DialogFooter>
           </form>

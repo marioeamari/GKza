@@ -1,5 +1,6 @@
 import {
   BadgeDollarSign,
+  Banknote,
   BookmarkCheck,
   Boxes,
   Building2,
@@ -66,6 +67,7 @@ export interface NavItemConfig {
 
 export const FINANCEIRO_CHILDREN: SubItem[] = [
   { to: '/despesas', label: 'Despesas', icon: Receipt },
+  { to: '/receitas', label: 'Receitas', icon: Banknote },
   { to: '/lancamentos', label: 'Lançamentos', icon: BadgeDollarSign },
   { to: '/contas', label: 'Contas & Cartões', icon: WalletCards },
   { to: '/dizimos', label: 'Dízimos & Ofertas', icon: HeartHandshake },

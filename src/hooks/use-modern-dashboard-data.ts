@@ -119,7 +119,10 @@ const CARREGADORES: Record<ChaveDado, (aplicar: (e: Partial<Estado>) => void) =>
   pendentes: async (aplicar) => {
     const recs = await pb
       .collection('telegram_registros_pendentes')
-      .getFullList<TelegramRegistroPendente>({ filter: "status = 'pendente'", sort: '-data' })
+      .getFullList<TelegramRegistroPendente>({
+        filter: "status = 'pendente' && tipo = 'despesa'",
+        sort: '-data',
+      })
     aplicar({ pendentes: recs })
   },
   lembretes: async (aplicar) => aplicar({ lembretes: await lembretesService.listPendentes() }),

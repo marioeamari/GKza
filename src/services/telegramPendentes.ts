@@ -66,7 +66,8 @@ export const telegramPendentesService = {
   listPendentes: (options?: RecordListOptions) =>
     pb.collection<TelegramRegistroPendente>('telegram_registros_pendentes').getFullList({
       sort: '-created',
-      filter: "status = 'pendente'",
+      // Receitas têm conferência própria, na página Receitas
+      filter: "status = 'pendente' && tipo = 'despesa'",
       expand:
         'conta,categoria,empresa,pessoa,fornecedor,metodo_pagamento,lancamento_gerado,compromisso_gerado',
       ...options,
@@ -84,7 +85,7 @@ export const telegramPendentesService = {
   countPendentes: async () => {
     try {
       const res = await pb.collection('telegram_registros_pendentes').getList(1, 1, {
-        filter: pb.filter('status = {:status}', { status: 'pendente' }),
+        filter: "status = 'pendente' && tipo = 'despesa'",
         fields: 'id',
       })
       return res.totalItems
@@ -100,34 +101,6 @@ export const telegramPendentesService = {
     pb.collection<TelegramRegistroPendente>('telegram_registros_pendentes').update(id, {
       status: 'descartado',
     }),
-
-  descartarTodosOpenFinance: async () => {
-    // Busca todas as pendências originadas via open_finance ainda pendentes
-    const itens = await pb
-      .collection<TelegramRegistroPendente>('telegram_registros_pendentes')
-      .getFullList({
-        filter: "origem_tipo = 'open_finance' && status = 'pendente'",
-      })
-
-    if (itens.length === 0) {
-      return 0
-    }
-
-    // Processa atualização em blocos para evitar sobrecarga de requisições paralelas
-    const chunkSize = 10
-    let totalDescartados = 0
-    for (let i = 0; i < itens.length; i += chunkSize) {
-      const chunk = itens.slice(i, i + chunkSize)
-      await Promise.all(
-        chunk.map((item) =>
-          pb.collection('telegram_registros_pendentes').update(item.id, { status: 'descartado' }),
-        ),
-      )
-      totalDescartados += chunk.length
-    }
-
-    return totalDescartados
-  },
 
   deletePendente: (id: string) => pb.collection('telegram_registros_pendentes').delete(id),
 

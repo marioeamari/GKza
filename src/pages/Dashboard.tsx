@@ -504,13 +504,12 @@ export default function Dashboard() {
       })
     }
 
-    // 5. Registros pendentes de triagem (Despesa Rápida do celular / Open Finance)
+    // 5. Registros pendentes de triagem (Despesa Rápida do celular)
     if (pendentes.length > 0) {
       list.push({
         id: 'triagem-pendente',
         titulo: `${pendentes.length} Registro(s) Pendente(s) na Triagem`,
-        descricao:
-          'Despesas rápidas do celular ou importadas do banco aguardam classificação e aprovação.',
+        descricao: 'Despesas rápidas do celular aguardam classificação e aprovação.',
         prioridade: 'media',
         categoria: 'triagem',
         acaoTexto: 'Ir para Triagem',
@@ -734,7 +733,7 @@ export default function Dashboard() {
               onClick={() => setDialogLancamento(true)}
               className="text-xs font-semibold"
             >
-              <Plus className="mr-1.5 h-4 w-4" /> Novo lançamento
+              <Plus className="mr-1.5 h-4 w-4" /> Nova saída
             </PermissionButton>
           </div>
         }
@@ -1214,7 +1213,7 @@ export default function Dashboard() {
           size="icon"
           className="fixed bottom-[calc(84px+env(safe-area-inset-bottom))] right-5 z-20 h-14 w-14 rounded-full shadow-brand sm:hidden"
           onClick={() => setDialogLancamento(true)}
-          aria-label="Novo lançamento"
+          aria-label="Nova saída"
         >
           <Plus className="h-6 w-6" />
         </Button>

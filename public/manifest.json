@@ -1,15 +1,23 @@
 {
   "name": "GKza Rápido",
   "short_name": "GKza Rápido",
-  "description": "Hub móvel GKza: Lançamento ultra-rápido de despesas e lembretes",
+  "description": "Hub móvel GKza: Lançamento ultra-rápido de despesas, entradas e lembretes",
   "start_url": "/m",
   "display": "standalone",
   "background_color": "#FBF8F5",
   "theme_color": "#DF5830",
   "orientation": "portrait",
   "icons": [
-    { "src": "/icone-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icone-512.png", "sizes": "512x512", "type": "image/png" },
+    {
+      "src": "/icone-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icone-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
     {
       "src": "/icone-mascara-512.png",
       "sizes": "512x512",
@@ -23,14 +31,36 @@
       "short_name": "Lembrete",
       "description": "Anotar lembrete rápido",
       "url": "/lembrete-rapido",
-      "icons": [{ "src": "/icone-192.png", "sizes": "192x192" }]
+      "icons": [
+        {
+          "src": "/icone-192.png",
+          "sizes": "192x192"
+        }
+      ]
     },
     {
       "name": "Despesa Rápida",
       "short_name": "Despesa",
       "description": "Registrar despesa rápida",
       "url": "/despesa-rapida",
-      "icons": [{ "src": "/icone-192.png", "sizes": "192x192" }]
+      "icons": [
+        {
+          "src": "/icone-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Entrada Rápida",
+      "short_name": "Entrada",
+      "description": "Registrar dinheiro que entrou",
+      "url": "/entrada-rapida",
+      "icons": [
+        {
+          "src": "/icone-192.png",
+          "sizes": "192x192"
+        }
+      ]
     }
   ]
 }

@@ -560,11 +560,7 @@ export interface TelegramRegistroPendente extends RecordModel {
   observacoes?: string
   lancamento_gerado?: string
   compromisso_gerado?: string
-  // Campos Open Finance / Pluggy / PWA
-  external_id?: string
-  origem_tipo?: 'telegram' | 'open_finance' | 'pwa' | string
-  banco_nome?: string
-  pluggy_item_id?: string
+  origem_tipo?: 'telegram' | 'pwa' | string
   // Fornecedor e Método estruturados
   fornecedor?: string
   fornecedor_nome?: string
@@ -579,16 +575,6 @@ export interface TelegramRegistroPendente extends RecordModel {
     lancamento_gerado?: Lancamento
     compromisso_gerado?: DespesaCompromisso
   }
-}
-
-export interface PluggyItemRecord extends RecordModel {
-  item_id: string
-  connector_id?: number
-  connector_name: string
-  connector_image_url?: string
-  status?: string
-  last_sync_at?: string
-  error_message?: string
 }
 
 // ----------------------------------------------------

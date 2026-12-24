@@ -1026,6 +1026,10 @@ export default function LembreteRapidoPage() {
             >
               💵 Despesa Rápida
             </Link>
+            <span>•</span>
+            <Link to="/entrada-rapida" className="hover:text-stone-900 transition">
+              💰 Entrada Rápida
+            </Link>
           </div>
         </footer>
       </div>

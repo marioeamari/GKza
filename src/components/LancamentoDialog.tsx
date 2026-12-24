@@ -123,7 +123,8 @@ export function LancamentoDialog({
     setSaving(true)
     try {
       const selectedConta = contas.find((c) => c.id === form.conta)
-      const isCartao = selectedConta?.tipo === 'cartao'
+      // Receita é dinheiro que entrou: nunca espera fatura, mesmo em conta que também é cartão
+      const isCartao = selectedConta?.tipo === 'cartao' && form.tipo === 'despesa'
 
       // Se for conta tipo 'cartao', calcular a competência da fatura e o status inicial
       let extraData: Partial<Lancamento> = {}
@@ -197,38 +198,43 @@ export function LancamentoDialog({
 
   const selectedContaObj = contas.find((c) => c.id === form.conta)
   const avisoFatura = useMemo(() => {
+    if (form.tipo === 'receita') return null
     return getAvisoFaturaCartao(selectedContaObj, form.data)
-  }, [selectedContaObj, form.data])
+  }, [selectedContaObj, form.data, form.tipo])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{lancamento ? 'Editar lançamento' : 'Novo lançamento'}</DialogTitle>
+          <DialogTitle>{lancamento ? 'Editar lançamento' : 'Nova saída'}</DialogTitle>
           <DialogDescription>
-            Registre uma receita ou despesa e mantenha seu caixa em dia.
+            {lancamento
+              ? 'Corrija os dados deste lançamento.'
+              : 'Dinheiro que saiu. O que entra é lançado na página Receitas.'}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-5">
-          <ToggleGroup
-            type="single"
-            value={form.tipo}
-            onValueChange={updateType}
-            className="grid grid-cols-2 rounded-xl bg-secondary p-1"
-          >
-            <ToggleGroupItem
-              value="receita"
-              className="rounded-lg data-[state=on]:bg-success data-[state=on]:text-white"
+          {lancamento && (
+            <ToggleGroup
+              type="single"
+              value={form.tipo}
+              onValueChange={updateType}
+              className="grid grid-cols-2 rounded-xl bg-secondary p-1"
             >
-              Receita
-            </ToggleGroupItem>
-            <ToggleGroupItem
-              value="despesa"
-              className="rounded-lg data-[state=on]:bg-primary data-[state=on]:text-white"
-            >
-              Despesa
-            </ToggleGroupItem>
-          </ToggleGroup>
+              <ToggleGroupItem
+                value="receita"
+                className="rounded-lg data-[state=on]:bg-success data-[state=on]:text-white"
+              >
+                Receita
+              </ToggleGroupItem>
+              <ToggleGroupItem
+                value="despesa"
+                className="rounded-lg data-[state=on]:bg-primary data-[state=on]:text-white"
+              >
+                Despesa
+              </ToggleGroupItem>
+            </ToggleGroup>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="descricao">Descrição</Label>
@@ -302,7 +308,7 @@ export function LancamentoDialog({
             </div>
             <div className="space-y-2">
               <Label>Status</Label>
-              {selectedContaObj?.tipo === 'cartao' ? (
+              {selectedContaObj?.tipo === 'cartao' && form.tipo === 'despesa' ? (
                 <div className="rounded-md border border-border bg-secondary/50 px-3 py-2 text-xs text-muted-foreground">
                   {lancamento?.fatura_paga
                     ? 'Quitado (Fatura paga)'

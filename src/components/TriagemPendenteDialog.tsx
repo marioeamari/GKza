@@ -180,7 +180,7 @@ export function TriagemPendenteDialog({
   const [confirmedDuplicate, setConfirmedDuplicate] = useState(false)
   const [saving, setSaving] = useState(false)
 
-  // Preenchimento inicial a partir do item do Telegram / Open Finance
+  // Preenchimento inicial a partir do item do celular
   useEffect(() => {
     if (!open || !item) return
     setErrors({})
@@ -865,9 +865,7 @@ export function TriagemPendenteDialog({
               <Sparkles className="mr-1 h-3 w-3" />
               {item?.origem_tipo === 'pwa'
                 ? 'Despesa Rápida (Móvel / PWA)'
-                : item?.origem_tipo === 'open_finance' || item?.external_id?.startsWith('pluggy_')
-                  ? `Triagem Open Finance (${item?.banco_nome || 'Banco'})`
-                  : 'Triagem de Comprovante Telegram'}
+                : 'Triagem de Comprovante Telegram'}
             </Badge>
             {item?.contexto_nome && (
               <Badge variant="secondary" className="text-xs">
@@ -913,16 +911,14 @@ export function TriagemPendenteDialog({
           </Alert>
         )}
 
-        {/* Card de Informações extraídas do Telegram ou Open Finance */}
+        {/* Card de Informações extraídas do celular */}
         <div className="rounded-xl border border-border bg-secondary/30 p-3 text-xs space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="flex items-center gap-1 font-bold text-foreground">
               <FileText className="h-3.5 w-3.5 text-primary" />
               {item?.origem_tipo === 'pwa'
                 ? 'Dados Capturados no Celular (PWA)'
-                : item?.origem_tipo === 'open_finance' || item?.external_id?.startsWith('pluggy_')
-                  ? 'Dados Importados do Open Finance'
-                  : 'Dados Coletados pelo Telegram'}
+                : 'Dados Coletados pelo Telegram'}
             </span>
             <span className="text-[11px] text-muted-foreground">
               Recebido:{' '}
@@ -951,9 +947,7 @@ export function TriagemPendenteDialog({
               <strong className="text-foreground">
                 {item?.origem_tipo === 'pwa'
                   ? 'Despesa Rápida (PWA)'
-                  : item?.origem_tipo === 'open_finance' || item?.external_id?.startsWith('pluggy_')
-                    ? `Open Finance (${item?.banco_nome || 'Banco'})`
-                    : item?.telegram_origem || 'Telegram'}
+                  : item?.telegram_origem || 'Telegram'}
               </strong>
             </div>
           </div>

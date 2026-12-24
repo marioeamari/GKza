@@ -10,7 +10,6 @@ import {
   Filter,
   Image as ImageIcon,
   Inbox,
-  Landmark,
   Layers,
   LoaderCircle,
   Receipt,
@@ -38,13 +37,6 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { useAppContext } from '@/contexts/AppContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/hooks/use-toast'
@@ -56,7 +48,6 @@ import pb from '@/lib/pocketbase/client'
 import { cadastrosService } from '@/services/cadastros'
 import { despesasService } from '@/services/despesas'
 import { financeService } from '@/services/finance'
-import { pluggyService } from '@/services/pluggy'
 import { telegramPendentesService } from '@/services/telegramPendentes'
 import type {
   Categoria,
@@ -78,11 +69,6 @@ export default function Pendentes() {
   const [pendentes, setPendentes] = useState<TelegramRegistroPendente[]>([])
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
-  const [filtroTipo, setFiltroTipo] = useState<'all' | 'receita' | 'despesa'>('all')
-  const [filtroOrigem, setFiltroOrigem] = useState<'all' | 'telegram' | 'open_finance' | 'pwa'>(
-    'all',
-  )
-  const [syncingPluggy, setSyncingPluggy] = useState(false)
 
   // Dados auxiliares para o formulário de triagem
   const [contas, setContas] = useState<Conta[]>([])
@@ -99,16 +85,9 @@ export default function Pendentes() {
   const [dialogTriagem, setDialogTriagem] = useState(false)
   const [itemParaDescartar, setItemParaDescartar] = useState<TelegramRegistroPendente | null>(null)
   const [descartando, setDescartando] = useState(false)
-  const [dialogDescartarTudoOF, setDialogDescartarTudoOF] = useState(false)
-  const [descartandoTudoOF, setDescartandoTudoOF] = useState(false)
   const [fotoVisualizar, setFotoVisualizar] = useState<string | null>(null)
 
   const canEdit = can(user?.role, 'writeFinance')
-
-  // Total de pendências do Open Finance aguardando triagem
-  const countOpenFinancePendentes = pendentes.filter(
-    (item) => item.origem_tipo === 'open_finance' && item.status === 'pendente',
-  ).length
 
   const loadPendentes = useCallback(async () => {
     setLoading(true)
@@ -125,26 +104,6 @@ export default function Pendentes() {
       setLoading(false)
     }
   }, [toast])
-
-  const handleSyncOpenFinance = async () => {
-    try {
-      setSyncingPluggy(true)
-      const res = await pluggyService.syncItem()
-      toast({
-        title: 'Sincronização Open Finance realizada!',
-        description: `${res.imported_pendentes} novas transações importadas para triagem (${res.skipped_duplicates} duplicadas ignoradas).`,
-      })
-      await loadPendentes()
-    } catch (err) {
-      toast({
-        variant: 'destructive',
-        title: 'Falha na sincronização Open Finance',
-        description: apiMessage(err),
-      })
-    } finally {
-      setSyncingPluggy(false)
-    }
-  }
 
   useEffect(() => {
     loadPendentes()
@@ -222,45 +181,14 @@ export default function Pendentes() {
     }
   }
 
-  // Descartar todas as transações pendentes de Open Finance
-  const handleConfirmarDescarteTudoOF = async () => {
-    setDescartandoTudoOF(true)
-    try {
-      const total = await telegramPendentesService.descartarTodosOpenFinance()
-      await loadPendentes()
-      toast({
-        title: 'Transações descartadas com sucesso',
-        description: `${total} transações do Open Finance foram marcadas como descartadas.`,
-      })
-    } catch (err) {
-      toast({
-        variant: 'destructive',
-        title: 'Erro ao descartar transações do Open Finance',
-        description: apiMessage(err),
-      })
-    } finally {
-      setDescartandoTudoOF(false)
-      setDialogDescartarTudoOF(false)
-    }
-  }
-
-  // Filtragem local por texto, tipo e origem
+  // Filtragem local por texto
   const filteredPendentes = pendentes.filter((item) => {
-    if (filtroTipo !== 'all' && item.tipo !== filtroTipo) return false
-    if (filtroOrigem !== 'all') {
-      const isOF = item.origem_tipo === 'open_finance' || item.external_id?.startsWith('pluggy_')
-      const isPWA = item.origem_tipo === 'pwa'
-      if (filtroOrigem === 'open_finance' && !isOF) return false
-      if (filtroOrigem === 'pwa' && !isPWA) return false
-      if (filtroOrigem === 'telegram' && (isOF || isPWA)) return false
-    }
     if (!searchTerm.trim()) return true
     const term = searchTerm.toLowerCase()
     return (
       item.descricao?.toLowerCase().includes(term) ||
       item.comprovante_texto?.toLowerCase().includes(term) ||
       item.contexto_nome?.toLowerCase().includes(term) ||
-      item.banco_nome?.toLowerCase().includes(term) ||
       item.expand?.conta?.nome?.toLowerCase().includes(term) ||
       item.expand?.categoria?.nome?.toLowerCase().includes(term)
     )
@@ -269,39 +197,15 @@ export default function Pendentes() {
   return (
     <>
       <PageHeader
-        title="Triagem de Comprovantes & Open Finance"
-        description="Despesas rápidas do celular e transações do Open Finance aguardando definição de destino: Lançamento de Caixa ou Despesa Recorrente."
+        title="Triagem de Despesas"
+        description="Despesas rápidas do celular aguardando você definir o destino."
         action={
           <div className="flex items-center gap-2">
-            {canEdit && countOpenFinancePendentes > 0 && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setDialogDescartarTudoOF(true)}
-                disabled={loading || descartandoTudoOF}
-                className="font-bold text-xs border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                title="Descartar todas as transações importadas via Open Finance"
-              >
-                <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-                Descartar tudo (Open Finance)
-              </Button>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleSyncOpenFinance}
-              disabled={syncingPluggy || loading || descartandoTudoOF}
-              className="font-bold text-xs"
-              title="Buscar transações recentes de bancos conectados"
-            >
-              <Landmark className="mr-1.5 h-3.5 w-3.5 text-primary" />
-              {syncingPluggy ? 'Sincronizando...' : 'Puxar Open Finance'}
-            </Button>
             <Button
               variant="outline"
               size="sm"
               onClick={loadPendentes}
-              disabled={loading || descartandoTudoOF}
+              disabled={loading}
               className="font-bold text-xs"
             >
               <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -320,12 +224,15 @@ export default function Pendentes() {
               Destino flexível definido por você na plataforma
             </h3>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Tanto as despesas rápidas lançadas pelo celular quanto as transações conectadas pelo{' '}
-              <strong className="text-foreground">Open Finance (Pluggy)</strong> entram nesta mesma
-              esteira de triagem. Nada entra direto no caixa: você escolhe se o item vira um{' '}
+              As despesas lançadas pelo celular esperam aqui. Nada entra direto no caixa: você
+              escolhe se o item vira um{' '}
               <strong className="text-foreground">Lançamento de Caixa</strong> (/lancamentos), uma{' '}
               <strong className="text-foreground">Despesa Recorrente</strong> (/despesas) ou{' '}
-              <strong className="text-foreground">Ambos</strong>.
+              <strong className="text-foreground">Ambos</strong>. Receitas do celular ficam em{' '}
+              <Link to="/receitas" className="font-bold text-primary underline">
+                Receitas
+              </Link>
+              .
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -355,35 +262,6 @@ export default function Pendentes() {
             placeholder="Buscar por descrição, texto ou contexto..."
             className="pl-9 bg-white"
           />
-        </div>
-        <div className="flex items-center gap-2">
-          <Select
-            value={filtroOrigem}
-            onValueChange={(v) => setFiltroOrigem(v as 'all' | 'telegram' | 'open_finance' | 'pwa')}
-          >
-            <SelectTrigger className="w-[170px] bg-white">
-              <SelectValue placeholder="Origem" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todas as origens</SelectItem>
-              <SelectItem value="open_finance">🏦 Open Finance</SelectItem>
-              <SelectItem value="pwa">⚡ PWA / Móvel</SelectItem>
-            </SelectContent>
-          </Select>
-
-          <Select
-            value={filtroTipo}
-            onValueChange={(v) => setFiltroTipo(v as 'all' | 'receita' | 'despesa')}
-          >
-            <SelectTrigger className="w-[150px] bg-white">
-              <SelectValue placeholder="Tipo" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos os tipos</SelectItem>
-              <SelectItem value="despesa">🔴 Despesas</SelectItem>
-              <SelectItem value="receita">🟢 Receitas</SelectItem>
-            </SelectContent>
-          </Select>
         </div>
       </div>
 
@@ -420,9 +298,6 @@ export default function Pendentes() {
               ? getFileUrl(item, item.comprovante_foto)
               : item.comprovante_foto_url || ''
 
-            const isOpenFinance =
-              item.origem_tipo === 'open_finance' || item.external_id?.startsWith('pluggy_')
-
             return (
               <div
                 key={item.id}
@@ -446,10 +321,6 @@ export default function Pendentes() {
                         <Eye className="h-4 w-4" />
                       </span>
                     </button>
-                  ) : isOpenFinance ? (
-                    <div className="hidden sm:flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary border border-primary/20">
-                      <Landmark className="h-7 w-7 text-primary" />
-                    </div>
                   ) : (
                     <div className="hidden sm:flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-secondary/60 text-muted-foreground border border-border">
                       <FileText className="h-7 w-7 text-primary/70" />
@@ -477,14 +348,6 @@ export default function Pendentes() {
                           <Sparkles className="mr-1 h-3 w-3" />
                           PWA / Móvel
                         </Badge>
-                      ) : isOpenFinance ? (
-                        <Badge
-                          variant="outline"
-                          className="border-primary/40 bg-primary/10 text-primary font-bold text-xs"
-                        >
-                          <Landmark className="mr-1 h-3 w-3" />
-                          {item.banco_nome || 'Open Finance'}
-                        </Badge>
                       ) : (
                         <Badge
                           variant="outline"
@@ -496,8 +359,7 @@ export default function Pendentes() {
                       )}
 
                       <span className="text-base font-extrabold text-foreground truncate">
-                        {item.descricao ||
-                          (isOpenFinance ? 'Transação Open Finance' : 'Comprovante Telegram')}
+                        {item.descricao || 'Comprovante'}
                       </span>
 
                       {item.contexto_nome && (
@@ -605,33 +467,6 @@ export default function Pendentes() {
         pessoas={pessoas}
         onTriado={loadPendentes}
       />
-
-      {/* Confirmação de Descarte em Lote de Open Finance */}
-      <AlertDialog
-        open={dialogDescartarTudoOF}
-        onOpenChange={(open) => !descartandoTudoOF && setDialogDescartarTudoOF(open)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Descartar todas as transações Open Finance?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Isso descartará {countOpenFinancePendentes} transações importadas via Open Finance.
-              Elas não viram despesas nem lançamentos de caixa.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={descartandoTudoOF}>Voltar</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleConfirmarDescarteTudoOF}
-              disabled={descartandoTudoOF}
-              className="bg-destructive hover:bg-destructive/90"
-            >
-              {descartandoTudoOF && <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />}
-              Sim, descartar tudo ({countOpenFinancePendentes})
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
 
       {/* Confirmação de Descarte Individual */}
       <AlertDialog

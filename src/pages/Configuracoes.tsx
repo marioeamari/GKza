@@ -1,7 +1,6 @@
 import { Building2, CalendarDays, CircleUserRound, Cloud, Coins } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { PageHeader } from '@/components/PageHeader'
-import { OpenFinanceCard } from '@/components/settings/OpenFinanceCard'
 import { GoogleCalendarCard } from '@/components/settings/GoogleCalendarCard'
 import { ImportarProdutosCard } from '@/components/settings/ImportarProdutosCard'
 import { IntegracaoChavesCard } from '@/components/settings/IntegracaoChavesCard'
@@ -25,7 +24,6 @@ export default function Configuracoes() {
         <div className="space-y-5">
           <ProfileSettings />
           <GoogleCalendarCard />
-          <OpenFinanceCard />
           {user?.role === 'admin' && <UserManagement />}
           {user?.role === 'admin' && <ManutencaoProdutosCard />}
           {user?.role === 'admin' && <IntegracaoChavesCard />}

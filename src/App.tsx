@@ -18,6 +18,8 @@ const Despesas = lazy(() => import('@/pages/Despesas'))
 const Empresas = lazy(() => import('@/pages/Empresas'))
 const Fornecedores = lazy(() => import('@/pages/Fornecedores'))
 const Insumos = lazy(() => import('@/pages/Insumos'))
+const Receitas = lazy(() => import('@/pages/Receitas'))
+const EntradaRapida = lazy(() => import('@/pages/EntradaRapida'))
 const Lancamentos = lazy(() => import('@/pages/Lancamentos'))
 const Marketplaces = lazy(() => import('@/pages/Marketplaces'))
 const NotFound = lazy(() => import('@/pages/NotFound'))
@@ -107,6 +109,7 @@ export default function App() {
           <Route path="/app-movel" element={<Navigate to="/m" replace />} />
           <Route path="/lembrete-rapido" element={<LembreteRapidoPage />} />
           <Route path="/despesa-rapida" element={<DespesaRapida />} />
+          <Route path="/entrada-rapida" element={<EntradaRapida />} />
         </Route>
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>
@@ -121,6 +124,7 @@ export default function App() {
             <Route path="/lucro" element={<LucroVendasPage />} />
             <Route path="/lucro/antigo" element={<LucroPage />} />
             <Route path="/dividas" element={<DividasPage />} />
+            <Route path="/receitas" element={<Receitas />} />
             <Route path="/lancamentos" element={<Lancamentos />} />
             <Route path="/contas" element={<Contas />} />
             <Route path="/dizimos" element={<Dizimos />} />

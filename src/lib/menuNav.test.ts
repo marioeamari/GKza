@@ -92,10 +92,12 @@ describe('menuNav — páginas que faltavam na reorganização A+B', () => {
       '/insumos',
       // Etapa 5 (v0.0.411): Códigos do SKU — contagem de 30 para 31.
       '/precificacao/codigos-sku',
+      // 24/12/2026: página Receitas — contagem de 31 para 32.
+      '/receitas',
     ]) {
       expect(rotas).toContain(rota)
     }
-    expect(rotas).toHaveLength(31)
+    expect(rotas).toHaveLength(32)
   })
 })
 

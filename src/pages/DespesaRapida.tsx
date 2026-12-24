@@ -182,6 +182,7 @@ export default function DespesaRapida() {
             .collection<TelegramRegistroPendente>('telegram_registros_pendentes')
             .getList(1, 100, {
               sort: '-created',
+              filter: `tipo = 'despesa'`,
               fields:
                 'id,descricao,conta,created,origem_tipo,comprovante_texto,fornecedor,fornecedor_nome,metodo_pagamento,observacoes,expand',
             })
@@ -251,7 +252,7 @@ export default function DespesaRapida() {
         .collection<TelegramRegistroPendente>('telegram_registros_pendentes')
         .getList(1, 5, {
           sort: '-created',
-          filter: `origem_tipo = 'pwa'`,
+          filter: `origem_tipo = 'pwa' && tipo = 'despesa'`,
           expand: 'conta,fornecedor,metodo_pagamento',
         })
       setUltimosLancamentos(res.items)

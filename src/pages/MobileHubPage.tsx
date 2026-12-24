@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Sparkles,
   Zap,
+  ArrowDownLeft,
   ArrowRight,
   Inbox,
   AlertCircle,
@@ -77,7 +78,7 @@ export default function MobileHubPage() {
           .collection<TelegramRegistroPendente>('telegram_registros_pendentes')
           .getList(1, 100, {
             sort: '-created',
-            filter: `origem_tipo = 'pwa' && status = 'pendente'`,
+            filter: `origem_tipo = 'pwa' && status = 'pendente' && tipo = 'despesa'`,
           })
           .catch(() => ({ items: [] as TelegramRegistroPendente[] })),
       ])
@@ -328,7 +329,7 @@ export default function MobileHubPage() {
             </p>
           </div>
 
-          {/* OS DOIS BOTÕES GRANDES DE ACESSO RÁPIDO */}
+          {/* OS TRÊS BOTÕES GRANDES DE ACESSO RÁPIDO */}
           <div className="grid grid-cols-1 gap-3.5">
             {/* BOTÃO 1: DESPESA RÁPIDA */}
             <Link
@@ -353,7 +354,28 @@ export default function MobileHubPage() {
               <ArrowRight className="h-5 w-5 text-stone-400 group-hover:text-[#DF5830] group-hover:translate-x-0.5 transition shrink-0 ml-2" />
             </Link>
 
-            {/* BOTÃO 2: LEMBRETE RÁPIDO */}
+            {/* BOTÃO 2: ENTRADA RÁPIDA */}
+            <Link
+              to="/entrada-rapida"
+              className="group relative overflow-hidden rounded-2xl border-2 border-success/30 bg-gradient-to-br from-white to-success/10 p-4 shadow-sm hover:border-success hover:shadow-md transition active:scale-[0.99] flex items-center justify-between"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-success text-white shadow-md group-hover:scale-105 transition">
+                  <ArrowDownLeft className="h-7 w-7" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-black text-stone-900 group-hover:text-success transition">
+                    💰 Entrada Rápida
+                  </h3>
+                  <p className="text-xs text-stone-500 font-medium leading-snug mt-0.5">
+                    Saque de canal ou pagamento de cliente que caiu na conta
+                  </p>
+                </div>
+              </div>
+              <ArrowRight className="h-5 w-5 text-stone-400 group-hover:text-success group-hover:translate-x-0.5 transition shrink-0 ml-2" />
+            </Link>
+
+            {/* BOTÃO 3: LEMBRETE RÁPIDO */}
             <Link
               to="/lembrete-rapido"
               className="group relative overflow-hidden rounded-2xl border-2 border-stone-200 bg-gradient-to-br from-white via-stone-50/60 to-stone-100/40 p-4 shadow-sm hover:border-[#DF5830] hover:shadow-md transition active:scale-[0.99] flex items-center justify-between"
@@ -515,7 +537,11 @@ export default function MobileHubPage() {
             </Link>
             <span>•</span>
             <Link to="/pendentes" className="hover:underline">
-              Triagem Financeira
+              Triagem
+            </Link>
+            <span>•</span>
+            <Link to="/receitas" className="hover:underline">
+              Receitas
             </Link>
           </div>
         </footer>
