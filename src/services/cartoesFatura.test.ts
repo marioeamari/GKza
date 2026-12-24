@@ -164,7 +164,7 @@ describe('resumoFaturasCartoes (faixa de cartões)', () => {
       getFullList: vi.fn().mockImplementation(async (opts: any) => {
         chamadas.push(`${nome}: ${opts.filter}`)
         if (nome === 'despesas_ocorrencias') return previstas
-        if (String(opts.filter).startsWith('is_pagamento_fatura = true')) return pagamentos
+        if (String(opts.filter).startsWith('(is_pagamento_fatura = true')) return pagamentos
         return compras
       }),
     })) as any)

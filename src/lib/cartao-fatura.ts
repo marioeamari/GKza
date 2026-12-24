@@ -42,6 +42,8 @@ export interface FaturaCartaoGroup {
   pagamentoLancamentoId?: string
   itens: Lancamento[]
   estadoCiclo?: EstadoCicloFatura
+  /** Pago antes que não coube em nenhuma compra (entra no próximo pagamento). */
+  creditoAnterior?: number
 }
 
 /**

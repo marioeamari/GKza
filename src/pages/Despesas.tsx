@@ -40,7 +40,7 @@ import {
   X,
 } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ModoPagamentoFatura, PagarFaturaDialog } from '@/components/cartao/PagarFaturaDialog'
+import { PagarFaturaDialog } from '@/components/cartao/PagarFaturaDialog'
 import type { FaturaCartaoGroup } from '@/lib/cartao-fatura'
 import { contaAceitaCredito, isMetodoCredito } from '@/services/despesas'
 import { ClientResponseError } from 'pocketbase'
@@ -64,11 +64,15 @@ import {
 } from '@/components/despesas/ProximasDespesasQuadro'
 import {
   baixarComprasDeFaturasFechadas,
+  faturasAntigasEmAberto,
+  quitarComprasDeFaturasPagas,
+  type FaturaAntiga,
+  type FaturaDoCartao,
   cartaoDaOcorrencia,
   resumoFaturasCartoes,
   type ResumoFaturaCartao,
 } from '@/services/cartoesFatura'
-import { nomeMesCompetencia, somarDias } from '@/lib/cartaoSituacao'
+import { faturaJaFechou, nomeMesCompetencia, somarDias } from '@/lib/cartaoSituacao'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -109,7 +113,6 @@ import {
   calcularEstadoCicloFatura,
   calcularFaturaCartao,
   formatarSeloFaturaOcorrencia,
-  itensFaturaDasOcorrencias,
   type EstadoCicloFatura,
 } from '@/lib/cartao-fatura'
 import { can } from '@/lib/permissions'
@@ -359,19 +362,15 @@ function CompromissoAnualRow({
 
             {isCartaoCompromisso ? (
               // Compras no Crédito:
-              // - O vencimento/quitação da fatura aparece como texto secundário discreto (ex.: "Fatura: vence 23/10" ou quitada)
-              isPagaNoMes && ocorrenciaMes?.data_pagamento ? (
-                <span className="text-muted-foreground">
-                  Fatura: quitada ({formatDate(ocorrenciaMes.data_pagamento).slice(0, 5)})
-                </span>
-              ) : ocorrenciaMes?.data_vencimento ? (
+              // - Só o vencimento da fatura; se ela foi paga, quem diz é o quadro da fatura
+              ocorrenciaMes?.data_vencimento ? (
                 <span className="text-muted-foreground">
                   Fatura: vence {formatDate(ocorrenciaMes.data_vencimento).slice(0, 5)}
                 </span>
               ) : !isMesDeRenovacao && ultimaOcorrenciaPaga?.data_pagamento ? (
                 <span className="text-muted-foreground flex items-center gap-1">
                   <CheckCircle2 className="h-3 w-3 inline text-muted-foreground" />
-                  Fatura quitada em {formatDate(ultimaOcorrenciaPaga.data_pagamento).slice(0, 5)}
+                  Última compra em {formatDate(ultimaOcorrenciaPaga.data_pagamento).slice(0, 5)}
                 </span>
               ) : null
             ) : // Demais métodos (débito, Pix, dinheiro, boleto etc.): mantém destaque padrão
@@ -663,8 +662,6 @@ export default function Despesas() {
   const [filterSecao, setFilterSecao] = useState('all') // Seção do painel: 'all' | contaId | 'dinheiro_especie' | 'sem_conta'
   const [faturaToPay, setFaturaToPay] = useState<FaturaCartaoGroup | null>(null)
   const [payFaturaOpen, setPayFaturaOpen] = useState(false)
-  const [modoPagamentoFatura, setModoPagamentoFatura] =
-    useState<ModoPagamentoFatura>('pagamento_completo')
 
   // Filtro de Competência de Apuração: 'vencimento' (padrão) | 'pagamento'
   const [filtroDataCompetencia, setFiltroDataCompetencia] = useState<'vencimento' | 'pagamento'>(
@@ -747,6 +744,7 @@ export default function Despesas() {
 
   // Faixa de cartões (situação da fatura) e confirmação depois de pagar
   const [resumosCartoes, setResumosCartoes] = useState<ResumoFaturaCartao[]>([])
+  const [faturasAntigas, setFaturasAntigas] = useState<FaturaAntiga[]>([])
   const [confirmacaoFatura, setConfirmacaoFatura] = useState<ConfirmacaoPagamentoFatura | null>(
     null,
   )
@@ -826,7 +824,7 @@ export default function Despesas() {
       }
 
       const allPagamentosFatura = await financeService.listLancamentos({
-        filter: `is_pagamento_fatura = true && competencia = '${currentCompetencia}'`,
+        filter: `cartao_fatura_conta != '' && (is_pagamento_fatura = true || tipo = 'receita') && competencia = '${currentCompetencia}'`,
       })
 
       // Pequeno atraso para escalonar antes das consultas secundárias
@@ -1355,19 +1353,22 @@ export default function Despesas() {
   const carregarResumoCartoes = useCallback(async () => {
     if (contas.length === 0) return
     try {
-      const resumos = await resumoFaturasCartoes({ hoje: getLocalDateStr(), contas })
-      setResumosCartoes(
-        resumos.filter(
-          ({ conta }) =>
-            activeContext.isAll ||
-            activeContext.contaIds.includes(conta.id) ||
-            !activeContext.linkedContaIds.includes(conta.id),
-        ),
-      )
+      const hoje = getLocalDateStr()
+      const [resumos, antigas] = await Promise.all([
+        resumoFaturasCartoes({ hoje, contas }),
+        faturasAntigasEmAberto({ hoje, contas }),
+      ])
+      if (can(user?.role, 'writeFinance')) await quitarComprasDeFaturasPagas(resumos)
+      const visivel = ({ conta }: { conta: Conta }) =>
+        activeContext.isAll ||
+        activeContext.contaIds.includes(conta.id) ||
+        !activeContext.linkedContaIds.includes(conta.id)
+      setResumosCartoes(resumos.filter(visivel))
+      setFaturasAntigas(antigas.filter(visivel))
     } catch (err) {
       console.warn('Não foi possível carregar a situação dos cartões:', err)
     }
-  }, [contas, activeContext])
+  }, [contas, activeContext, user?.role])
 
   useEffect(() => {
     if (!hasLoadedOnce || contas.length === 0) return
@@ -1403,27 +1404,27 @@ export default function Despesas() {
     }
   }, [hasLoadedOnce, contas, carregarResumoCartoes, loadData, toast])
 
-  const abrirPagamentoCartao = (r: ResumoFaturaCartao) => {
-    const estado = calcularEstadoCicloFatura({
-      totalFatura: r.fechada.total,
-      pagamentos:
-        r.fechada.pago > 0
-          ? [{ valor: r.fechada.pago, data: r.fechada.ultimoPagamento || undefined }]
-          : [],
-    })
+  // Único lugar que registra pagamento de fatura (Mario, 24/12/2026)
+  const abrirPagamentoCartao = (conta: Conta, fatura: FaturaDoCartao) => {
     setFaturaToPay({
-      id: `${r.conta.id}_${r.fechada.competencia}`,
-      conta: r.conta,
-      competencia: r.fechada.competencia,
-      dataFechamento: r.fechada.ciclo.dataFechamento,
-      dataVencimento: r.fechada.ciclo.dataVencimento,
-      totalFatura: r.fechada.total,
+      id: `${conta.id}_${fatura.competencia}`,
+      conta,
+      competencia: fatura.competencia,
+      dataFechamento: fatura.ciclo.dataFechamento,
+      dataVencimento: fatura.ciclo.dataVencimento,
+      totalFatura: fatura.total,
       paga: false,
-      pagamentoLancamentoId: r.fechada.pagamentoLancamentoId || undefined,
-      itens: r.fechada.itens,
-      estadoCiclo: estado,
+      pagamentoLancamentoId: fatura.pagamentoLancamentoId || undefined,
+      itens: fatura.itens,
+      creditoAnterior: fatura.creditoAnterior,
+      estadoCiclo: calcularEstadoCicloFatura({
+        totalFatura: fatura.total,
+        pagamentos:
+          fatura.pago > 0
+            ? [{ valor: fatura.pago, data: fatura.ultimoPagamento || undefined }]
+            : [],
+      }),
     })
-    setModoPagamentoFatura('pagamento_completo')
     setPayFaturaOpen(true)
   }
 
@@ -1753,6 +1754,8 @@ export default function Despesas() {
       <div className="mb-6">
         <CartoesSituacaoFaixa
           resumos={resumosCartoes}
+          antigas={faturasAntigas}
+          podeRegistrar={can(user?.role, 'writeFinance')}
           onPagar={abrirPagamentoCartao}
           confirmacao={confirmacaoFatura}
           onFecharConfirmacao={() => setConfirmacaoFatura(null)}
@@ -2175,18 +2178,11 @@ export default function Despesas() {
                       (s, o) => s + (o.valor_previsto || 0),
                       0,
                     )
-                    const totalCreditoPago = ocorrenciasCredito
-                      .filter((o) => o.status === 'paga')
-                      .reduce((s, o) => s + (o.valor_pago || o.valor_previsto || 0), 0)
-
                     // Lançamentos de pagamento de fatura associados a esta conta de cartão
                     const pagamentosCartaoConta = pagamentosFatura.filter(
                       (p) =>
                         p.cartao_fatura_conta === conta.id || (p as any).cartao_conta === conta.id,
                     )
-
-                    const ocorrenciasFaturaItens =
-                      ocorrenciasCredito.length > 0 ? ocorrenciasCredito : todasOcorrenciasConta
 
                     const totalBrutoFatura =
                       totalCreditoFatura > 0 ? totalCreditoFatura : totalPrevistoMes
@@ -2195,7 +2191,7 @@ export default function Despesas() {
                       aceitaCredito && cicloFatura && conta.dia_fechamento
                         ? calcularEstadoCicloFatura({
                             totalFatura: totalBrutoFatura,
-                            ocorrencias: ocorrenciasFaturaItens,
+                            // Compra baixada não é fatura paga: só vale pagamento registrado
                             pagamentos: pagamentosCartaoConta,
                           })
                         : null
@@ -2209,17 +2205,9 @@ export default function Despesas() {
                             dataFechamento: cicloFatura.dataFechamento,
                             dataVencimento: cicloFatura.dataVencimento,
                             totalFatura: totalBrutoFatura,
-                            paga: estadoCicloFaturaCalc
-                              ? estadoCicloFaturaCalc.status === 'pago'
-                              : totalBrutoFatura > 0 &&
-                                (totalCreditoPago >= totalCreditoFatura ||
-                                  totalPagoMes >= totalPrevistoMes),
+                            paga: estadoCicloFaturaCalc?.status === 'pago',
                             estadoCiclo: estadoCicloFaturaCalc || undefined,
-                            itens: itensFaturaDasOcorrencias(
-                              ocorrenciasFaturaItens,
-                              conta.id,
-                              currentCompetencia,
-                            ),
+                            itens: [],
                           }
                         : null
 
@@ -2427,58 +2415,6 @@ export default function Despesas() {
                               </div>
                             )}
 
-                            {/* Botão de pagamento de fatura para contas que aceitam crédito (Modo Completo / Parcial) */}
-                            {aceitaCredito &&
-                              faturaGroupRow &&
-                              (() => {
-                                const est = faturaGroupRow.estadoCiclo
-                                const isPago = est?.status === 'pago' || faturaGroupRow.paga
-                                const isParcial = est?.status === 'parcialmente_pago'
-
-                                if (isPago) {
-                                  return (
-                                    <Button
-                                      size="sm"
-                                      variant="outline"
-                                      disabled
-                                      className="h-8 gap-1.5 text-xs border-emerald-300 bg-emerald-50 text-emerald-700 opacity-90 cursor-not-allowed"
-                                      title={
-                                        est?.dataUltimoPagamento
-                                          ? `Fatura já quitada em ${formatDate(est.dataUltimoPagamento)}`
-                                          : 'Fatura já quitada para este ciclo'
-                                      }
-                                    >
-                                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                                      <span>
-                                        Fatura Paga
-                                        {est?.dataUltimoPagamento
-                                          ? ` (${formatDate(est.dataUltimoPagamento)})`
-                                          : ''}
-                                      </span>
-                                    </Button>
-                                  )
-                                }
-
-                                return (
-                                  <PermissionButton
-                                    size="sm"
-                                    variant="default"
-                                    allowed={can(user?.role, 'writeFinance')}
-                                    onClick={() => {
-                                      setFaturaToPay(faturaGroupRow)
-                                      setModoPagamentoFatura('pagamento_completo')
-                                      setPayFaturaOpen(true)
-                                    }}
-                                    className="h-8 gap-1 text-xs bg-primary hover:bg-primary/90 text-white"
-                                  >
-                                    <Receipt className="h-3.5 w-3.5" />
-                                    {isParcial && est
-                                      ? `Pagar restante da fatura (${formatCurrency(est.valorRestante)})`
-                                      : 'Gerar pagamento da fatura'}
-                                  </PermissionButton>
-                                )
-                              })()}
-
                             {/* Botão de ordenação Compra: mais recentes / mais antigas no CABEÇALHO do card da conta */}
                             {aceitaCredito && ocorrenciasCredito.length > 0 && (
                               <Button
@@ -2608,39 +2544,17 @@ export default function Despesas() {
                                             variant="outline"
                                             className="border-primary/30 bg-primary/10 text-primary font-bold text-[11px] py-0.5"
                                           >
-                                            Em aberto
+                                            {!est || est.totalFatura <= 0
+                                              ? 'Sem compras'
+                                              : faturaJaFechou(
+                                                    conta,
+                                                    currentCompetencia,
+                                                    realTodayStr,
+                                                  )
+                                                ? 'Sem pagamento registrado'
+                                                : 'Aberta'}
                                           </Badge>
                                         )}
-
-                                        {faturaGroupRow &&
-                                          (isPago ? (
-                                            <Button
-                                              size="sm"
-                                              variant="ghost"
-                                              disabled
-                                              className="h-7 text-xs font-semibold text-emerald-800 p-0 cursor-not-allowed opacity-80"
-                                              title="Fatura já quitada para este ciclo"
-                                            >
-                                              <CheckCircle2 className="mr-1 h-3.5 w-3.5 text-emerald-600" />{' '}
-                                              Ciclo liquidado
-                                            </Button>
-                                          ) : (
-                                            <Button
-                                              size="sm"
-                                              variant="ghost"
-                                              className="h-7 text-xs font-bold text-primary hover:text-primary/80 p-0"
-                                              onClick={() => {
-                                                setFaturaToPay(faturaGroupRow)
-                                                setModoPagamentoFatura('quitar_ciclo')
-                                                setPayFaturaOpen(true)
-                                              }}
-                                            >
-                                              <Receipt className="mr-1 h-3.5 w-3.5" />
-                                              {isParcial && est
-                                                ? `Quitar restante (${formatCurrency(est.valorRestante)})`
-                                                : 'Quitar ciclo atual'}
-                                            </Button>
-                                          ))}
                                       </div>
                                     </div>
 
@@ -3107,15 +3021,13 @@ export default function Despesas() {
         fatura={faturaToPay}
         contas={contas}
         categorias={categorias}
-        modo={modoPagamentoFatura}
         onSuccess={(info) => {
           if (info && faturaToPay) {
             setConfirmacaoFatura({
               cartaoNome: faturaToPay.conta.nome,
               mes: nomeMesCompetencia(faturaToPay.competencia),
               valor: info.valor,
-              contaPagadoraNome:
-                contasPorId.get(info.contaPagadoraId)?.nome || 'conta pagadora',
+              contaPagadoraNome: contasPorId.get(info.contaPagadoraId)?.nome || 'conta pagadora',
               data: info.data,
               parcial: info.parcial,
               restante: info.restante,
@@ -3605,12 +3517,8 @@ function OcorrenciaRow({
             )}
             {isCartao ? (
               // Compras no Crédito:
-              // - O vencimento da fatura aparece como texto secundário discreto (ex.: "Fatura: vence 23/10") ou quitada se paga
-              isPaga && ocorrencia.data_pagamento ? (
-                <span className="text-muted-foreground">
-                  Fatura: quitada ({formatDate(ocorrencia.data_pagamento).slice(0, 5)})
-                </span>
-              ) : ocorrencia.data_vencimento ? (
+              // - Só o vencimento da fatura; se ela foi paga, quem diz é o quadro da fatura
+              ocorrencia.data_vencimento ? (
                 <span className="text-muted-foreground">
                   Fatura: vence {formatDate(ocorrencia.data_vencimento).slice(0, 5)}
                 </span>

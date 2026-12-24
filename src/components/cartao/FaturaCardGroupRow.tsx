@@ -3,8 +3,6 @@ import {
   ChevronDown,
   ChevronRight,
   CreditCard,
-  CheckCircle2,
-  Undo2,
   Calendar,
   FileText,
   Link2,
@@ -38,8 +36,6 @@ interface FaturaCardGroupRowProps {
   fatura: FaturaCartaoGroup
   canWrite: boolean
   canDelete: boolean
-  onPagarFatura: (fatura: FaturaCartaoGroup) => void
-  onEstornarFatura: (fatura: FaturaCartaoGroup) => void
   onEditItem: (item: Lancamento) => void
   onDeleteItem: (item: Lancamento) => void
 }
@@ -48,8 +44,6 @@ export function FaturaCardGroupRow({
   fatura,
   canWrite,
   canDelete,
-  onPagarFatura,
-  onEstornarFatura,
   onEditItem,
   onDeleteItem,
 }: FaturaCardGroupRowProps) {
@@ -91,18 +85,6 @@ export function FaturaCardGroupRow({
               <span className="text-sm font-extrabold text-foreground truncate">
                 {tituloFatura}
               </span>
-              {fatura.paga ? (
-                <Badge className="bg-success/15 text-success border-success/30 text-[10px] font-bold">
-                  <CheckCircle2 className="mr-1 h-3 w-3" /> Fatura Paga
-                </Badge>
-              ) : (
-                <Badge
-                  variant="outline"
-                  className="border-amber-400 bg-amber-50 text-amber-700 text-[10px] font-bold"
-                >
-                  Fatura Aberta / Pendente
-                </Badge>
-              )}
               {fatura.conta.bandeira && (
                 <Badge variant="outline" className="text-[10px]">
                   {fatura.conta.bandeira}
@@ -143,7 +125,7 @@ export function FaturaCardGroupRow({
         {/* Total e Ações da Fatura */}
         <div className="flex items-center justify-between sm:justify-end gap-3 border-t sm:border-0 pt-2 sm:pt-0">
           <div className="text-right">
-            <p className="micro-label">Total da fatura</p>
+            <p className="micro-label">Compras listadas</p>
             <p
               className={`text-base font-extrabold tabular-nums ${
                 fatura.paga ? 'text-success' : 'text-primary'
@@ -151,33 +133,6 @@ export function FaturaCardGroupRow({
             >
               − {formatCurrency(fatura.totalFatura)}
             </p>
-          </div>
-
-          <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-            {canWrite && (
-              <>
-                {fatura.paga ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="h-8 text-xs text-muted-foreground hover:text-foreground"
-                    onClick={() => onEstornarFatura(fatura)}
-                    title="Desfazer pagamento da fatura (estorna o dinheiro pro caixa)"
-                  >
-                    <Undo2 className="mr-1 h-3.5 w-3.5" /> Desfazer baixa
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    className="h-8 bg-primary hover:bg-primary/90 text-xs font-bold text-white shadow-xs"
-                    onClick={() => onPagarFatura(fatura)}
-                    title="Dar baixa na fatura inteira debitando de uma conta corrente"
-                  >
-                    <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Pagar fatura
-                  </Button>
-                )}
-              </>
-            )}
           </div>
         </div>
       </div>

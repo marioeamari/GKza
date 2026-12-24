@@ -29,7 +29,7 @@ import {
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { DashboardFaturasCard } from '@/components/cartao/DashboardFaturasCard'
-import { PagarFaturaDialog } from '@/components/cartao/PagarFaturaDialog'
+import { ehCompraDaFatura } from '@/lib/faturas'
 import { LancamentoDialog } from '@/components/LancamentoDialog'
 import { LoadingState } from '@/components/LoadingState'
 import { PageHeader } from '@/components/PageHeader'
@@ -185,8 +185,6 @@ export default function Dashboard() {
 
   // Diálogos
   const [dialogLancamento, setDialogLancamento] = useState(false)
-  const [faturaToPay, setFaturaToPay] = useState<FaturaCartaoGroup | null>(null)
-  const [payFaturaOpen, setPayFaturaOpen] = useState(false)
 
   // Chaves pedidas pelas abas já visitadas (aba ativa incluída) — o hook só
   // busca o que está aqui.
@@ -263,12 +261,13 @@ export default function Dashboard() {
   // Lançamentos efetivos de caixa (não inclui compras pontuais em cartão de crédito
   // se o regime for caixa, pois a movimentação bancária só ocorre no pagamento da fatura)
   const effectiveLancamentos = useMemo(() => {
+    // Competência conta a compra; caixa conta o pagamento da fatura. Nunca os dois.
     if (regime === 'competencia') {
-      return filteredLancamentos
+      return filteredLancamentos.filter((l) => !l.is_pagamento_fatura)
     }
     return filteredLancamentos.filter((item) => {
       const contaObj = item.expand?.conta || contasMap.get(item.conta)
-      if (contaObj?.tipo === 'cartao') {
+      if (contaObj?.tipo === 'cartao' && ehCompraDaFatura(item)) {
         return false
       }
       return true
@@ -371,7 +370,7 @@ export default function Dashboard() {
 
     for (const item of filteredLancamentos) {
       const contaObj = item.expand?.conta || contasMap.get(item.conta)
-      if (contaObj?.tipo === 'cartao') {
+      if (contaObj?.tipo === 'cartao' && ehCompraDaFatura(item)) {
         const ciclo = calcularFaturaCartao(contaObj, item.data)
         const comp = item.competencia || ciclo.competencia
         const groupKey = `${item.conta}_${comp}`
@@ -942,16 +941,7 @@ export default function Dashboard() {
           <ModernIndicadoresTendencia itens={tendencias} />
 
           {/* Faturas de Cartão de Crédito Integradas */}
-          {faturasCartao.length > 0 && (
-            <DashboardFaturasCard
-              faturas={faturasCartao}
-              canWrite={can(user?.role, 'writeFinance')}
-              onPagarFatura={(fat) => {
-                setFaturaToPay(fat)
-                setPayFaturaOpen(true)
-              }}
-            />
-          )}
+          {faturasCartao.length > 0 && <DashboardFaturasCard faturas={faturasCartao} />}
 
           {/* Prévias Rápidas do Fluxo e Atividades */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -1124,7 +1114,7 @@ export default function Dashboard() {
         <TabsContent value="despesas" className="focus:outline-none">
           <React.Suspense fallback={<LoadingState label="Carregando aba..." />}>
             <TabDespesas
-              lancamentos={filteredLancamentos}
+              lancamentos={filteredLancamentos.filter((l) => !l.is_pagamento_fatura)}
               categorias={categorias}
               compromissos={compromissos}
               ocorrencias={ocorrenciasFiltradas}
@@ -1237,15 +1227,6 @@ export default function Dashboard() {
         contas={contas}
         categorias={categorias}
         onSaved={refresh}
-      />
-
-      <PagarFaturaDialog
-        open={payFaturaOpen}
-        onOpenChange={setPayFaturaOpen}
-        fatura={faturaToPay}
-        contas={contas}
-        categorias={categorias}
-        onSuccess={refresh}
       />
     </div>
   )

@@ -92,7 +92,12 @@ export function dataBaixaAutomaticaCredito(params: {
 }
 
 export type TipoSituacaoCartao =
-  'aberta' | 'fechou_hoje' | 'vence_em' | 'vence_hoje' | 'atrasada' | 'paga'
+  | 'aberta'
+  | 'fechou_hoje'
+  | 'vence_em'
+  | 'vence_hoje'
+  | 'atrasada'
+  | 'paga'
 
 export interface SituacaoCartao {
   tipo: TipoSituacaoCartao
@@ -150,7 +155,7 @@ export function situacaoCartao(params: {
     pago: number
     ultimoPagamento?: string | null
   }
-  aberta: { competencia: string; dataFechamento: string; total: number }
+  aberta: { competencia: string; dataFechamento: string; total: number; pago?: number }
 }): SituacaoCartao {
   const hoje = params.hoje.slice(0, 10)
   const f = params.fechada
@@ -225,7 +230,7 @@ export function situacaoCartao(params: {
     tipo: 'aberta',
     tom: 'neutro',
     rotulo: 'Aberta',
-    detalhe: `Fecha ${fmtData(a.dataFechamento)} · ${diasFech <= 0 ? 'hoje' : prazo(diasFech).replace('em ', 'faltam ')}`,
+    detalhe: `Fecha ${fmtData(a.dataFechamento)} · ${diasFech <= 0 ? 'hoje' : prazo(diasFech).replace('em ', 'faltam ')}${(a.pago || 0) > TOLERANCIA ? ` · já pago ${fmtValor(a.pago || 0)}` : ''}`,
     valor: Math.round(a.total * 100) / 100,
     competencia: a.competencia,
     podePagar: false,

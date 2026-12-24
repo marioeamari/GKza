@@ -44,13 +44,13 @@ import { useAppContext } from '@/contexts/AppContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/hooks/use-toast'
 import { FaturaCardGroupRow } from '@/components/cartao/FaturaCardGroupRow'
-import { PagarFaturaDialog } from '@/components/cartao/PagarFaturaDialog'
 import { apiMessage } from '@/lib/api-error'
 import { calcularFaturaCartao, type FaturaCartaoGroup } from '@/lib/cartao-fatura'
 import { escapeFilter, formatCurrency, formatDate, monthParam } from '@/lib/format'
 import { getFileUrl } from '@/lib/pocketbase/files'
 import { can } from '@/lib/permissions'
 import { cadastrosService } from '@/services/cadastros'
+import { ehCompraDaFatura } from '@/lib/faturas'
 import { financeService } from '@/services/finance'
 import type {
   Categoria,
@@ -96,8 +96,6 @@ export default function Lancamentos() {
   const [editing, setEditing] = useState<Lancamento | null>(null)
   const [deleting, setDeleting] = useState<Lancamento | null>(null)
   const [mobileFilters, setMobileFilters] = useState(false)
-  const [faturaToPay, setFaturaToPay] = useState<FaturaCartaoGroup | null>(null)
-  const [payFaturaOpen, setPayFaturaOpen] = useState(false)
   const loaderRef = useRef<HTMLDivElement>(null)
 
   const filter = useMemo(() => {
@@ -239,32 +237,6 @@ export default function Lancamentos() {
     }
   }
 
-  const handlePagarFatura = (fatura: FaturaCartaoGroup) => {
-    setFaturaToPay(fatura)
-    setPayFaturaOpen(true)
-  }
-
-  const handleEstornarFatura = async (fatura: FaturaCartaoGroup) => {
-    try {
-      await financeService.estornarPagamentoFaturaCartao({
-        pagamentoLancamentoId: fatura.pagamentoLancamentoId || '',
-        cartaoContaId: fatura.conta.id,
-        competencia: fatura.competencia,
-      })
-      toast({
-        title: 'Baixa desfeita com sucesso',
-        description: `A fatura voltou para o status pendente e o estorno foi aplicado.`,
-      })
-      loadLancamentos(1)
-    } catch (err) {
-      toast({
-        variant: 'destructive',
-        title: 'Erro ao desfazer baixa',
-        description: apiMessage(err),
-      })
-    }
-  }
-
   // Mapa de contas por ID para consulta rápida
   const contasMap = useMemo(() => new Map(contas.map((c) => [c.id, c])), [contas])
 
@@ -279,7 +251,8 @@ export default function Lancamentos() {
 
     for (const item of records) {
       const contaObj = item.expand?.conta || contasMap.get(item.conta)
-      const isCartao = contaObj?.tipo === 'cartao'
+      // Pix, boleto e pagamento de fatura na conta do cartão são movimento comum
+      const isCartao = contaObj?.tipo === 'cartao' && ehCompraDaFatura(item)
 
       if (isCartao) {
         // Compra no cartão -> calcula ciclo e agrupa por fatura
@@ -466,7 +439,7 @@ export default function Lancamentos() {
                   Faturas de Cartão de Crédito ({faturasGrouped.length})
                 </span>
                 <span className="text-[11px] text-muted-foreground">
-                  Baixa consolidada por ciclo de fechamento
+                  Pagamento: tela Despesas · Histórico: Contas & Cartões
                 </span>
               </div>
               <div className="space-y-3">
@@ -476,8 +449,6 @@ export default function Lancamentos() {
                     fatura={fatura}
                     canWrite={can(user?.role, 'writeFinance')}
                     canDelete={can(user?.role, 'deleteFinance')}
-                    onPagarFatura={handlePagarFatura}
-                    onEstornarFatura={handleEstornarFatura}
                     onEditItem={(item) => {
                       setEditing(item)
                       setDialog(true)
@@ -642,18 +613,6 @@ export default function Lancamentos() {
           </div>
         </div>
       )}
-
-      {/* Diálogo de Baixa de Fatura Inteira */}
-      <PagarFaturaDialog
-        open={payFaturaOpen}
-        onOpenChange={setPayFaturaOpen}
-        fatura={faturaToPay}
-        contas={contas}
-        categorias={categorias}
-        onSuccess={() => {
-          loadLancamentos(1)
-        }}
-      />
 
       {/* Diálogo de criação/edição padrão de lançamentos */}
       <LancamentoDialog

@@ -1759,7 +1759,7 @@ export function DespesaCompromissoDialog({
                                 (selectedConta?.tipo === 'cartao' &&
                                   isMetodoCredito(form.metodo_pagamento, metodosPagamento)) ? (
                                   <span className="text-muted-foreground font-normal">
-                                    (Fatura quitada:{' '}
+                                    (Lançada na fatura:{' '}
                                     {formatDate(ocorrenciaPagaMaisRecente.data_pagamento)})
                                   </span>
                                 ) : (

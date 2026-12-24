@@ -14,15 +14,9 @@ import { formatCurrency, formatDate } from '@/lib/format'
 
 interface DashboardFaturasCardProps {
   faturas: FaturaCartaoGroup[]
-  onPagarFatura?: (fatura: FaturaCartaoGroup) => void
-  canWrite?: boolean
 }
 
-export function DashboardFaturasCard({
-  faturas,
-  onPagarFatura,
-  canWrite,
-}: DashboardFaturasCardProps) {
+export function DashboardFaturasCard({ faturas }: DashboardFaturasCardProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null)
 
   if (!faturas.length) return null
@@ -190,18 +184,6 @@ export function DashboardFaturasCard({
                     )}
                   </Button>
 
-                  {canWrite && !isPago && onPagarFatura && (
-                    <Button
-                      size="sm"
-                      className="h-8 bg-primary hover:bg-primary/90 text-xs font-bold text-white shadow-xs"
-                      onClick={() => onPagarFatura(fatura)}
-                    >
-                      <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
-                      {isParcial
-                        ? `Pagar restante (${formatCurrency(estado.valorRestante)})`
-                        : 'Pagar fatura'}
-                    </Button>
-                  )}
                   {isPago && (
                     <span className="text-[11px] font-semibold text-emerald-800 flex items-center gap-1">
                       <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />

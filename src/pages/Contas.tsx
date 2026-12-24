@@ -19,6 +19,8 @@ import {
 import { EmptyState, LoadingState } from '@/components/LoadingState'
 import { MoneyInput } from '@/components/MoneyInput'
 import { PageHeader } from '@/components/PageHeader'
+import { HistoricoFaturas } from '@/components/cartao/HistoricoFaturas'
+import { saldoDaConta } from '@/lib/faturas'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -223,15 +225,7 @@ export default function Contas() {
   }, [])
   const balances = useMemo(
     () =>
-      Object.fromEntries(
-        contas.map((account) => [
-          account.id,
-          account.saldo_inicial +
-            lancamentos
-              .filter((item) => item.conta === account.id && item.status === 'pago')
-              .reduce((sum, item) => sum + (item.tipo === 'receita' ? item.valor : -item.valor), 0),
-        ]),
-      ),
+      Object.fromEntries(contas.map((account) => [account.id, saldoDaConta(account, lancamentos)])),
     [contas, lancamentos],
   )
   const open = async (account?: Conta) => {
@@ -677,6 +671,7 @@ export default function Contas() {
           )}
         </section>
       )}
+      <HistoricoFaturas podeDesfazer={can(user?.role, 'deleteFinance')} onMudou={load} />
       <Dialog open={dialog} onOpenChange={setDialog}>
         <DialogContent>
           <DialogHeader>

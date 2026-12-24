@@ -23,12 +23,10 @@ import {
 import { useToast } from '@/hooks/use-toast'
 import { apiMessage } from '@/lib/api-error'
 import { calcularEstadoCicloFatura, type FaturaCartaoGroup } from '@/lib/cartao-fatura'
-import { formatCurrency, formatDate } from '@/lib/format'
+import { formatCurrency, formatDate, getLocalDateStr } from '@/lib/format'
 import { financeService } from '@/services/finance'
 import { ContaContextoWarning } from '@/components/ContaContextoWarning'
 import type { Categoria, Conta } from '@/types/domain'
-
-export type ModoPagamentoFatura = 'quitar_ciclo' | 'pagamento_completo'
 
 interface PagarFaturaDialogProps {
   open: boolean
@@ -36,7 +34,6 @@ interface PagarFaturaDialogProps {
   fatura: FaturaCartaoGroup | null
   contas: Conta[]
   categorias: Categoria[]
-  modo?: ModoPagamentoFatura
   /** Recebe o resumo do pagamento para a confirmação na tela (17/12/2026). */
   onSuccess?: (info?: {
     valor: number
@@ -53,7 +50,6 @@ export function PagarFaturaDialog({
   fatura,
   contas,
   categorias,
-  modo = 'pagamento_completo',
   onSuccess,
 }: PagarFaturaDialogProps) {
   const { toast } = useToast()
@@ -63,8 +59,8 @@ export function PagarFaturaDialog({
   const [contaPagadoraId, setContaPagadoraId] = useState<string>('')
   const [categoriaId, setCategoriaId] = useState<string>('')
   const [observacao, setObservacao] = useState<string>('')
-
-  const isQuitarCiclo = modo === 'quitar_ciclo'
+  const [juros, setJuros] = useState<number>(0)
+  const [darPorQuitada, setDarPorQuitada] = useState(false)
 
   const estado = fatura
     ? fatura.estadoCiclo ||
@@ -84,16 +80,17 @@ export function PagarFaturaDialog({
         estado && estado.totalPago > 0 ? estado.valorRestante : fatura.totalFatura
       setValorPago(valorInicial)
       setObservacao('')
+      setJuros(0)
+      setDarPorQuitada(false)
 
       // Sugere a data de vencimento da fatura ou hoje
-      const hoje = new Date().toISOString().slice(0, 10)
+      const hoje = getLocalDateStr()
       const dataSugerida =
         fatura.dataVencimento && fatura.dataVencimento <= hoje ? fatura.dataVencimento : hoje
       setDataPagamento(dataSugerida)
 
-      // Conta pagadora universal: seleciona a primeira conta ativa (qualquer tipo)
-      const contaPadrao = contas.find((c) => c.ativa)?.id || contas[0]?.id || ''
-      setContaPagadoraId(contaPadrao)
+      // Conta em branco de propósito: o Mario escolhe sempre (24/12/2026)
+      setContaPagadoraId('')
 
       // Sugere categoria de despesa relacionada a cartão ou utilitários
       const cat =
@@ -108,13 +105,21 @@ export function PagarFaturaDialog({
         ''
       setCategoriaId(cat)
     }
-  }, [open, fatura, contas, categorias, modo])
+  }, [open, fatura, categorias])
 
   if (!fatura) return null
 
   // Contas pagadoras universais: qualquer conta ativa pode pagar (bancária, caixa, cartão, marketplace)
   const contasPagadoras = contas.filter((c) => c.ativa || c.id === contaPagadoraId)
   const semContasAtivas = contasPagadoras.length === 0
+
+  // O valor pago é o que saiu do banco; os juros são uma parte dele
+  const restanteAtual = estado ? estado.valorRestante : fatura.totalFatura
+  const principal = Math.round((valorPago - juros) * 100) / 100
+  const diferencaValor = Math.round((restanteAtual - principal) * 100) / 100
+  const isPagamentoParcial = diferencaValor > 0.009
+  const isPagamentoMaior = diferencaValor < -0.009
+  const desconto = darPorQuitada && isPagamentoParcial ? diferencaValor : 0
 
   const handlePagar = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -124,18 +129,27 @@ export function PagarFaturaDialog({
         variant: 'destructive',
         title: 'Fatura já liquidada',
         description:
-          'Esta fatura já se encontra liquidada. Para alterar valores, estorne a baixa anterior em Lançamentos.',
+          'Esta fatura já se encontra liquidada. Para alterar, desfaça o pagamento em Contas & Cartões → Histórico de pagamentos.',
       })
       return
     }
 
-    const valorEfetivo = isQuitarCiclo ? valorRestanteSugerido : valorPago
+    const valorEfetivo = valorPago
 
     if (valorEfetivo <= 0) {
       toast({
         variant: 'destructive',
         title: 'Valor inválido',
         description: 'Informe o valor real pago da fatura.',
+      })
+      return
+    }
+
+    if (principal <= 0) {
+      toast({
+        variant: 'destructive',
+        title: 'Juros maiores que o pagamento',
+        description: 'Os juros fazem parte do valor pago e precisam ser menores que ele.',
       })
       return
     }
@@ -167,7 +181,10 @@ export function PagarFaturaDialog({
       await financeService.pagarFaturaCartao({
         cartaoContaId: fatura.conta.id,
         competencia: fatura.competencia,
-        valorPago: valorEfetivo,
+        valorPago: principal,
+        juros,
+        desconto,
+        creditoAnterior: fatura.creditoAnterior,
         dataPagamento,
         contaPagadoraId,
         descricaoFatura,
@@ -182,7 +199,7 @@ export function PagarFaturaDialog({
         itensIds: fatura.itens.map((it) => it.id),
       })
 
-      const novoTotalPago = (estado?.totalPago || 0) + valorEfetivo
+      const novoTotalPago = (estado?.totalPago || 0) + principal + desconto
       const diferenca = Math.max(0, fatura.totalFatura - novoTotalPago)
       const isParcial = diferenca > 0.009
 
@@ -212,12 +229,6 @@ export function PagarFaturaDialog({
     }
   }
 
-  // Diferença do valor que o usuário está digitando em relação ao RESTANTE em aberto
-  const restanteAtual = estado ? estado.valorRestante : fatura.totalFatura
-  const diferencaValor = restanteAtual - valorPago
-  const isPagamentoParcial = !isQuitarCiclo && diferencaValor > 0.009
-  const isPagamentoMaior = !isQuitarCiclo && diferencaValor < -0.009
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
@@ -226,20 +237,14 @@ export function PagarFaturaDialog({
             <CreditCard className="h-5 w-5 text-primary" />
             {isJaQuitada
               ? 'Fatura Liquidada'
-              : isQuitarCiclo
-                ? estado && estado.totalPago > 0
-                  ? 'Quitar restante do ciclo'
-                  : 'Quitar ciclo da fatura'
-                : estado && estado.totalPago > 0
-                  ? 'Pagar restante da fatura'
-                  : 'Gerar pagamento da fatura'}
+              : estado && estado.totalPago > 0
+                ? 'Pagar restante da fatura'
+                : 'Gerar pagamento da fatura'}
           </DialogTitle>
           <DialogDescription>
             {isJaQuitada
               ? 'Esta fatura já está integralmente liquidada no ciclo.'
-              : isQuitarCiclo
-                ? 'Quitação com saída no caixa da conta pagadora pelo valor em aberto do ciclo.'
-                : 'Gere o pagamento total ou parcial da fatura. Pagamentos parciais quitam as compras mais antigas primeiro.'}
+              : 'Gere o pagamento total ou parcial da fatura. Pagamentos parciais quitam as compras mais antigas primeiro.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -270,7 +275,7 @@ export function PagarFaturaDialog({
                 </p>
               )}
               <p className="text-[11px] text-muted-foreground pt-1 border-t border-emerald-200">
-                Para alterar valores, estorne a baixa anterior em Lançamentos.
+                Para alterar, desfaça o pagamento em Contas & Cartões → Histórico de pagamentos.
               </p>
             </div>
 
@@ -322,87 +327,74 @@ export function PagarFaturaDialog({
               </p>
             </div>
 
-            {/* MODO QUITAR CICLO: valor travado no RESTANTE */}
-            {isQuitarCiclo ? (
-              <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs flex items-center justify-between">
-                <div>
-                  <p className="text-muted-foreground text-[11px]">
-                    {estado && estado.totalPago > 0
-                      ? 'Valor restante a quitar'
-                      : 'Valor total a quitar'}
-                  </p>
-                  <p className="text-lg font-extrabold text-primary tabular-nums">
-                    {formatCurrency(valorRestanteSugerido)}
-                  </p>
-                  {estado && estado.totalPago > 0 && (
-                    <p className="text-[10px] text-muted-foreground">
-                      (Total original: {formatCurrency(fatura.totalFatura)} − Pago:{' '}
-                      {formatCurrency(estado.totalPago)})
-                    </p>
+            {/* Valor pago, juros e diferença */}
+            <div className="space-y-2">
+              <div className="flex justify-between items-center">
+                <Label htmlFor="valor-pago-fatura">
+                  {estado && estado.totalPago > 0 ? 'Valor a pagar agora' : 'Valor pago da fatura'}
+                </Label>
+                <div className="flex items-center gap-2 text-[11px]">
+                  {estado && estado.totalPago > 0 && valorPago !== valorRestanteSugerido && (
+                    <button
+                      type="button"
+                      onClick={() => setValorPago(valorRestanteSugerido)}
+                      className="font-semibold text-primary hover:underline"
+                    >
+                      Sugerir restante ({formatCurrency(valorRestanteSugerido)})
+                    </button>
+                  )}
+                  {valorPago !== fatura.totalFatura && (
+                    <button
+                      type="button"
+                      onClick={() => setValorPago(fatura.totalFatura)}
+                      className="font-semibold text-muted-foreground hover:underline"
+                    >
+                      Restaurar total ({formatCurrency(fatura.totalFatura)})
+                    </button>
                   )}
                 </div>
-                <span className="text-[11px] font-semibold text-primary uppercase bg-primary/10 px-2 py-1 rounded-md">
-                  {estado && estado.totalPago > 0 ? 'Quitar Restante' : 'Quitação Total'}
-                </span>
               </div>
-            ) : (
-              /* MODO COMPLETO: valor editável */
-              <div className="space-y-2">
-                <div className="flex justify-between items-center">
-                  <Label htmlFor="valor-pago-fatura">
-                    {estado && estado.totalPago > 0
-                      ? 'Valor a pagar agora'
-                      : 'Valor pago da fatura'}
-                  </Label>
-                  <div className="flex items-center gap-2 text-[11px]">
-                    {estado && estado.totalPago > 0 && valorPago !== valorRestanteSugerido && (
-                      <button
-                        type="button"
-                        onClick={() => setValorPago(valorRestanteSugerido)}
-                        className="font-semibold text-primary hover:underline"
-                      >
-                        Sugerir restante ({formatCurrency(valorRestanteSugerido)})
-                      </button>
-                    )}
-                    {valorPago !== fatura.totalFatura && (
-                      <button
-                        type="button"
-                        onClick={() => setValorPago(fatura.totalFatura)}
-                        className="font-semibold text-muted-foreground hover:underline"
-                      >
-                        Restaurar total ({formatCurrency(fatura.totalFatura)})
-                      </button>
-                    )}
-                  </div>
+              <MoneyInput id="valor-pago-fatura" value={valorPago} onChange={setValorPago} />
+
+              {isPagamentoMaior && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900">
+                  <p>
+                    São <strong>{formatCurrency(-diferencaValor)}</strong> a mais que o valor em
+                    aberto ({formatCurrency(restanteAtual)}).
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setJuros(Math.round((valorPago - restanteAtual) * 100) / 100)}
+                    className="mt-1 font-bold text-primary hover:underline"
+                  >
+                    Registrar a diferença como juros e multa
+                  </button>
                 </div>
-                <MoneyInput id="valor-pago-fatura" value={valorPago} onChange={setValorPago} />
+              )}
 
-                {isPagamentoParcial && (
-                  <div className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900 space-y-0.5">
-                    <p className="font-bold">
-                      Pagamento parcial: restará {formatCurrency(diferencaValor)} em aberto.
-                    </p>
-                    <p className="text-[11px] text-amber-800">
-                      As compras do ciclo serão quitadas em ordem cronológica (mais antigas
-                      primeiro) até esgotar o valor pago.
-                    </p>
-                  </div>
-                )}
+              <Label htmlFor="juros-fatura" className="block pt-1">
+                Juros e multa incluídos no valor (se houver)
+              </Label>
+              <MoneyInput id="juros-fatura" value={juros} onChange={setJuros} />
 
-                {isPagamentoMaior && (
-                  <div className="rounded-lg border border-blue-200 bg-blue-50 p-2.5 text-xs text-blue-900">
-                    <p className="font-semibold">
-                      Valor informado ({formatCurrency(valorPago)}) é maior que o saldo em aberto (
-                      {formatCurrency(restanteAtual)}).
-                    </p>
-                    <p className="text-[11px] text-blue-800">
-                      Todas as compras deste ciclo serão quitadas e a saída total de caixa será
-                      registrada.
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
+              {isPagamentoParcial && principal > 0 && (
+                <div className="space-y-1.5 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900">
+                  <p className="font-bold">
+                    {darPorQuitada
+                      ? `A diferença de ${formatCurrency(diferencaValor)} será registrada como desconto.`
+                      : `Pagamento parcial: faltarão ${formatCurrency(diferencaValor)}.`}
+                  </p>
+                  <label className="flex items-center gap-2 font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={darPorQuitada}
+                      onChange={(e) => setDarPorQuitada(e.target.checked)}
+                    />
+                    Dar a fatura por quitada (o banco cobrou menos)
+                  </label>
+                </div>
+              )}
+            </div>
 
             {/* Data efetiva do pagamento */}
             <div className="space-y-1.5">
@@ -448,38 +440,33 @@ export function PagarFaturaDialog({
               </p>
             </div>
 
-            {/* Campos exclusivos do modo completo: Categoria e Observações */}
-            {!isQuitarCiclo && (
-              <>
-                <div className="space-y-1.5">
-                  <Label>Categoria financeira (opcional)</Label>
-                  <Select value={categoriaId} onValueChange={setCategoriaId}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Selecione uma categoria de despesa" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {categorias
-                        .filter((c) => c.tipo === 'despesa')
-                        .map((c) => (
-                          <SelectItem key={c.id} value={c.id}>
-                            {c.nome}
-                          </SelectItem>
-                        ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+            <div className="space-y-1.5">
+              <Label>Categoria financeira (opcional)</Label>
+              <Select value={categoriaId} onValueChange={setCategoriaId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione uma categoria de despesa" />
+                </SelectTrigger>
+                <SelectContent>
+                  {categorias
+                    .filter((c) => c.tipo === 'despesa')
+                    .map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.nome}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
 
-                <div className="space-y-1.5">
-                  <Label htmlFor="obs-pagamento-fatura">Observação (opcional)</Label>
-                  <Input
-                    id="obs-pagamento-fatura"
-                    placeholder="Ex.: Pago via débito em conta, Pix ou boleto"
-                    value={observacao}
-                    onChange={(e) => setObservacao(e.target.value)}
-                  />
-                </div>
-              </>
-            )}
+            <div className="space-y-1.5">
+              <Label htmlFor="obs-pagamento-fatura">Observação (opcional)</Label>
+              <Input
+                id="obs-pagamento-fatura"
+                placeholder="Ex.: Pago via débito em conta, Pix ou boleto"
+                value={observacao}
+                onChange={(e) => setObservacao(e.target.value)}
+              />
+            </div>
 
             <DialogFooter className="pt-2">
               <Button
@@ -500,11 +487,7 @@ export function PagarFaturaDialog({
                 ) : (
                   <CheckCircle2 className="mr-2 h-4 w-4" />
                 )}
-                {isQuitarCiclo
-                  ? estado && estado.totalPago > 0
-                    ? 'Quitar restante'
-                    : 'Quitar fatura'
-                  : 'Confirmar pagamento da fatura'}
+                Confirmar pagamento da fatura
               </Button>
             </DialogFooter>
           </form>

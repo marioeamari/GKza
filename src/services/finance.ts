@@ -7,19 +7,28 @@ import type { Categoria, Conta, Lancamento } from '@/types/domain'
 const listAll = <T>(collection: string, options?: RecordListOptions) =>
   pb.collection<T>(collection).getFullList({ ...options })
 
+/** Categoria de despesa/receita pelo nome; cria na primeira vez que for usada. */
+async function garantirCategoria(nome: string, tipo: 'despesa' | 'receita', cor: string) {
+  const achadas = await pb.collection<Categoria>('categorias').getList(1, 1, {
+    filter: pb.filter('nome = {:nome} && tipo = {:tipo}', { nome, tipo }),
+  })
+  if (achadas.items[0]) return achadas.items[0].id
+  return (await pb.collection<Categoria>('categorias').create({ nome, tipo, cor })).id
+}
+
 export const financeService = {
   listLancamentos: (options?: RecordListOptions) =>
     listAll<Lancamento>('lancamentos', {
       sort: '-data,-created',
       expand:
-        'conta,categoria,empresa,pessoa,cartao_fatura_conta,despesas_ocorrencias_via_lancamento.compromisso',
+        'conta,categoria,empresa,pessoa,cartao_fatura_conta,despesas_ocorrencias_via_lancamento.compromisso.metodo_pagamento',
       ...options,
     }),
   pageLancamentos: (page: number, perPage = 25, options?: RecordListOptions) =>
     pb.collection<Lancamento>('lancamentos').getList(page, perPage, {
       sort: '-data,-created',
       expand:
-        'conta,categoria,empresa,pessoa,cartao_fatura_conta,despesas_ocorrencias_via_lancamento.compromisso',
+        'conta,categoria,empresa,pessoa,cartao_fatura_conta,despesas_ocorrencias_via_lancamento.compromisso.metodo_pagamento',
       ...options,
     }),
   saveLancamento: (data: Partial<Lancamento> | FormData, id?: string, options?: RecordOptions) =>
@@ -35,7 +44,10 @@ export const financeService = {
    *    ordena cronologicamente (mais antigas primeiro) e quita até esgotar o valor pago.
    *    Caso contrário, quita todos os itensIds fornecidos.
    * 3. Marca os itens quitados com fatura_paga = true, fatura_pagamento_id e status = 'pago'.
-   * 4. Preserva a idempotência HTTP 404: se o item já foi excluído, segue em frente sem falhar.
+   * 4. Juros/multa viram outra saída, na categoria "Juros e multas"; desconto do banco vira
+   *    registro à parte (não mexe em saldo) para a fatura fechar (Mario, 24/12/2026).
+   * 5. Se algo falhar no meio, o pagamento é desfeito para não ficar pela metade.
+   * 6. Preserva a idempotência HTTP 404: se o item já foi excluído, segue em frente sem falhar.
    */
   pagarFaturaCartao: async (params: {
     cartaoContaId: string
@@ -48,7 +60,20 @@ export const financeService = {
     observacoes?: string
     itensIds?: string[]
     itens?: Array<{ id: string; valor?: number; data?: string; created?: string }>
+    /** Pago antes que não coube em nenhuma compra (pagamento parcial anterior). */
+    creditoAnterior?: number
+    /** Juros e multa cobrados além de valorPago. */
+    juros?: number
+    /** Diferença perdoada pelo banco ao dar a fatura por quitada. */
+    desconto?: number
   }) => {
+    const juros = Math.max(0, params.juros || 0)
+    const desconto = Math.max(0, params.desconto || 0)
+    // Categorias antes de gravar qualquer dinheiro: se falhar, nada foi registrado
+    const categoriaJuros =
+      juros > 0 ? await garantirCategoria('Juros e multas', 'despesa', '#B7791F') : ''
+    const categoriaDesconto =
+      desconto > 0 ? await garantirCategoria('Descontos obtidos', 'receita', '#1E6F5C') : ''
     // Determinar os itens a serem quitados
     let itensParaQuitarIds: string[] = []
 
@@ -70,7 +95,7 @@ export const financeService = {
           data: it.data,
           created: it.created,
         })),
-        params.valorPago,
+        params.valorPago + (params.creditoAnterior || 0) + desconto,
       )
       itensParaQuitarIds = fifoRes.itensQuitadosIds
     } else if (params.itensIds && params.itensIds.length > 0) {
@@ -96,30 +121,72 @@ export const financeService = {
       observacoes: obsTexto,
     })
 
-    // 2. Atualizar as compras do cartão quitadas nesta fatura
-    for (const itemId of itensParaQuitarIds) {
-      try {
-        await pb.collection('lancamentos').update(itemId, {
-          fatura_paga: true,
-          fatura_pagamento_id: lancamentoPagamento.id,
-          status: 'pago',
-        })
-      } catch (err: any) {
-        // Idempotência: se o item já foi excluído do banco (HTTP 404), trata como sucesso/ignora
-        // e não interrompe a quitação da fatura nem deixa erro estourar na tela.
-        if (
-          (err instanceof ClientResponseError && err.status === 404) ||
-          err?.status === 404 ||
-          err?.response?.status === 404
-        ) {
-          console.info(
-            `Item ${itemId} da fatura já não existe no banco (404) — ignorando como sucesso idempotente.`,
-          )
-          continue
+    try {
+      // 2. Atualizar as compras do cartão quitadas nesta fatura
+      for (const itemId of itensParaQuitarIds) {
+        try {
+          await pb.collection('lancamentos').update(itemId, {
+            fatura_paga: true,
+            fatura_pagamento_id: lancamentoPagamento.id,
+            status: 'pago',
+          })
+        } catch (err: any) {
+          // Idempotência: se o item já foi excluído do banco (HTTP 404), trata como sucesso/ignora
+          // e não interrompe a quitação da fatura nem deixa erro estourar na tela.
+          if (
+            (err instanceof ClientResponseError && err.status === 404) ||
+            err?.status === 404 ||
+            err?.response?.status === 404
+          ) {
+            console.info(
+              `Item ${itemId} da fatura já não existe no banco (404) — ignorando como sucesso idempotente.`,
+            )
+            continue
+          }
+          console.warn(`Erro ao atualizar item ${itemId} da fatura:`, err)
+          throw err
         }
-        console.warn(`Erro ao atualizar item ${itemId} da fatura:`, err)
-        throw err
       }
+
+      // 3. Juros e desconto, ligados a este pagamento (saem juntos ao desfazer)
+      const extra = {
+        data: `${params.dataPagamento} 12:00:00`,
+        status: 'pago',
+        cartao_fatura_conta: params.cartaoContaId,
+        fatura_pagamento_id: lancamentoPagamento.id,
+        competencia: params.competencia,
+      }
+      if (juros > 0) {
+        await pb.collection('lancamentos').create({
+          ...extra,
+          descricao: `Juros e multa: ${params.descricaoFatura}`,
+          valor: juros,
+          tipo: 'despesa',
+          conta: params.contaPagadoraId,
+          categoria: categoriaJuros,
+        })
+      }
+      if (desconto > 0) {
+        await pb.collection('lancamentos').create({
+          ...extra,
+          descricao: `Desconto: ${params.descricaoFatura}`,
+          valor: desconto,
+          tipo: 'receita',
+          conta: params.cartaoContaId,
+          categoria: categoriaDesconto,
+        })
+      }
+    } catch (err) {
+      try {
+        await financeService.estornarPagamentoFaturaCartao({
+          pagamentoLancamentoId: lancamentoPagamento.id,
+          cartaoContaId: params.cartaoContaId,
+          competencia: params.competencia,
+        })
+      } catch (erroAoDesfazer) {
+        console.warn('Não foi possível desfazer o pagamento incompleto:', erroAoDesfazer)
+      }
+      throw err
     }
 
     return lancamentoPagamento
@@ -141,7 +208,7 @@ export const financeService = {
     // Sem id de pagamento (faturas antigas, sem vínculo), desmarca apenas as compras
     // pagas da competência que não têm vínculo com nenhum pagamento.
     const filtro = params.pagamentoLancamentoId
-      ? pb.filter('conta = {:conta} && fatura_pagamento_id = {:pag}', {
+      ? pb.filter("conta = {:conta} && fatura_pagamento_id = {:pag} && cartao_fatura_conta = ''", {
           conta: params.cartaoContaId,
           pag: params.pagamentoLancamentoId,
         })
@@ -170,8 +237,15 @@ export const financeService = {
       }
     }
 
-    // 2. Excluir o lançamento de pagamento se existir
+    // 2. Excluir juros e desconto deste pagamento e, por fim, o próprio pagamento
     if (params.pagamentoLancamentoId) {
+      const extras = await pb.collection<Lancamento>('lancamentos').getFullList({
+        filter: pb.filter(
+          'fatura_pagamento_id = {:pag} && cartao_fatura_conta = {:conta} && is_pagamento_fatura != true',
+          { pag: params.pagamentoLancamentoId, conta: params.cartaoContaId },
+        ),
+      })
+      for (const extra of extras) await pb.collection('lancamentos').delete(extra.id)
       try {
         await pb.collection('lancamentos').delete(params.pagamentoLancamentoId)
       } catch (err) {
