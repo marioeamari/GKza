@@ -16,8 +16,8 @@
 // usuário). Nenhum log imprime dados pessoais ou financeiros.
 //
 // Regras gravadas aqui:
-// - POST /backend/v1/produtos/excluir — corpo { ids: [ids de prec_produtos] },
-//   de 1 a 100 ids. Para CADA id: UM $app.runInTransaction; se qualquer passo
+// - POST /backend/v1/produtos/excluir — corpo { ids: [ids de prec_produtos ou de
+//   produtos] }, de 1 a 100 ids. Para CADA id: UM $app.runInTransaction; se qualquer passo
 //   falha, nada é gravado para aquele id e o erro volta em `erros`.
 //   1. Lê o prec_produtos e tudo que depende dele (precificacoes, matriz,
 //      perfis tributarios, kits como produto_pai, origem em `produtos`).
@@ -152,8 +152,37 @@ routerAdd(
     let excluidos = 0
 
     for (let n = 0; n < ids.length; n++) {
-      const id = ids[n]
+      let id = ids[n]
       try {
+        // A tela Composição manda o id de `produtos`: usa o espelho dele. Sem
+        // espelho (sobra de cadastro), apaga só o composto, também com backup.
+        let composto = null
+        try {
+          $app.findRecordById('prec_produtos', id)
+        } catch (_) {
+          try {
+            composto = $app.findRecordById('produtos', id)
+          } catch (_) {
+            composto = null
+          }
+        }
+        if (composto) {
+          let espelho = null
+          try {
+            espelho = $app.findFirstRecordByFilter('prec_produtos', 'origem_id = {:o}', { o: id })
+          } catch (_) {
+            espelho = null
+          }
+          if (!espelho) {
+            $app.runInTransaction(function (tx) {
+              gravarBackup(tx, 'produtos', composto.id, composto)
+              tx.delete(composto)
+            })
+            excluidos++
+            continue
+          }
+          id = espelho.id
+        }
         $app.runInTransaction(function (tx) {
           // ---------- 1. Ler o produto e tudo que depende dele ----------
           let produto = null
@@ -299,17 +328,16 @@ routerAdd(
                 novos.push(pc[j])
               }
             } else if (typeof pc === 'object') {
-              // mapa { produtoId: config } — remove a chave
+              // mapa { canalId: { produto_id, ... } } (formato antigo:
+              // { produtoId: config }) — remove as chaves deste produto
               const chaves = Object.keys(pc)
+              const restantes = {}
+              let mudouMapa = false
               for (let j = 0; j < chaves.length; j++) {
-                if (String(chaves[j]) === id) {
-                  if (novos === null) novos = {}
-                  for (let k = 0; k < chaves.length; k++) {
-                    if (String(chaves[k]) !== id) novos[chaves[k]] = pc[chaves[k]]
-                  }
-                  break
-                }
+                if (chaves[j] === id || jsonReferenciaProduto(pc[chaves[j]], id)) mudouMapa = true
+                else restantes[chaves[j]] = pc[chaves[j]]
               }
+              if (mudouMapa) novos = restantes
             }
             if (novos === null) continue
             gravarBackup(tx, 'orcamento_itens', item.id, item)
@@ -545,7 +573,7 @@ routerAdd(
         } else if (pc && typeof pc === 'object') {
           const chaves = Object.keys(pc)
           for (let j = 0; j < chaves.length; j++) {
-            if (String(chaves[j]) === id) {
+            if (String(chaves[j]) === id || jsonReferenciaProduto(pc[chaves[j]], id)) {
               afetado = true
               break
             }
