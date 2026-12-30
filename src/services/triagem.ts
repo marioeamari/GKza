@@ -3,6 +3,7 @@ import type { PrecProdutoRecord } from '@/types/precificacao'
 import type {
   TriagemCenarioInput,
   TriagemFontes,
+  TriagemKitItem,
   TriagemMatrizInput,
   TriagemOrcamentoInput,
   TriagemOrcamentoItemInput,
@@ -82,14 +83,19 @@ export async function carregarFontesTriagem(): Promise<FontesTriagem> {
   if (cargaEmAndamento) {
     return cargaEmAndamento
   }
-  cargaEmAndamento = carregarFontesTriagemDoBanco()
+  const carga = carregarFontesTriagemDoBanco()
+  cargaEmAndamento = carga
   try {
-    const dados = await cargaEmAndamento
-    cacheTriagem = { dados, expiraEm: Date.now() + DURACAO_CACHE_MS }
+    const dados = await carga
+    // Só guarda se ninguém invalidou o cache no meio: senão a carga antiga
+    // voltaria a aparecer por 60 s depois de salvar um produto.
+    if (cargaEmAndamento === carga) {
+      cacheTriagem = { dados, expiraEm: Date.now() + DURACAO_CACHE_MS }
+    }
     return dados
   } finally {
     // Terminou (com sucesso ou erro): a próxima chamada decide sozinha.
-    cargaEmAndamento = null
+    if (cargaEmAndamento === carga) cargaEmAndamento = null
   }
 }
 
@@ -113,6 +119,8 @@ async function carregarFontesTriagemDoBanco(): Promise<FontesTriagem> {
               | 'base_origem'
               | 'fornecedor_produto'
               | 'composicao'
+              | 'custo_aquisicao_unitario'
+              | 'qtd_por_kit'
               | 'created'
               | 'updated'
               | 'tema'
@@ -126,7 +134,7 @@ async function carregarFontesTriagemDoBanco(): Promise<FontesTriagem> {
             filter: pb.filter('status != {:v}', { v: 'inativo' }),
             expand: 'fornecedor_produto',
             fields:
-              'id,nome,sku,tipo,categoria,status,imagem,origem_id,base_origem,fornecedor_produto,composicao,created,updated,tema,tipo_produto,curva,fora_padrao,expand.fornecedor_produto.imagem',
+              'id,nome,sku,tipo,categoria,status,imagem,origem_id,base_origem,fornecedor_produto,composicao,custo_aquisicao_unitario,qtd_por_kit,created,updated,tema,tipo_produto,curva,fora_padrao,expand.fornecedor_produto.imagem',
           }),
       ),
       comRetry429(() =>
@@ -169,7 +177,7 @@ async function carregarFontesTriagemDoBanco(): Promise<FontesTriagem> {
         pb.collection('prec_kits').getFullList<{
           id: string
           produto_pai?: string
-          itens?: Array<{ produto_id?: string; qtd?: number }>
+          itens?: TriagemKitItem[]
         }>({ fields: 'id,produto_pai,itens' }),
       ),
     ])
@@ -244,10 +252,7 @@ async function carregarFontesTriagemDoBanco(): Promise<FontesTriagem> {
     })
   }
 
-  const kitPorProdutoPai = new Map<
-    string,
-    { itens?: Array<{ produto_id?: string; qtd?: number }> }
-  >()
+  const kitPorProdutoPai = new Map<string, { itens?: TriagemKitItem[] }>()
   for (const k of kits) {
     if (k.produto_pai) kitPorProdutoPai.set(k.produto_pai, { itens: k.itens })
   }

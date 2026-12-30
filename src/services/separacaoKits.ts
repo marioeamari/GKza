@@ -211,7 +211,8 @@ export const separacaoKitsService = {
     atualizados: number
     inalterados: number
   }> {
-    const { deduzirQuantidadeKit } = await import('@/lib/expedicaoShopeeParser')
+    const { deduzirQuantidadeKit, encontrarProdutoCatalogo } =
+      await import('@/lib/expedicaoShopeeParser')
     const pedidos = await pb.collection('kit_pedidos').getFullList<KitPedido>({
       expand: 'produto_referencia',
     })
@@ -222,7 +223,8 @@ export const separacaoKitsService = {
     for (const pedido of pedidos) {
       const prodRef =
         pedido.expand?.produto_referencia ||
-        catalogoProdutos.find((p) => p.sku === pedido.sku || p.id === pedido.produto_referencia)
+        catalogoProdutos.find((p) => p.id === pedido.produto_referencia) ||
+        encontrarProdutoCatalogo(pedido.sku || '', '', catalogoProdutos)
       const ded = deduzirQuantidadeKit(
         pedido.sku || '',
         pedido.produto_nome,

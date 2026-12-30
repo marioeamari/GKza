@@ -37,7 +37,7 @@ import { FornecedorDialog } from '@/components/cadastros/FornecedorDialog'
 import { calcularCustoBaseProduto, ItemKitConfig } from '@/lib/precificacao/calculo'
 import { formatCurrency } from '@/lib/format'
 import { useToast } from '@/hooks/use-toast'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Skeleton } from '@/components/ui/skeleton'
 import { KitDialog } from '@/components/precificacao/KitDialog'
 import { ComboDialog } from '@/components/precificacao/ComboDialog'
@@ -77,7 +77,9 @@ export default function PrecificacaoProdutos() {
 
   // Filtros de Kits & Combos
   const [filtroCategoria, setFiltroCategoria] = useState<string>('todas')
-  const [buscaTexto, setBuscaTexto] = useState<string>('')
+  // ?sku= vem do "Retomar daqui" da Triagem
+  const [searchParams] = useSearchParams()
+  const [buscaTexto, setBuscaTexto] = useState<string>(searchParams.get('sku') || '')
   // ETAPA 5: filtros do SKU e cadastro de produto com SKU automático.
   const { user } = useAuth()
   const podeCadastrarSku = user?.role === 'admin' || user?.role === 'gestor'
@@ -227,11 +229,11 @@ export default function PrecificacaoProdutos() {
       })
       setProdutoParaExcluir(null)
       carregar()
-    } catch {
+    } catch (err) {
       toast({
         variant: 'destructive',
         title: 'Erro ao excluir',
-        description: 'Não foi possível remover o produto.',
+        description: err instanceof Error ? err.message : 'Não foi possível remover o produto.',
       })
     } finally {
       setDeletando(false)

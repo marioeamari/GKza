@@ -666,6 +666,11 @@ export function calcularCustoBaseProduto(produto: ProdutoCalculoInput): {
           `${item.codigo || 'C'}: ${item.descricao} - Qtd ${item.qtd} x R$ ${item.custo_unitario.toFixed(2)} = R$ ${subtotal.toFixed(2)}`,
         )
       }
+    } else if (Number(produto.custo_aquisicao_unitario) > 0) {
+      // Cadastrada só com o custo (planilha ou Novo produto), sem composição:
+      // vale o custo informado, nunca zero.
+      custo_direto = Number(produto.custo_aquisicao_unitario)
+      detalhes.push(`Custo de fabricação: R$ ${custo_direto.toFixed(2)}`)
     }
     // Regra acordada: perda global só incide quando NENHUMA linha tem perda própria
     // (precedência estrita da linha sobre a global, sem efeito cascata)

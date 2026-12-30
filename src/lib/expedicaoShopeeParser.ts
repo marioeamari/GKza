@@ -123,6 +123,9 @@ export function buildShopeeOrderUrl(orderId: string): string {
   return `https://seller.shopee.com.br/portal/sale/order/list?list_type=1&search=${encodeURIComponent(clean)}`
 }
 
+/** SKU do sistema com modelo: TEMA-TIPO-M07. */
+const SKU_COM_MODELO = /^[A-Z0-9]+-[A-Z0-9]+-M\d{2}$/i
+
 /**
  * Tenta fazer o match de um item contra o catálogo prec_produtos:
  * 1. Match por SKU exato ou normalizado
@@ -145,7 +148,12 @@ export function encontrarProdutoCatalogo(
     // 2. SKU nos skus por canal
     const porCanal = catalogo.find((p) => {
       if (!Array.isArray(p.sku_por_canal)) return false
-      return p.sku_por_canal.some((sc) => normalizarTexto(sc.sku_externo) === skuNorm)
+      // Um apelido pode trazer vários códigos separados por vírgula ou ponto e vírgula.
+      return p.sku_por_canal.some((sc) =>
+        String(sc.sku_externo || '')
+          .split(/[,;]/)
+          .some((c) => normalizarTexto(c) === skuNorm),
+      )
     })
     if (porCanal) return porCanal
   }
@@ -442,7 +450,10 @@ export function deduzirQuantidadeKit(
   // 2. Extração pelo SKU:
   // Padrões como: RMickeyMinnie-20, KIT-MONICA-30, SKU-40, RMickey-20, BLeve-20, KIT30, KIT_50
   const skuLimpo = (sku || '').trim()
-  if (skuLimpo) {
+  // 2.0 SKU do sistema: -Q10 é pacote de 10; -M12 é o MODELO 12, não 12 unidades.
+  const pacote = skuLimpo.match(/-Q(\d{2})$/i)
+  if (pacote) return { quantidade: parseInt(pacote[1], 10) || 1, origem: 'sku' }
+  if (skuLimpo && !SKU_COM_MODELO.test(skuLimpo)) {
     // 2a. Sufixo com hífen ou underscore: -20, _40, -10
     const matchSufixo = skuLimpo.match(/[-_](\d{1,4})$/i)
     if (matchSufixo && matchSufixo[1]) {
@@ -624,7 +635,8 @@ export function casarSkuComTemaEModelo(
   const skuLimpo = (sku || '').trim().toLowerCase()
 
   // 1. Tentar casar exatamente com o código ou nome de um modelo em kit_modelos
-  if (skuLimpo && modelos.length > 0) {
+  // O -M12 do SKU do sistema é o modelo DENTRO do tema do SKU, não o código M12 da expedição.
+  if (skuLimpo && modelos.length > 0 && !SKU_COM_MODELO.test(skuLimpo)) {
     // 1a. Match por código do modelo (ex: M01, R18, S01, P01)
     const modPorCodigo = modelos.find((m) => {
       const c = (m.codigo || '').trim().toLowerCase()

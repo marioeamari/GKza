@@ -7,14 +7,15 @@
 //   produto → sku do produto; senão apelido (sku_por_canal) do próprio canal;
 //             senão apelido de "todos" os canais;
 //   preço   → precificação APROVADA do produto no canal; se houver mais de uma,
-//             a marcada como em_uso (exatamente uma);
+//             a marcada como em_uso (exatamente uma). Se a modalidade em uso
+//             ficou desatualizada, espera a reaprovação dela (ou outra escolha);
 // e CONGELA preço, lucro unitário (resultado.lucro_liquido) e lucro total.
 // Venda "ok" nunca é recalculada. Situações pendentes: canal_desconhecido,
 // sem_vinculo, sem_preco, escolher_modalidade.
 //
 // Recálculo automático das pendentes:
 //   - ao aprovar/alterar uma precificação (produto + canal dela);
-//   - ao alterar os apelidos de um produto (vendas sem vínculo).
+//   - ao cadastrar um produto ou alterar os apelidos dele (vendas sem vínculo).
 //
 // Rotas:
 //   POST /backend/v1/integracao/vendas   — chave no cabeçalho X-Integracao-Chave
@@ -154,15 +155,33 @@ onRecordCreate((e) => {
       rec.set('situacao', 'sem_preco')
       return
     }
-    let escolhida = null
-    if (aprovadas.length === 1) {
-      escolhida = aprovadas[0]
-    } else {
-      const emUso = []
-      for (let i = 0; i < aprovadas.length; i++)
-        if (aprovadas[i].getBool('em_uso')) emUso.push(aprovadas[i])
-      if (emUso.length === 1) escolhida = emUso[0]
+    // A modalidade é fixa por produto no canal: vale a da precificação marcada
+    // "em uso", mesmo que ela tenha ficado desatualizada (custo ou taxa mudou).
+    // Assim a venda nunca passa sozinha para o lucro de outra modalidade.
+    let marcadas = []
+    try {
+      marcadas = app.findRecordsByFilter(
+        'prec_precificacoes',
+        "produto = {:p} && canal = {:c} && em_uso = true && status != 'rascunho'",
+        '',
+        0,
+        0,
+        { p: produto.id, c: canal.id },
+      )
+    } catch (_) {
+      marcadas = []
     }
+    const marcadasAprovadas = marcadas.filter((m) => m.getString('status') === 'aprovada')
+    if (marcadasAprovadas.length > 0) marcadas = marcadasAprovadas
+    const modalidades = marcadas.map((m) => m.getString('modalidade'))
+    const candidatas =
+      marcadas.length > 0
+        ? aprovadas.filter((a) => modalidades.indexOf(a.getString('modalidade')) !== -1)
+        : aprovadas
+    const emUso = candidatas.filter((a) => a.getBool('em_uso'))
+    let escolhida = null
+    if (emUso.length === 1) escolhida = emUso[0]
+    else if (candidatas.length === 1) escolhida = candidatas[0]
     if (!escolhida) {
       rec.set('situacao', 'escolher_modalidade')
       return
@@ -301,15 +320,33 @@ onRecordUpdate((e) => {
       rec.set('situacao', 'sem_preco')
       return
     }
-    let escolhida = null
-    if (aprovadas.length === 1) {
-      escolhida = aprovadas[0]
-    } else {
-      const emUso = []
-      for (let i = 0; i < aprovadas.length; i++)
-        if (aprovadas[i].getBool('em_uso')) emUso.push(aprovadas[i])
-      if (emUso.length === 1) escolhida = emUso[0]
+    // A modalidade é fixa por produto no canal: vale a da precificação marcada
+    // "em uso", mesmo que ela tenha ficado desatualizada (custo ou taxa mudou).
+    // Assim a venda nunca passa sozinha para o lucro de outra modalidade.
+    let marcadas = []
+    try {
+      marcadas = app.findRecordsByFilter(
+        'prec_precificacoes',
+        "produto = {:p} && canal = {:c} && em_uso = true && status != 'rascunho'",
+        '',
+        0,
+        0,
+        { p: produto.id, c: canal.id },
+      )
+    } catch (_) {
+      marcadas = []
     }
+    const marcadasAprovadas = marcadas.filter((m) => m.getString('status') === 'aprovada')
+    if (marcadasAprovadas.length > 0) marcadas = marcadasAprovadas
+    const modalidades = marcadas.map((m) => m.getString('modalidade'))
+    const candidatas =
+      marcadas.length > 0
+        ? aprovadas.filter((a) => modalidades.indexOf(a.getString('modalidade')) !== -1)
+        : aprovadas
+    const emUso = candidatas.filter((a) => a.getBool('em_uso'))
+    let escolhida = null
+    if (emUso.length === 1) escolhida = emUso[0]
+    else if (candidatas.length === 1) escolhida = candidatas[0]
     if (!escolhida) {
       rec.set('situacao', 'escolher_modalidade')
       return
@@ -426,6 +463,34 @@ onRecordAfterUpdateSuccess((e) => {
   ) {
     recalcularPendentes(e.app, "situacao = 'sem_vinculo'", {})
   }
+  e.next()
+}, 'prec_produtos')
+
+// Venda que chegou antes do cadastro: o produto novo já resolve o vínculo.
+onRecordAfterCreateSuccess((e) => {
+  // ---- recálculo de vendas pendentes (cópia idêntica nos callbacks) ----
+  // Regrava as vendas que casam com o filtro e ainda não estão "ok": o hook de
+  // lucro_vendas recalcula cada uma. Devolve quantas ficaram "ok".
+  function recalcularPendentes(app, filtroExtra, params) {
+    let filtro = "situacao != 'ok'"
+    if (filtroExtra) filtro += ' && (' + filtroExtra + ')'
+    let lista = []
+    try {
+      lista = app.findRecordsByFilter('lucro_vendas', filtro, 'data_venda', 5000, 0, params || {})
+    } catch (_) {
+      lista = []
+    }
+    let resolvidas = 0
+    for (let i = 0; i < lista.length; i++) {
+      lista[i].set('calculado_em', new Date().toISOString())
+      app.save(lista[i])
+      if (lista[i].getString('situacao') === 'ok') resolvidas++
+    }
+    return { revisadas: lista.length, resolvidas: resolvidas }
+  }
+  // ---- fim do recálculo ----
+
+  recalcularPendentes(e.app, "situacao = 'sem_vinculo'", {})
   e.next()
 }, 'prec_produtos')
 

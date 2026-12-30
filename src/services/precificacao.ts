@@ -1,4 +1,5 @@
 import pb from '@/lib/pocketbase/client'
+import { excluirProdutos } from '@/services/produtosExcluir'
 import { invalidarCacheTriagem } from '@/services/triagem'
 import {
   PrecCanalModalidadeRecord,
@@ -192,20 +193,12 @@ export const precificacaoService = {
   },
 
   async deleteProduto(id: string): Promise<boolean> {
-    // 1. Se houver prec_kits associado a este produto como produto_pai, removemos explicitamente antes
-    try {
-      const kitRecord = await precificacaoService.getKitByProdutoPai(id)
-      if (kitRecord) {
-        await pb.collection('prec_kits').delete(kitRecord.id)
-      }
-    } catch (err) {
-      console.warn('[precificacaoService] Erro ao limpar kit associado:', err)
-    }
-
-    // 2. Remove o produto em si (seus prec_precificacoes possuem cascadeDelete no PB)
-    const ok = await pb.collection('prec_produtos').delete(id)
+    // Mesma rota da Triagem: backup antes de apagar, limpeza de kits, orçamentos
+    // e grupos, tudo ou nada. O item de base do catálogo é mantido.
+    const res = await excluirProdutos([id], true)
+    if (res.erros.length > 0) throw new Error(res.erros.map((e) => e.mensagem).join('; '))
     invalidarCacheTriagem()
-    return ok
+    return true
   },
 
   getProdutoImageUrl(record: { id: string; imagem?: string }, thumb?: string): string {
@@ -671,6 +664,7 @@ export const precificacaoService = {
     userId: string,
   ): Promise<PrecPrecificacaoRecord> {
     const hoje = new Date().toISOString()
+    let marcados: PrecPrecificacaoRecord[] = []
     // Buscar a precificação sendo aprovada para obter produto, canal e modalidade
     try {
       const atual = await pb
@@ -690,6 +684,16 @@ export const precificacaoService = {
             status: 'desatualizada',
           })
         }
+        // A marca "em uso" (modalidade fixa do produto no canal) passa para o
+        // preço novo da mesma modalidade, também quando o anterior já estava
+        // desatualizado; sem isso as vendas voltavam a pedir a modalidade.
+        marcados = await pb.collection('prec_precificacoes').getFullList<PrecPrecificacaoRecord>({
+          filter: pb.filter(
+            'id != {:id} && produto = {:p} && canal = {:c} && modalidade = {:m} && em_uso = true',
+            { id: cenarioId, p: atual.produto, c: atual.canal, m: atual.modalidade || '' },
+          ),
+          fields: 'id',
+        })
       }
     } catch (e) {
       console.warn('Erro ao verificar outros aprovados anteriores:', e)
@@ -702,7 +706,13 @@ export const precificacaoService = {
         preco_aprovado: preco,
         aprovado_por: userId,
         aprovado_em: hoje,
+        ...(marcados.length > 0 ? { em_uso: true } : {}),
       })
+    // Só depois de o preço novo estar marcado: cada gravação recalcula as vendas
+    // pendentes, e sem nenhuma marca elas cairiam em outra modalidade.
+    for (const m of marcados) {
+      await pb.collection('prec_precificacoes').update(m.id, { em_uso: false })
+    }
     invalidarCacheTriagem()
     return salvo
   },

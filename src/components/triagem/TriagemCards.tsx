@@ -356,21 +356,25 @@ export function TriagemCardProduto({
 /** URL da tela certa para retomar a etapa pendente do produto. */
 export function destinoRetomar(avaliacao: TriagemAvaliacao): string | undefined {
   const chave = ETAPAS_TRIAGEM[avaliacao.parouNaEtapaNumero - 1]
-  const id = avaliacao.produto.id
-  const sku = avaliacao.produto.sku
+  const sku = encodeURIComponent(avaliacao.produto.sku)
+  const ehKit = avaliacao.produto.tipo === 'kit' || avaliacao.produto.tipo === 'combo'
   switch (chave) {
     case 'base':
     case 'composicao':
-      // aba 'compostos' da Composição de Produtos (aba=base é a de Insumos)
-      return `/composicao-produtos?produto=${id}`
+      // Kit e combo são editados em Kits & Combos; os demais, na aba
+      // 'compostos' da Composição de Produtos (aba=base é a de Insumos).
+      return ehKit ? `/precificacao/produtos?sku=${sku}` : `/composicao-produtos?sku=${sku}`
     case 'cenario':
-      // Repositório de Cenários (lista com busca por sku)
-      return `/precificacao/aprovados?sku=${encodeURIComponent(sku)}`
+      // Sem nenhum cenário: cria no Comparador. Só rascunho: aprova no repositório.
+      return avaliacao.etapas.cenario.status === 'vermelho'
+        ? `/precificacao/comparar?sku=${sku}`
+        : `/precificacao/aprovados?sku=${sku}`
     case 'aprovado':
-      return `/precificacao/aprovados?sku=${encodeURIComponent(sku)}`
+      // Preço desatualizado (custo ou taxa mudou): recalcula e aprova no Comparador
+      return `/precificacao/comparar?sku=${sku}`
     case 'matriz':
-      // Comparador Lado a Lado (deep-link por sku)
-      return `/precificacao/comparar?sku=${encodeURIComponent(sku)}`
+      // A matriz de canais fica na tela Canais & Taxas (primeira aba)
+      return `/precificacao/canais`
     case 'comercial':
       // Uso comercial = item de orçamento com produto vinculado
       return `/precificacao/orcamentos`

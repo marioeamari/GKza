@@ -136,10 +136,40 @@ routerAdd(
       return achado
     }
 
+    // Apelido já usado por outro produto (mesma regra do vínculo no Lucro):
+    // código repetido faria a venda cair no produto errado.
+    function donoDoApelido(apelido) {
+      const alvo = apelido.toLowerCase()
+      let candidatos = []
+      try {
+        candidatos = $app.findRecordsByFilter('prec_produtos', 'sku_por_canal ~ {:s}', '', 200, 0, {
+          s: apelido,
+        })
+      } catch (_) {
+        candidatos = []
+      }
+      for (let i = 0; i < candidatos.length; i++) {
+        let lista = []
+        try {
+          lista = JSON.parse(candidatos[i].getString('sku_por_canal') || '[]') || []
+        } catch (_) {
+          lista = []
+        }
+        for (let k = 0; k < lista.length; k++) {
+          const codigos = String((lista[k] || {}).sku_externo || '').split(/[,;]/)
+          for (let j = 0; j < codigos.length; j++) {
+            if (texto(codigos[j]).toLowerCase() === alvo) return candidatos[i].getString('sku')
+          }
+        }
+      }
+      return ''
+    }
+
     // ---------- validação de todas as linhas ----------
     const planos = []
     const resultado = []
     const skusNoArquivo = {}
+    const apelidosNoArquivo = {}
     let temErro = false
 
     for (let i = 0; i < linhas.length; i++) {
@@ -325,6 +355,18 @@ routerAdd(
         vistos[a.toLowerCase()] = true
         apelidos.push({ canal: 'todos', sku_externo: a })
       }
+      let erroApelido = ''
+      for (let k = 0; k < apelidos.length && !erroApelido; k++) {
+        const a = apelidos[k].sku_externo
+        const dono = donoDoApelido(a) || apelidosNoArquivo[a.toLowerCase()]
+        if (dono) erroApelido = 'O apelido ' + a + ' já está no produto ' + dono + '.'
+      }
+      if (erroApelido) {
+        falha(erroApelido)
+        continue
+      }
+      for (let k = 0; k < apelidos.length; k++)
+        apelidosNoArquivo[apelidos[k].sku_externo.toLowerCase()] = sku
 
       planos.push({
         numero: numero,
@@ -360,6 +402,22 @@ routerAdd(
         const colKits = txApp.findCollectionByNameOrId('prec_kits')
         for (let i = 0; i < planos.length; i++) {
           const p = planos[i]
+          // Fabricação própria tira o custo da composição: o custo informado
+          // vira uma linha dela (senão a precificação calcularia custo zero).
+          const composicao =
+            p.classificacao === 'fabricacao_propria' && p.custo > 0
+              ? [
+                  {
+                    id: 'C0',
+                    codigo: 'C0',
+                    descricao: 'Custo de fabricação',
+                    qtd: 1,
+                    unidade: 'un',
+                    custo_unitario: p.custo,
+                    categoria_custo: 'insumo',
+                  },
+                ]
+              : []
           const prec = new Record(colPrec)
           prec.set('nome', p.nome)
           prec.set('sku', p.sku)
@@ -370,7 +428,7 @@ routerAdd(
           prec.set('curva', p.curva || '')
           prec.set('fora_padrao', p.foraPadrao)
           prec.set('sku_por_canal', p.apelidos)
-          prec.set('composicao', [])
+          prec.set('composicao', composicao)
           if (p.base) prec.set('base_origem', p.base.id)
 
           if (p.ehKit) {
@@ -400,7 +458,8 @@ routerAdd(
             prod.set('unidade', 'un')
             prod.set('custo_aquisicao', p.custo)
             prod.set('custo_total', p.custo)
-            prod.set('composicao', [])
+            prod.set('composicao', composicao)
+            prod.set('custo_composicao', composicao.length ? p.custo : 0)
             if (p.base) prod.set('base_origem', p.base.id)
             txApp.save(prod)
 

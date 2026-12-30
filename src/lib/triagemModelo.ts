@@ -79,6 +79,8 @@ export interface TriagemProdutoInput {
   created: string
   updated?: string
   composicao?: ItemComposicaoCusto[]
+  custo_aquisicao_unitario?: number
+  qtd_por_kit?: number
   /** ETAPA 5: partes do SKU, usadas só pelos filtros (Tema/Tipo/Origem/Curva). */
   tema?: string
   tipo_produto?: string
@@ -136,7 +138,15 @@ export interface TriagemFontes {
   /** orçamento → cabeçalho (para data e cliente) */
   orcamentosPorId: Map<string, TriagemOrcamentoInput>
   /** produto comercial (kit/combo) → configuração do kit (itens) */
-  kitPorProdutoPai: Map<string, { itens?: Array<{ produto_id?: string; qtd?: number }> }>
+  kitPorProdutoPai: Map<string, { itens?: TriagemKitItem[] }>
+}
+
+/** Item de prec_kits.itens. As telas e a importação gravam `qtd_efetiva`. */
+export interface TriagemKitItem {
+  produto_id?: string
+  nome?: string
+  qtd_efetiva?: number
+  qtd?: number
 }
 
 const NOMES_ETAPA: Record<TriagemEtapaChave, string> = {
@@ -204,9 +214,13 @@ function somaComposicao(comp?: ItemComposicaoCusto[]): number {
 }
 
 /** Soma das quantidades dos itens do kit (prec_kits.itens). */
-function somaKitItens(kit?: { itens?: Array<{ produto_id?: string; qtd?: number }> }): number {
+function somaKitItens(kit?: { itens?: TriagemKitItem[] }): number {
   if (!kit?.itens || kit.itens.length === 0) return 0
-  return kit.itens.reduce((s, it) => s + (Number(it.qtd) || 0), 0)
+  return kit.itens.reduce((s, it) => s + qtdKitItem(it), 0)
+}
+
+function qtdKitItem(it: TriagemKitItem): number {
+  return Number(it.qtd_efetiva ?? it.qtd) || 0
 }
 
 function verde(
@@ -239,39 +253,50 @@ export function avaliarProdutoTriagem(
 ): TriagemAvaliacao {
   const etapas = {} as Record<TriagemEtapaChave, TriagemEtapaAvaliada>
 
-  // ② Base — registro de produto base vinculado a este produto comercial
-  const base = produto.base_origem ? fontes.basePorOrigem.get(produto.base_origem) : undefined
-  etapas.base = base
-    ? etapa('base', 'verde', base.nome || 'Produto base vinculado')
-    : etapa('base', 'vermelho', 'Sem produto base no catálogo')
-
-  // ③ Composição — campo composicao (JSON da migração 0120)
-  const somaComp = somaComposicao(produto.composicao)
-  const kitConfig =
-    produto.tipo === 'kit' || produto.tipo === 'combo'
-      ? fontes.kitPorProdutoPai.get(produto.id)
-      : undefined
+  const ehKit = produto.tipo === 'kit' || produto.tipo === 'combo'
+  const kitConfig = ehKit ? fontes.kitPorProdutoPai.get(produto.id) : undefined
   const somaKit = somaKitItens(kitConfig)
-  if (somaComp > 0) {
-    if (somaKit > 0 && Math.abs(somaKit - somaComp) > 0.0001) {
-      etapas.composicao = etapa(
-        'composicao',
-        'amarelo',
-        `Composição soma ${formatarMoeda(somaComp)} un. e o kit declara ${formatarMoeda(somaKit)} un.`,
-        undefined,
-        {
-          rotulo: `Soma da composição (${formatarMoeda(somaComp)}) ≠ itens do kit (${formatarMoeda(somaKit)})`,
-        },
-      )
-    } else {
-      etapas.composicao = etapa(
-        'composicao',
-        'verde',
-        `${produto.composicao!.length} item(ns) de composição`,
-      )
-    }
+
+  // ② Base — registro de produto base vinculado a este produto comercial.
+  // Kit e combo partem dos próprios itens; fabricação própria não usa base.
+  const base = produto.base_origem ? fontes.basePorOrigem.get(produto.base_origem) : undefined
+  if (base) etapas.base = etapa('base', 'verde', base.nome || 'Produto base vinculado')
+  else if (somaKit > 0) etapas.base = etapa('base', 'verde', 'Formado pelos itens do kit')
+  else if (produto.tipo === 'fabricacao_propria')
+    etapas.base = etapa('base', 'cinza', 'Fabricação própria: não usa produto base')
+  else etapas.base = etapa('base', 'vermelho', 'Sem produto base no catálogo')
+
+  // ③ Composição — de onde sai o custo: itens do kit, linhas da composição ou
+  // o custo de compra. Só fica vermelha quando não há custo nenhum.
+  const somaComp = somaComposicao(produto.composicao)
+  const custoCompra = Number(produto.custo_aquisicao_unitario) || 0
+  const qtdDoKit = produto.tipo === 'kit' ? Number(produto.qtd_por_kit) || 0 : 0
+  if (ehKit && somaKit === 0) {
+    etapas.composicao = etapa('composicao', 'vermelho', 'Kit sem itens')
+  } else if (ehKit && qtdDoKit > 0 && Math.abs(somaKit - qtdDoKit) > 0.0001) {
+    etapas.composicao = etapa(
+      'composicao',
+      'amarelo',
+      `O kit é de ${qtdDoKit} un., mas os itens somam ${somaKit} un.`,
+      undefined,
+      { rotulo: `Quantidade do kit (${qtdDoKit}) ≠ itens do kit (${somaKit})` },
+    )
+  } else if (ehKit) {
+    etapas.composicao = etapa('composicao', 'verde', `${somaKit} un. nos itens do kit`)
+  } else if (somaComp > 0) {
+    etapas.composicao = etapa(
+      'composicao',
+      'verde',
+      `${produto.composicao!.length} item(ns) de composição`,
+    )
+  } else if (custoCompra > 0) {
+    etapas.composicao = etapa(
+      'composicao',
+      'verde',
+      `Custo de compra R$ ${formatarMoeda(custoCompra)}`,
+    )
   } else {
-    etapas.composicao = etapa('composicao', 'vermelho', 'Composição vazia')
+    etapas.composicao = etapa('composicao', 'vermelho', 'Sem custo: composição vazia')
   }
 
   // ④ Cenário + ⑤ Aprovado — prec_precificacoes
@@ -379,7 +404,7 @@ export function avaliarProdutoTriagem(
       (etapas[chave]?.status === 'cinza' && chave !== 'aprovado'),
   )
   etapas.lucro = anterioresVerdes
-    ? etapa('lucro', 'verde', 'Consolidado no Lucro por Canais')
+    ? etapa('lucro', 'verde', 'Pronto: as vendas entram no Lucro por Canais')
     : etapa(
         'lucro',
         'cinza',
@@ -418,9 +443,14 @@ export function avaliarProdutoTriagem(
     detalheKitComponentes = kitConfig.itens
       .map((it, i) => {
         const pid = it.produto_id || ''
-        const nome = fontes.nomeProdutoPorId?.get(pid) || `Componente ${i + 1}`
+        // O item do kit pode ser um produto ou um item de base do catálogo.
+        const nome =
+          fontes.nomeProdutoPorId?.get(pid) ||
+          fontes.basePorOrigem.get(pid)?.nome ||
+          it.nome ||
+          `Componente ${i + 1}`
         const temUso = (fontes.orcamentoItensPorProduto.get(pid) || []).length > 0
-        return { produto_id: pid, nome, qtd: Number(it.qtd) || 0, temUsoComercial: temUso }
+        return { produto_id: pid, nome, qtd: qtdKitItem(it), temUsoComercial: temUso }
       })
       .sort((a, b) => Number(b.temUsoComercial) - Number(a.temUsoComercial))
   }

@@ -203,7 +203,11 @@ export default function TriagemProdutosPage() {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => void carregar()}
+          onClick={() => {
+            // O botão relê o banco; sem isto devolvia o cache de até 60 s.
+            invalidarCacheTriagem()
+            void carregar()
+          }}
           disabled={carregando}
           aria-label="Recarregar triagem"
         >

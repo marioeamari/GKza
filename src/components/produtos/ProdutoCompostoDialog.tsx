@@ -49,6 +49,29 @@ interface ProdutoCompostoDialogProps {
   readOnly?: boolean
 }
 
+/**
+ * Fabricação própria cadastrada só com o custo (planilha ou Novo produto) abre
+ * com esse custo numa linha da composição, para não ser perdido ao salvar.
+ */
+function composicaoInicial(record: ProdutoCompostoRecord): ItemComposicaoCusto[] {
+  const linhas = record.composicao || []
+  const custo = Number(record.custo_aquisicao) || 0
+  if (linhas.length > 0 || record.classificacao !== 'fabricacao_propria' || custo <= 0) {
+    return linhas
+  }
+  return [
+    {
+      id: 'C0',
+      codigo: 'C0',
+      descricao: 'Custo de fabricação',
+      qtd: 1,
+      custo_unitario: custo,
+      unidade: 'un',
+      categoria_custo: 'insumo',
+    },
+  ]
+}
+
 export function ProdutoCompostoDialog({
   open,
   onOpenChange,
@@ -142,7 +165,7 @@ export function ProdutoCompostoDialog({
         setCustoEmbalagem(record.custo_embalagem || 0)
         setCustoEtiqueta(record.custo_etiqueta || 0)
         setPerdaPctGlobal(record.perda_pct || 0)
-        setComposicao(record.composicao || [])
+        setComposicao(composicaoInicial(record))
         setPesoG(record.peso_g || 0)
         setCompCm(record.dimensao_comprimento_cm || 0)
         setLargCm(record.dimensao_largura_cm || 0)
@@ -315,11 +338,14 @@ export function ProdutoCompostoDialog({
       }
       formData.append('nome', payload.nome ?? '')
       formData.append('classificacao', payload.classificacao ?? 'revenda')
-      if (payload.base_origem) formData.append('base_origem', payload.base_origem)
+      // Vazio também vai: sem o campo o PocketBase manteria a base ou as empresas antigas.
+      formData.append('base_origem', payload.base_origem ?? '')
       formData.append('sku', payload.sku ?? '')
       formData.append('unidade', payload.unidade ?? 'un')
       formData.append('status', payload.status ?? 'ativo')
-      for (const emp of payload.empresas ?? []) formData.append('empresas', emp)
+      for (const emp of payload.empresas?.length ? payload.empresas : ['']) {
+        formData.append('empresas', emp)
+      }
       formData.append('composicao', JSON.stringify(payload.composicao ?? []))
       formData.append('custo_aquisicao', String(payload.custo_aquisicao ?? 0))
       formData.append('custo_embalagem', String(payload.custo_embalagem ?? 0))

@@ -109,6 +109,46 @@ export function calcularCustosProdutoComposto(params: {
   }
 }
 
+/** Motivo legível de uma recusa do servidor ao gravar o espelho em prec_produtos. */
+function motivoFalhaEspelho(e: unknown, sku?: string): string {
+  const resp = (e as { response?: { message?: string; data?: Record<string, any> } })?.response
+  if (resp?.data?.sku?.code === 'validation_not_unique')
+    return `já existe um produto com o SKU ${sku || ''}.`
+  const campos = Object.entries(resp?.data || {})
+    .map(([nome, v]) => (v?.message ? `${nome}: ${v.message}` : ''))
+    .filter(Boolean)
+  return campos.join(' ') || resp?.message || (e as Error)?.message || 'erro desconhecido.'
+}
+
+/** Campos do espelho que mudam o custo: se algum mudar, o preço aprovado fica desatualizado. */
+const CAMPOS_CUSTO_ESPELHO = [
+  'tipo',
+  'custo_aquisicao_unitario',
+  'custo_adicional_embalagem',
+  'custo_etiqueta',
+  'perda_pct',
+  'peso_g',
+  'dimensao_comprimento_cm',
+  'dimensao_largura_cm',
+  'dimensao_altura_cm',
+] as const
+
+function custoDoEspelhoMudou(antes: Record<string, any>, depois: Record<string, any>): boolean {
+  const linhas = (c: unknown) =>
+    JSON.stringify(
+      (Array.isArray(c) ? c : []).map((i: ItemComposicaoCusto) => [
+        i.descricao || '',
+        Number(i.qtd) || 0,
+        Number(i.custo_unitario) || 0,
+        Number(i.perda_pct) || 0,
+      ]),
+    )
+  return (
+    CAMPOS_CUSTO_ESPELHO.some((c) => String(antes[c] || 0) !== String(depois[c] || 0)) ||
+    linhas(antes.composicao) !== linhas(depois.composicao)
+  )
+}
+
 export const produtosBaseService = {
   async list(filtro?: {
     fornecedorId?: string
@@ -210,21 +250,26 @@ export const produtosCompostosService = {
     data: Partial<ProdutoCompostoRecord> | FormData,
     id?: string,
   ): Promise<ProdutoCompostoRecord> {
-    // FormData (com arquivo de imagem) segue direto; JSON passa pelo recálculo de custos
-    const dadosJson = data instanceof FormData ? null : data
+    // Os custos são recalculados aqui nos dois formatos (com ou sem arquivo de imagem)
+    const campo = (nome: string): any =>
+      data instanceof FormData ? data.get(nome) : data[nome as keyof ProdutoCompostoRecord]
+    const composicaoBruta = campo('composicao')
     const custos = calcularCustosProdutoComposto({
-      classificacao: (dadosJson?.classificacao || 'revenda') as ProdutoCompostoClassificacao,
-      custo_aquisicao: dadosJson?.custo_aquisicao,
-      composicao: dadosJson?.composicao,
-      custo_embalagem: dadosJson?.custo_embalagem,
-      custo_etiqueta: dadosJson?.custo_etiqueta,
-      perda_pct: dadosJson?.perda_pct,
+      classificacao: (campo('classificacao') || 'revenda') as ProdutoCompostoClassificacao,
+      custo_aquisicao: Number(campo('custo_aquisicao')) || 0,
+      composicao:
+        typeof composicaoBruta === 'string' ? JSON.parse(composicaoBruta || '[]') : composicaoBruta,
+      custo_embalagem: Number(campo('custo_embalagem')) || 0,
+      custo_etiqueta: Number(campo('custo_etiqueta')) || 0,
+      perda_pct: Number(campo('perda_pct')) || 0,
     })
 
     let recordSalvo: ProdutoCompostoRecord
     if (data instanceof FormData) {
       // Multipart (upload da foto): o RecordService do SDK aceita FormData
       // diretamente em create/update — sem rota manual.
+      data.set('custo_composicao', String(custos.custo_composicao))
+      data.set('custo_total', String(custos.custo_total))
       recordSalvo = id
         ? await pb.collection('produtos').update<ProdutoCompostoRecord>(id, data)
         : await pb.collection('produtos').create<ProdutoCompostoRecord>(data)
@@ -246,7 +291,18 @@ export const produtosCompostosService = {
     try {
       await this.syncComPrecificacao(recordSalvo.id)
     } catch (e) {
-      console.warn('[produtosCompostosService] Aviso ao sincronizar com prec_produtos:', e)
+      // Sem o espelho o produto não existe para a Precificação, a Triagem e o
+      // Lucro: a falha tem de aparecer. No cadastro novo, desfaz o composto.
+      invalidarCacheTriagem()
+      const motivo = motivoFalhaEspelho(e, recordSalvo.sku)
+      if (!id) {
+        await pb
+          .collection('produtos')
+          .delete(recordSalvo.id)
+          .catch(() => undefined)
+        throw new Error(`Produto não cadastrado: ${motivo}`)
+      }
+      throw new Error(`O produto foi salvo aqui, mas não chegou à Precificação: ${motivo}`)
     }
 
     // A Triagem lê prec_produtos/produtos (espelhos) — cache expira ao salvar produto.
@@ -405,16 +461,10 @@ export const produtosCompostosService = {
       status: prod.status || 'ativo',
       composicao: prod.composicao || [],
       origem_id: prod.id,
-      // Foto (file) propagada do produto composto p/ o espelho — a Triagem lê prec_produtos.
-      // IMPORTANTE: `imagem` aqui é o NOME do arquivo (string), não o conteúdo —
-      // o arquivo físico já está anexado ao registro de `produtos`; espelhar o nome
-      // não basta para o PocketBase servir o arquivo do espelho, por isso a Triagem
-      // resolve a URL pela coleção `produtos` (ver urlImagemProdutoTriagem).
-      imagem: prod.imagem || '',
-    }
-
-    if (prod.base_origem) {
-      payload.base_origem = prod.base_origem
+      // A foto fica só em `produtos`: o PocketBase recusa o NOME de um arquivo num
+      // campo de arquivo (e recusava o espelho inteiro). A Triagem já lê a foto de
+      // `produtos` (ver urlImagemProdutoTriagem).
+      base_origem: prod.base_origem || '',
     }
 
     // Se tiver empresa vinculada, preenche a primeira
@@ -436,6 +486,12 @@ export const produtosCompostosService = {
     let precSalvo: any = null
     if (precExistente) {
       precSalvo = await pb.collection('prec_produtos').update(precExistente.id, payload)
+      if (custoDoEspelhoMudou(precExistente, payload)) {
+        const { precificacaoService } = await import('@/services/precificacao')
+        await precificacaoService.marcarPrecificacoesComoDesatualizadas({
+          produtoId: precExistente.id,
+        })
+      }
     } else {
       precSalvo = await pb.collection('prec_produtos').create(payload)
     }

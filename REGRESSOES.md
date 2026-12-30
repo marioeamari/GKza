@@ -133,3 +133,16 @@ que reproduz o bug: falha com o código antigo, passa com a correção).
 
 - Perfil `orcamentos`: só os orçamentos que a própria pessoa criou, canais e tabela do laser (leitura); o servidor recusa o resto. **Coleção nova precisa levar `&& @request.auth.role != 'orcamentos'` em todas as regras.** Migration 0164, hook `perfil_orcamentos.js`. Testes: `pocketbase/tests/perfil-orcamentos.test.ts`, `src/lib/permissions.test.ts`.
 - regressão: Criar usuário dava erro até para o admin desde a migration 0154. Teste: `pocketbase/tests/perfil-orcamentos.test.ts`.
+
+## Caminho do produto, do cadastro ao lucro (30/12/2026)
+
+Testes: `pocketbase/tests/caminho-produto.test.ts` (servidor, com os serviços das telas) e `src/lib/caminho-produto.test.ts`.
+
+- regressão: produto com foto não chegava à Precificação (o espelho era recusado por levar o nome do arquivo) e a tela dizia "salvo". Agora sincroniza, e qualquer falha do espelho aparece como erro.
+- regressão: mudar o custo na Composição não marcava o preço aprovado como desatualizado.
+- regressão: fabricação própria cadastrada só com o custo era precificada com custo zero.
+- regressão: reaprovar o preço perdia a marca "em uso" da modalidade; e, com a modalidade em uso desatualizada, a venda era congelada com o lucro de outra modalidade.
+- regressão: venda que chegava antes do cadastro ficava "sem vínculo" mesmo depois de cadastrar o produto; o mesmo apelido podia ser cadastrado em dois produtos.
+- regressão: excluir pela tela Composição dava "Produto não encontrado"; excluir kit pela Precificação não guardava backup; a exclusão não tirava o vínculo dos orçamentos.
+- regressão: na Triagem, kit, revenda sem composição e fabricação própria nunca saíam de Base/Composição; "Retomar daqui" abria telas erradas; "Recarregar" devolvia dados de até 60 s. O teste "composição só fica amarela…" foi ajustado: comparava embalagens com a quantidade do kit.
+- regressão: na expedição, o modelo do SKU (-M12) era lido como 12 unidades e podia puxar o tema errado.

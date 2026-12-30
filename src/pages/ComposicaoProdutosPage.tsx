@@ -63,7 +63,8 @@ export default function ComposicaoProdutosPage() {
   const [tiposInsumo, setTiposInsumo] = useState<InsumoTipoRecord[]>([])
 
   // Filtros
-  const [busca, setBusca] = useState('')
+  // ?sku= vem do "Retomar daqui" da Triagem
+  const [busca, setBusca] = useState(searchParams.get('sku') || '')
   const [filtroClassificacao, setFiltroClassificacao] = useState<string>('todos')
   const [filtroTipoBase, setFiltroTipoBase] = useState<string>('todos')
   const [filtroCategoriaBase, setFiltroCategoriaBase] = useState<string>('todas')

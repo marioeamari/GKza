@@ -60,7 +60,7 @@ describe('avaliarProdutoTriagem', () => {
     expect(r.parouNaEtapaNumero).toBe(2)
   })
 
-  it('composição só fica amarela quando existe mas não fecha com a soma das quantidades do kit', () => {
+  it('composição do kit só fica amarela quando os itens não fecham com a quantidade do kit', () => {
     const base: TriagemFontes = {
       ...fontesVazias,
       basePorOrigem: new Map([['p1', { id: 'b1' }]]),
@@ -75,19 +75,49 @@ describe('avaliarProdutoTriagem', () => {
     expect(compOk.etapas.composicao.status).toBe('verde')
     expect(compOk.etapas.composicao.dados?.rotulo).toBeUndefined()
 
-    const kitConfig = { itens: [{ produto_id: 'x', qtd: 5 }], custos_adicionais: [] }
-    const compDivergente = avaliarProdutoTriagem(
-      produto({
-        id: 'p1',
-        tipo: 'kit',
-        composicao: [{ descricao: 'Insumo 1', qtd: 2, unidade: 'un', custo_unitario: 1 }],
-      }),
-      { ...base, kitPorProdutoPai: new Map([['p1', kitConfig]]) },
+    // Antes comparava com a soma da composição (embalagem, etiqueta), que nunca
+    // é a quantidade do kit. O que tem de fechar são os itens com qtd_por_kit.
+    const kit = (qtd: number) =>
+      avaliarProdutoTriagem(
+        produto({
+          id: 'p1',
+          tipo: 'kit',
+          qtd_por_kit: 5,
+          composicao: [{ descricao: 'Embalagem', qtd: 1, unidade: 'un', custo_unitario: 1 }],
+        }),
+        {
+          ...base,
+          kitPorProdutoPai: new Map([['p1', { itens: [{ produto_id: 'x', qtd_efetiva: qtd }] }]]),
+        },
+      ).etapas.composicao
+    expect(kit(5).status).toBe('verde')
+    expect(kit(2).status).toBe('amarelo')
+    expect(kit(2).dados?.rotulo).toContain('2')
+    expect(kit(2).dados?.rotulo).toContain('5')
+  })
+
+  it('regressão: produto com custo não fica parado em Base ou Composição (30/12/2026)', () => {
+    const etapas = (p: Partial<TriagemProdutoInput>, f: Partial<TriagemFontes> = {}) =>
+      avaliarProdutoTriagem(produto({ id: 'p1', base_origem: '', ...p }), { ...fontesVazias, ...f })
+        .etapas
+    // revenda: basta o custo de compra
+    expect(etapas({ custo_aquisicao_unitario: 12 }).composicao.status).toBe('verde')
+    expect(etapas({}).composicao.status).toBe('vermelho')
+    // fabricação própria não tem produto base
+    expect(etapas({ tipo: 'fabricacao_propria' }).base.status).toBe('cinza')
+    // kit: os itens fazem o papel de base e composição, e o nome vem do catálogo
+    const f = {
+      basePorOrigem: new Map([['b1', { id: 'b1', nome: 'Toalha Leve' }]]),
+      kitPorProdutoPai: new Map([['p1', { itens: [{ produto_id: 'b1', qtd_efetiva: 10 }] }]]),
+    }
+    const kit = avaliarProdutoTriagem(
+      produto({ id: 'p1', base_origem: '', tipo: 'kit', qtd_por_kit: 10 }),
+      { ...fontesVazias, ...f },
     )
-    const comp = compDivergente.etapas.composicao
-    expect(comp.status).toBe('amarelo')
-    expect(comp.dados?.rotulo).toContain('2')
-    expect(comp.dados?.rotulo).toContain('5')
+    expect(kit.etapas.base.status).toBe('verde')
+    expect(kit.etapas.composicao.status).toBe('verde')
+    expect(kit.detalheKitComponentes?.[0]).toMatchObject({ nome: 'Toalha Leve', qtd: 10 })
+    expect(etapas({ tipo: 'kit' }).composicao.rotulo).toBe('Kit sem itens')
   })
 
   it('cenário só rascunho: Cenário amarelo e Aprovado vermelho (produto aprovado nunca acende vermelho na própria etapa)', () => {

@@ -411,7 +411,7 @@ export function KitDialog({
         custo_adicional_embalagem: calculoTotais.custoEmbalagemEfetivo,
         custo_etiqueta: calculoTotais.custoEtiquetaEfetivo,
         qtd_por_kit: quantidade,
-        perda_pct: perdaPctGlobal > 0 ? perdaPctGlobal : undefined,
+        perda_pct: perdaPctGlobal > 0 ? perdaPctGlobal : 0,
         empresa: itemPrincipalSelecionado?.empresa,
       }
       delete payload.imagem

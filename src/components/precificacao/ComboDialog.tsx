@@ -450,7 +450,7 @@ export function ComboDialog({
         composicao,
         custo_adicional_embalagem: calculoTotais.custoEmbalagemEfetivo,
         custo_etiqueta: calculoTotais.custoEtiquetaEfetivo,
-        perda_pct: perdaPctGlobal > 0 ? perdaPctGlobal : undefined,
+        perda_pct: perdaPctGlobal > 0 ? perdaPctGlobal : 0,
         empresa: '',
       }
       delete payload.imagem
