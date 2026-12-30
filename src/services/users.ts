@@ -6,9 +6,12 @@ export const usersService = {
   update: (id: string, data: FormData | Partial<UserRecord> | Record<string, unknown>) =>
     pb.collection<UserRecord>('users').update(id, data),
   create: (data: { name: string; email: string; password: string; role: Role }) =>
-    pb
-      .collection<UserRecord>('users')
-      .create({ ...data, passwordConfirm: data.password, active: true, verified: true }),
+    pb.collection<UserRecord>('users').create({
+      ...data,
+      passwordConfirm: data.password,
+      active: true,
+      emailVisibility: true,
+    }),
   requestEmailChange: (email: string) => pb.collection('users').requestEmailChange(email),
   confirmEmailChange: (token: string, password: string) =>
     pb.collection('users').confirmEmailChange(token, password),

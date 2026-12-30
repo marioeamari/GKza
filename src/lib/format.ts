@@ -153,4 +153,5 @@ export const roleLabel = (role?: string) =>
     gestor: 'Gestor',
     financeiro: 'Financeiro',
     visualizador: 'Visualizador',
+    orcamentos: 'Orçamentos',
   })[role || ''] || 'Visualizador'

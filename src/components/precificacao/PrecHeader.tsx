@@ -12,6 +12,8 @@ import {
   FileSpreadsheet,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useAuth } from '@/contexts/AuthContext'
+import { soOrcamentos } from '@/lib/permissions'
 
 interface PrecHeaderProps {
   titulo: string
@@ -21,6 +23,7 @@ interface PrecHeaderProps {
 
 export function PrecHeader({ titulo, subtitulo, acoes }: PrecHeaderProps) {
   const location = useLocation()
+  const restrito = soOrcamentos(useAuth().user?.role)
 
   const tabs = [
     { to: '/precificacao', label: 'Visão Geral & Hub', icon: Layers, end: true },
@@ -53,7 +56,12 @@ export function PrecHeader({ titulo, subtitulo, acoes }: PrecHeaderProps) {
       </div>
 
       {/* Navegação Própria do Módulo (visível no desktop; no mobile a raiz possui menu vertical) */}
-      <div className="hidden lg:flex overflow-x-auto border-b border-border/80 scrollbar-none pb-0.5">
+      <div
+        className={cn(
+          'hidden overflow-x-auto border-b border-border/80 scrollbar-none pb-0.5',
+          !restrito && 'lg:flex',
+        )}
+      >
         <nav className="flex space-x-2" aria-label="Abas do módulo de precificação">
           {tabs.map((tab) => {
             const Icon = tab.icon

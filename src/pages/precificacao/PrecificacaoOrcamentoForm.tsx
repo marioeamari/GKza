@@ -61,6 +61,8 @@ import type { ItemComposicaoCusto } from '@/lib/precificacao/calculo'
 import { ItemLaserCampos } from '@/components/laser/ItemLaserCampos'
 import { ConfigLaserDialog } from '@/components/laser/ConfigLaserDialog'
 import { laserService } from '@/services/laser'
+import { useAuth } from '@/contexts/AuthContext'
+import { soOrcamentos } from '@/lib/permissions'
 import {
   aplicarLaserNoItem,
   atualizarValores,
@@ -117,10 +119,22 @@ interface FormItemLinha {
   custo_unitario_interno?: number
 }
 
+const novoItemLaser = (tipo: 'corte' | 'chapa', config: ConfigLaser): FormItemLinha => ({
+  tipo_item: 'personalizado',
+  modelo_nome: '',
+  quantidade: 1,
+  composicao: [],
+  precos_canais: {},
+  fretes_canais: {},
+  produtos_canais: {},
+  laser: novosDadosLaser(tipo, config),
+})
+
 export default function PrecificacaoOrcamentoForm() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const isEdicao = Boolean(id)
+  const restrito = soOrcamentos(useAuth().user?.role)
 
   const [carregando, setCarregando] = useState(true)
   const [salvando, setSalvando] = useState(false)
@@ -196,10 +210,10 @@ export default function PrecificacaoOrcamentoForm() {
         setCarregando(true)
         const [canais, temas, modelos, pessoas, clientes, valoresLaser] = await Promise.all([
           precificacaoService.listCanais(),
-          separacaoKitsService.getTemas(),
-          separacaoKitsService.getModelos(),
-          cadastrosService.listPessoas().catch(() => []),
-          clientesOrcamentoService.listClientes().catch(() => []),
+          restrito ? [] : separacaoKitsService.getTemas(),
+          restrito ? [] : separacaoKitsService.getModelos(),
+          restrito ? [] : cadastrosService.listPessoas().catch(() => []),
+          restrito ? [] : clientesOrcamentoService.listClientes().catch(() => []),
           laserService.getConfig().catch(() => configLaserInicial()),
         ])
 
@@ -216,7 +230,7 @@ export default function PrecificacaoOrcamentoForm() {
         // Carrega produtos aprovados de cada canal
         const mapaAprovados: Record<string, any[]> = {}
         await Promise.all(
-          canaisAtivos.map(async (c) => {
+          (restrito ? [] : canaisAtivos).map(async (c) => {
             const prods = await orcamentosService.listarProdutosAprovadosPorCanal(c.id)
             mapaAprovados[c.id] = prods
           }),
@@ -226,6 +240,12 @@ export default function PrecificacaoOrcamentoForm() {
 
         // Se for novo, pré-seleciona os canais mais comuns (Shopee e Site ou os 2 primeiros)
         if (!isEdicao) {
+          if (restrito) {
+            const site = canaisAtivos.find((c) => c.tipo === 'site_proprio') ?? canaisAtivos[0]
+            setCanaisSelecionadosIds(site ? [site.id] : [])
+            setItens([novoItemLaser('corte', valoresLaser)])
+            return
+          }
           const idsPadrao = canaisAtivos.slice(0, 2).map((c) => c.id)
           setCanaisSelecionadosIds(idsPadrao)
 
@@ -351,7 +371,7 @@ export default function PrecificacaoOrcamentoForm() {
     return () => {
       active = false
     }
-  }, [id, isEdicao])
+  }, [id, isEdicao, restrito])
 
   // Ao selecionar um cliente cadastrado da coleção 'clientes'
   const handleSelecionarCliente = (cId: string) => {
@@ -468,16 +488,7 @@ export default function PrecificacaoOrcamentoForm() {
   }
 
   const handleAdicionarLaser = (tipo: 'corte' | 'chapa') => {
-    const novo: FormItemLinha = {
-      tipo_item: 'personalizado',
-      modelo_nome: '',
-      quantidade: 1,
-      composicao: [],
-      precos_canais: {},
-      fretes_canais: {},
-      produtos_canais: {},
-      laser: novosDadosLaser(tipo, configLaser),
-    }
+    const novo = novoItemLaser(tipo, configLaser)
     setItens((prev) => {
       // o kit de toalhas de exemplo, ainda intocado, dá lugar à peça
       const exemplo =
@@ -1380,35 +1391,37 @@ export default function PrecificacaoOrcamentoForm() {
           </CardDescription>
         </CardHeader>
         <CardContent className="pt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <Label className="text-xs font-semibold">Cliente (Módulo Orçamentos)</Label>
-              <button
-                type="button"
-                onClick={() => setModalClienteAberto(true)}
-                className="text-[11px] font-bold text-primary hover:underline flex items-center gap-0.5"
-              >
-                <Plus className="w-3 h-3" /> Novo
-              </button>
-            </div>
-            <Select value={clienteId || 'none'} onValueChange={handleSelecionarCliente}>
-              <SelectTrigger className="h-9 text-xs">
-                <SelectValue placeholder="Selecione um cliente (PF / PJ)..." />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">-- Digitação Livre / Sem Vínculo --</SelectItem>
-                <SelectItem value="novo" className="text-primary font-bold">
-                  + Cadastrar Novo Cliente Agora...
-                </SelectItem>
-                {clientesDisponiveis.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.nome} {c.tipo === 'pessoa_juridica' ? '(PJ)' : '(PF)'}{' '}
-                    {c.whatsapp ? `• ${c.whatsapp}` : ''}
+          {!restrito && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold">Cliente (Módulo Orçamentos)</Label>
+                <button
+                  type="button"
+                  onClick={() => setModalClienteAberto(true)}
+                  className="text-[11px] font-bold text-primary hover:underline flex items-center gap-0.5"
+                >
+                  <Plus className="w-3 h-3" /> Novo
+                </button>
+              </div>
+              <Select value={clienteId || 'none'} onValueChange={handleSelecionarCliente}>
+                <SelectTrigger className="h-9 text-xs">
+                  <SelectValue placeholder="Selecione um cliente (PF / PJ)..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">-- Digitação Livre / Sem Vínculo --</SelectItem>
+                  <SelectItem value="novo" className="text-primary font-bold">
+                    + Cadastrar Novo Cliente Agora...
                   </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+                  {clientesDisponiveis.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.nome} {c.tipo === 'pessoa_juridica' ? '(PJ)' : '(PF)'}{' '}
+                      {c.whatsapp ? `• ${c.whatsapp}` : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <Label className="text-xs font-semibold">
@@ -1539,11 +1552,13 @@ export default function PrecificacaoOrcamentoForm() {
       </Card>
 
       {/* BLOCO: MONTANTE CONSOLIDADO DO ORÇAMENTO (TEMPO REAL) */}
-      <MontanteOrcamentoPanel
-        montantesPorCanal={montantesPorCanal}
-        totalItensQtd={totalUnidadesGeral}
-        qtdModelos={itens.length}
-      />
+      {!restrito && (
+        <MontanteOrcamentoPanel
+          montantesPorCanal={montantesPorCanal}
+          totalItensQtd={totalUnidadesGeral}
+          qtdModelos={itens.length}
+        />
+      )}
 
       {/* BLOCO 3: ITENS & QUANTIDADES (O ITEM É O PRODUTO QUE O CLIENTE COMPRA; COM COMPOSIÇÃO INTERNA PARA EXPEDIÇÃO) */}
       <Card className="shadow-xs border-border/80">
@@ -1562,15 +1577,17 @@ export default function PrecificacaoOrcamentoForm() {
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              type="button"
-              onClick={() => handleAdicionarItem('cadastrado')}
-              variant="outline"
-              className="text-xs font-bold border-primary/40 text-primary bg-primary/5 hover:bg-primary/10"
-            >
-              <Plus className="w-3.5 h-3.5 mr-1" />+ Novo Item (Produto)
-            </Button>
+            {!restrito && (
+              <Button
+                size="sm"
+                type="button"
+                onClick={() => handleAdicionarItem('cadastrado')}
+                variant="outline"
+                className="text-xs font-bold border-primary/40 text-primary bg-primary/5 hover:bg-primary/10"
+              >
+                <Plus className="w-3.5 h-3.5 mr-1" />+ Novo Item (Produto)
+              </Button>
+            )}
             <Button
               size="sm"
               type="button"
@@ -1580,15 +1597,17 @@ export default function PrecificacaoOrcamentoForm() {
             >
               <Plus className="w-3.5 h-3.5 mr-1" /> Corte a laser
             </Button>
-            <Button
-              size="sm"
-              type="button"
-              onClick={() => handleAdicionarLaser('chapa')}
-              variant="outline"
-              className="text-xs font-bold"
-            >
-              <Plus className="w-3.5 h-3.5 mr-1" /> Chapa decorativa
-            </Button>
+            {!restrito && (
+              <Button
+                size="sm"
+                type="button"
+                onClick={() => handleAdicionarLaser('chapa')}
+                variant="outline"
+                className="text-xs font-bold"
+              >
+                <Plus className="w-3.5 h-3.5 mr-1" /> Chapa decorativa
+              </Button>
+            )}
           </div>
         </CardHeader>
         <CardContent className="pt-4 space-y-6">
@@ -1610,6 +1629,7 @@ export default function PrecificacaoOrcamentoForm() {
                   onImagem={(f) => handleImagemLaser(index, f)}
                   onRemover={() => handleRemoverItem(index)}
                   onAbrirConfig={() => setConfigLaserAberta(true)}
+                  restrito={restrito}
                 />
               )
             }
@@ -2351,7 +2371,7 @@ export default function PrecificacaoOrcamentoForm() {
             )
           })}
 
-          {itens.length === 0 && (
+          {itens.length === 0 && !restrito && (
             <div className="text-center py-8 text-muted-foreground text-xs space-y-2 border-2 border-dashed rounded-xl">
               <p>Nenhum item adicionado ainda neste orçamento.</p>
               <div className="flex items-center justify-center gap-2 pt-1">

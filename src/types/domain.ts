@@ -1,6 +1,6 @@
 import type { RecordModel } from 'pocketbase'
 
-export type Role = 'admin' | 'gestor' | 'financeiro' | 'visualizador'
+export type Role = 'admin' | 'gestor' | 'financeiro' | 'visualizador' | 'orcamentos'
 export type TransactionType = 'receita' | 'despesa'
 export type TransactionStatus = 'pendente' | 'pago'
 export type SaleStatus = 'pendente' | 'paga' | 'repassada'

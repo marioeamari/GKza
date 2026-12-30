@@ -34,6 +34,8 @@ const descriptions: Record<Role, string> = {
   gestor: 'Gerencia financeiro, marketplaces e cadastros.',
   financeiro: 'Opera finanças, vendas e repasses; cadastros somente leitura.',
   visualizador: 'Pode apenas consultar as informações.',
+  orcamentos:
+    'Só faz orçamentos de corte a laser e vê os que criou. Não vê financeiro, clientes nem produtos.',
 }
 export function UserManagement() {
   const { user } = useAuth(),

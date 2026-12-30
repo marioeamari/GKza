@@ -128,3 +128,8 @@ que reproduz o bug: falha com o código antigo, passa com a correção).
 - Conta da peça (peso da chapa, tempo ou metro de corte, extras), leitura de DXF, preço por canal com a margem pedida. Custos ficam em `orcamento_itens_laser`, fora do que o link público lê. Migration 0163. Testes: `src/lib/laser/laser.test.ts`, `pocketbase/tests/orcamento-laser.test.ts`.
 - regressão: o link público do orçamento entregava a receita de custo e o vínculo dos produtos a quem abrisse sem login. Correção: hook `orcamento_publico.js`. Teste: `pocketbase/tests/orcamento-laser.test.ts`.
 - regressão: a página do cliente dizia "Frete: Grátis" quando ninguém informou frete; agora "A combinar". Teste: `src/lib/laser/laser.test.ts`.
+
+## Perfil Orçamentos e Criar usuário (30/12/2026)
+
+- Perfil `orcamentos`: só os orçamentos que a própria pessoa criou, canais e tabela do laser (leitura); o servidor recusa o resto. **Coleção nova precisa levar `&& @request.auth.role != 'orcamentos'` em todas as regras.** Migration 0164, hook `perfil_orcamentos.js`. Testes: `pocketbase/tests/perfil-orcamentos.test.ts`, `src/lib/permissions.test.ts`.
+- regressão: Criar usuário dava erro até para o admin desde a migration 0154. Teste: `pocketbase/tests/perfil-orcamentos.test.ts`.

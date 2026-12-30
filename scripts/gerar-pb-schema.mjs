@@ -550,9 +550,7 @@ const COLECOES_NOVAS_COMPLEMENTO = [
       { name: 'custo_unitario', type: 'number', min: 0 },
       ...AUTODATES_PADRAO,
     ],
-    indexes: [
-      'CREATE UNIQUE INDEX idx_orcamento_itens_laser_item ON orcamento_itens_laser (item)',
-    ],
+    indexes: ['CREATE UNIQUE INDEX idx_orcamento_itens_laser_item ON orcamento_itens_laser (item)'],
   },
 ]
 const CAMPOS_NOVOS_COMPLEMENTO = {
@@ -567,6 +565,10 @@ const CAMPOS_NOVOS_COMPLEMENTO = {
   prec_precificacoes: [{ name: 'em_uso', type: 'bool' }],
   // migration 0162: dia em que o saldo inicial da conta passa a valer.
   contas: [{ name: 'saldo_desde', type: 'date' }],
+  // migration 0164: dono do orçamento (perfil Orçamentos só vê os próprios).
+  orcamentos: [
+    { name: 'criado_por', type: 'relation', collectionRef: 'users', cascadeDelete: false },
+  ],
 }
 
 function complementarColecoesNovas(colecoesFonte, avisos) {
@@ -585,6 +587,47 @@ function complementarColecoesNovas(colecoesFonte, avisos) {
       avisos.push(
         `coleção '${nomeColecao}': campo '${def.name}' ausente no espelho — injetado pelo complemento.`,
       )
+    }
+  }
+}
+
+// Migration 0164 (perfil Orçamentos): mesma transformação de regras, sobre o retrato.
+// Coleção nova entra fechada para esse perfil sem ninguém precisar lembrar; a migration
+// que a criar precisa levar `&& @request.auth.role != 'orcamentos'` nas regras.
+function aplicarPerfilOrcamentos(colecoesGeradas) {
+  const NAO = "@request.auth.role != 'orcamentos'"
+  const LOGADO = "@request.auth.id != ''"
+  const dono = (campo) => `(${LOGADO} && (${NAO} || ${campo} = @request.auth.id))`
+  const campoDono = {
+    orcamentos: 'criado_por',
+    orcamento_itens: 'orcamento.criado_por',
+    orcamento_itens_laser: 'item.orcamento.criado_por',
+  }
+  const pai = { orcamento_itens: 'orcamento', orcamento_itens_laser: 'item' }
+  for (const col of colecoesGeradas) {
+    if (col.name === 'users') {
+      col.listRule = dono('id')
+      col.viewRule = dono('id')
+      col.createRule = "@request.auth.role = 'admin'"
+      const papel = col.fields.find((f) => f.name === 'role')
+      papel.values = ['admin', 'gestor', 'financeiro', 'visualizador', 'orcamentos']
+      continue
+    }
+    for (const r of ['listRule', 'viewRule', 'createRule', 'updateRule', 'deleteRule']) {
+      const regra = col[r]
+      if (!regra || regra.includes("'orcamentos'")) continue
+      if (campoDono[col.name]) {
+        if (col.name === 'orcamentos' && r === 'createRule') continue
+        let nova = regra.split(LOGADO).join(dono(campoDono[col.name]))
+        if (r === 'updateRule' && pai[col.name])
+          nova = `(${nova}) && (${NAO} || @request.body.${pai[col.name]}:changed = false)`
+        col[r] = nova
+      } else if (
+        ['prec_canais', 'laser_config'].includes(col.name) &&
+        (r === 'listRule' || r === 'viewRule')
+      ) {
+        continue
+      } else col[r] = `(${regra}) && ${NAO}`
     }
   }
 }
@@ -849,6 +892,7 @@ function principal() {
 
   aplicarMaxSelect(colecoesGeradas, erros)
   substituirIndices(colecoesGeradas)
+  aplicarPerfilOrcamentos(colecoesGeradas)
   conferirRetratoGerado(colecoesGeradas, erros)
   validarColecoesCitadas(colecoesFonte, erros, nomesNoRetrato)
   if (erros.length > 0) {

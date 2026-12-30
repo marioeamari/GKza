@@ -36,6 +36,8 @@ export interface ItemLaserProps {
   onImagem: (f: File | null) => void
   onRemover: () => void
   onAbrirConfig: () => void
+  /** perfil Orçamentos: não muda a tabela nem a margem */
+  restrito?: boolean
 }
 
 export function ItemLaserCampos(p: ItemLaserProps) {
@@ -98,9 +100,11 @@ export function ItemLaserCampos(p: ItemLaserProps) {
           </p>
         </div>
         <div className="flex gap-1">
-          <Button type="button" size="sm" variant="outline" onClick={p.onAbrirConfig}>
-            <Settings2 className="w-4 h-4 mr-1" /> Valores
-          </Button>
+          {!p.restrito && (
+            <Button type="button" size="sm" variant="outline" onClick={p.onAbrirConfig}>
+              <Settings2 className="w-4 h-4 mr-1" /> Valores
+            </Button>
+          )}
           <Button
             type="button"
             size="icon"
@@ -206,7 +210,7 @@ export function ItemLaserCampos(p: ItemLaserProps) {
                 trocarChapa(d.material, e.target.value ? Number(e.target.value) : null)
               }
             >
-              <option value="">{espessuras.length ? 'Escolha' : 'Cadastre em Valores'}</option>
+              <option value="">{espessuras.length ? 'Escolha' : 'Nenhuma cadastrada'}</option>
               {espessuras.map((x) => (
                 <option key={x} value={x}>
                   {x.toLocaleString('pt-BR')} mm
@@ -353,12 +357,14 @@ export function ItemLaserCampos(p: ItemLaserProps) {
           </Button>
         </div>
         <div className="space-y-3">
-          <CampoNumero
-            className="w-36"
-            rotulo="Margem desta peça (%)"
-            valor={d.margem_pct}
-            onChange={(v) => muda({ margem_pct: v })}
-          />
+          {!p.restrito && (
+            <CampoNumero
+              className="w-36"
+              rotulo="Margem desta peça (%)"
+              valor={d.margem_pct}
+              onChange={(v) => muda({ margem_pct: v })}
+            />
+          )}
           {p.canais.map((c) => {
             const { sugerido, unitario } = precos[c.id]
             const manual = d.precos_manuais[c.id]

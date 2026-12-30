@@ -28,6 +28,8 @@ import { Brand } from '@/components/Brand'
 import { MeuDiaAviso } from '@/components/meudia/MeuDiaAviso'
 import { useAuth } from '@/contexts/AuthContext'
 import { cn } from '@/lib/utils'
+import { soOrcamentos } from '@/lib/permissions'
+import { OrcamentosLayout } from '@/components/OrcamentosLayout'
 import { initials, roleLabel } from '@/lib/format'
 import pb from '@/lib/pocketbase/client'
 import { receitasService } from '@/services/receitas'
@@ -47,6 +49,11 @@ import { Calculator, FilePenLine } from 'lucide-react'
 const SIDEBAR_COLLAPSED_KEY = 'erpgkza_sidebar_collapsed'
 
 export function AppLayout() {
+  const { user } = useAuth()
+  return soOrcamentos(user?.role) ? <OrcamentosLayout /> : <LayoutCompleto />
+}
+
+function LayoutCompleto() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()

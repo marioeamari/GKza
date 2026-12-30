@@ -29,6 +29,8 @@ import {
 import { imprimirOuBaixarOrcamentoPDF } from '@/lib/precificacao/orcamentoPdf'
 import { OrcamentoSaidasPanel } from '@/components/precificacao/OrcamentoSaidasPanel'
 import { DecisaoAprovacaoItemPanel } from '@/components/precificacao/DecisaoAprovacaoItemPanel'
+import { useAuth } from '@/contexts/AuthContext'
+import { soOrcamentos } from '@/lib/permissions'
 import { ResumoCustoLaser } from '@/components/laser/ResumoCustoLaser'
 import { MontanteOrcamentoPanel } from '@/components/precificacao/MontanteOrcamentoPanel'
 import { calcularMontanteConsolidadoPorCanal } from '@/lib/precificacao/orcamentoCalculo'
@@ -58,6 +60,7 @@ export default function PrecificacaoOrcamentoDetalhes() {
   const [precificacaoAprovadaCarregada, setPrecificacaoAprovadaCarregada] = useState<any | null>(
     null,
   )
+  const restrito = soOrcamentos(useAuth().user?.role)
   const [loadingPrecificacao, setLoadingPrecificacao] = useState(false)
   const [simPrecoUnitario, setSimPrecoUnitario] = useState<number | undefined>(undefined)
   const [simPrecoCheio, setSimPrecoCheio] = useState<number | undefined>(undefined)
@@ -401,11 +404,13 @@ export default function PrecificacaoOrcamentoDetalhes() {
       <OrcamentoSaidasPanel orcamento={orcamento} onAtualizar={(novo) => setOrcamento(novo)} />
 
       {/* RESUMO DO MONTANTE DO ORÇAMENTO (SOMA DE TODOS OS ITENS) */}
-      <MontanteOrcamentoPanel
-        montantesPorCanal={montantesPorCanal}
-        totalItensQtd={totalUnidadesGeral}
-        qtdModelos={itens.length}
-      />
+      {!restrito && (
+        <MontanteOrcamentoPanel
+          montantesPorCanal={montantesPorCanal}
+          totalItensQtd={totalUnidadesGeral}
+          qtdModelos={itens.length}
+        />
+      )}
 
       {/* METADADOS E ESPECIFICAÇÃO */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -762,7 +767,7 @@ export default function PrecificacaoOrcamentoDetalhes() {
         </CardContent>
       </Card>
 
-      {itens.some((it) => it.laser) && (
+      {!restrito && itens.some((it) => it.laser) && (
         <Card className="shadow-xs border-border/80">
           <CardHeader className="pb-3 border-b border-border/60">
             <CardTitle className="text-base font-bold">Custo das peças a laser</CardTitle>
@@ -785,7 +790,7 @@ export default function PrecificacaoOrcamentoDetalhes() {
       )}
 
       {/* PAINEL DE DECISÃO DE APROVAÇÃO (ITEM POR CANAL) */}
-      {itens.length > 0 && canais.length > 0 && itemAtual && canalAtual && (
+      {!restrito && itens.length > 0 && canais.length > 0 && itemAtual && canalAtual && (
         <Card className="shadow-xs border-border/80">
           <CardHeader className="pb-3 border-b border-border/60">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

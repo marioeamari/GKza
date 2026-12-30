@@ -4,6 +4,7 @@ import { AlertCircle, LoaderCircle, RefreshCw, LogIn } from 'lucide-react'
 
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
+import { ROTA_ORCAMENTOS, rotaPermitida } from '@/lib/permissions'
 
 const LOADING_TIMEOUT_MS = 8000
 
@@ -85,11 +86,13 @@ export function ProtectedRoute() {
   }
 
   if (!user) return <Navigate to="/login" replace state={{ from: location }} />
+  if (!rotaPermitida(user.role, location.pathname)) return <Navigate to={ROTA_ORCAMENTOS} replace />
   return <Outlet />
 }
 
 export function PublicOnlyRoute() {
   const { user, loading } = useAuth()
+  const location = useLocation()
   const [timedOut, setTimedOut] = useState(false)
 
   useEffect(() => {
@@ -123,6 +126,10 @@ export function PublicOnlyRoute() {
     )
   }
 
-  if (user && !timedOut) return <Navigate to="/" replace />
+  if (user && !timedOut) {
+    // quem abriu um link antes de entrar volta para ele, não para a tela inicial
+    const de = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from
+    return <Navigate to={de?.pathname ? `${de.pathname}${de.search || ''}` : '/'} replace />
+  }
   return <Outlet />
 }
