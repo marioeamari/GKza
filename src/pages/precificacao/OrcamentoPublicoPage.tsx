@@ -22,6 +22,7 @@ import {
   normalizarCanaisExpandidos,
   normalizarOrcamentoRecord,
   calcularSubtotalProdutosCanal,
+  rotuloFreteCanal,
 } from '@/lib/precificacao/orcamentoCalculo'
 import { imprimirOuBaixarOrcamentoPDF } from '@/lib/precificacao/orcamentoPdf'
 import { getFileUrl } from '@/lib/pocketbase/files'
@@ -658,9 +659,7 @@ export default function OrcamentoPublicoPage() {
                   <div className="text-xs text-muted-foreground flex justify-between">
                     <span>Frete / Envio:</span>
                     <span className="font-semibold text-slate-800">
-                      {(tot?.total_fretes || 0) > 0
-                        ? `${formatarMoedaBR(tot?.total_fretes || 0)} (pago pelo cliente)`
-                        : 'Grátis'}
+                      {rotuloFreteCanal(canal.id, tot?.total_fretes || 0, itens)}
                     </span>
                   </div>
                   <div className="pt-2 border-t border-slate-100 flex justify-between items-baseline">

@@ -58,6 +58,17 @@ import {
 } from '@/lib/precificacao/orcamentoCalculo'
 import { congelarSnapshotReceita } from '@/services/insumos'
 import type { ItemComposicaoCusto } from '@/lib/precificacao/calculo'
+import { ItemLaserCampos } from '@/components/laser/ItemLaserCampos'
+import { ConfigLaserDialog } from '@/components/laser/ConfigLaserDialog'
+import { laserService } from '@/services/laser'
+import {
+  aplicarLaserNoItem,
+  atualizarValores,
+  configLaserInicial,
+  novosDadosLaser,
+  type ConfigLaser,
+  type DadosLaser,
+} from '@/lib/laser/calculoLaser'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -102,6 +113,8 @@ interface FormItemLinha {
   fretes_canais: Record<string, OrcamentoFreteCanalItem>
   produtos_canais: Record<string, OrcamentoProdutoVinculadoCanal>
   composicao_receita?: ItemComposicaoCusto[]
+  laser?: DadosLaser
+  custo_unitario_interno?: number
 }
 
 export default function PrecificacaoOrcamentoForm() {
@@ -155,7 +168,15 @@ export default function PrecificacaoOrcamentoForm() {
   const [opcoesFrete, setOpcoesFrete] = useState<OrcamentoFreteOpcao[]>([])
 
   // Itens do orçamento
-  const [itens, setItens] = useState<FormItemLinha[]>([])
+  const [itensBase, setItens] = useState<FormItemLinha[]>([])
+  const [configLaser, setConfigLaser] = useState<ConfigLaser>(configLaserInicial)
+  const [configLaserAberta, setConfigLaserAberta] = useState(false)
+
+  // Preço, descrição e custo da peça a laser saem sempre da conta, nunca de cópia guardada
+  const itens = useMemo(() => {
+    const canais = canaisDisponiveis.filter((c) => canaisSelecionadosIds.includes(c.id))
+    return itensBase.map((it) => aplicarLaserNoItem(it, canais))
+  }, [itensBase, canaisDisponiveis, canaisSelecionadosIds])
 
   // Atualiza data de validade quando altera data ou dias
   useEffect(() => {
@@ -173,12 +194,13 @@ export default function PrecificacaoOrcamentoForm() {
     async function carregarDadosIniciais() {
       try {
         setCarregando(true)
-        const [canais, temas, modelos, pessoas, clientes] = await Promise.all([
+        const [canais, temas, modelos, pessoas, clientes, valoresLaser] = await Promise.all([
           precificacaoService.listCanais(),
           separacaoKitsService.getTemas(),
           separacaoKitsService.getModelos(),
           cadastrosService.listPessoas().catch(() => []),
           clientesOrcamentoService.listClientes().catch(() => []),
+          laserService.getConfig().catch(() => configLaserInicial()),
         ])
 
         if (!active) return
@@ -189,6 +211,7 @@ export default function PrecificacaoOrcamentoForm() {
         setModelosDisponiveis(modelos || [])
         setPessoasDisponiveis(pessoas || [])
         setClientesDisponiveis(clientes || [])
+        setConfigLaser(valoresLaser)
 
         // Carrega produtos aprovados de cada canal
         const mapaAprovados: Record<string, any[]> = {}
@@ -300,7 +323,8 @@ export default function PrecificacaoOrcamentoForm() {
                   tema_nome: it.tema_nome || orcNormalizado.tema_nome || '',
                   cor: it.cor || orcNormalizado.cor || '',
                   quantidade: it.quantidade || 1,
-                  composicao: compList,
+                  composicao: it.laser ? [] : compList,
+                  laser: it.laser,
                   precos_canais: it.precos_canais || {},
                   fretes_canais: it.fretes_canais || {},
                   produtos_canais: it.produtos_canais || {},
@@ -441,6 +465,54 @@ export default function PrecificacaoOrcamentoForm() {
         produtos_canais: {},
       },
     ])
+  }
+
+  const handleAdicionarLaser = (tipo: 'corte' | 'chapa') => {
+    const novo: FormItemLinha = {
+      tipo_item: 'personalizado',
+      modelo_nome: '',
+      quantidade: 1,
+      composicao: [],
+      precos_canais: {},
+      fretes_canais: {},
+      produtos_canais: {},
+      laser: novosDadosLaser(tipo, configLaser),
+    }
+    setItens((prev) => {
+      // o kit de toalhas de exemplo, ainda intocado, dá lugar à peça
+      const exemplo =
+        !isEdicao &&
+        prev.length === 1 &&
+        prev[0].modelo_nome === 'Kit Toalhas' &&
+        Object.keys(prev[0].precos_canais).length === 0 &&
+        Object.keys(prev[0].produtos_canais).length === 0 &&
+        prev[0].composicao.every((c) => !c.tema && !c.modelo)
+      return exemplo ? [novo] : [...prev, novo]
+    })
+  }
+
+  const handleImagemLaser = (index: number, file: File | null) => {
+    const preview = file ? URL.createObjectURL(file) : undefined
+    setItens((prev) =>
+      prev.map((it, i) =>
+        i === index ? { ...it, imagem_anexo: file ?? undefined, preview_imagem: preview } : it,
+      ),
+    )
+  }
+
+  const handleConfigLaserSalva = (nova: ConfigLaser) => {
+    setConfigLaser(nova)
+    setItens((prev) =>
+      prev.map((it) => {
+        if (!it.laser) return it
+        // primeira tabela cadastrada: a peça aberta já assume a primeira chapa
+        const chapa = it.laser.espessura_mm ? null : nova.tabela[0]
+        const base = chapa
+          ? { ...it.laser, material: chapa.material, espessura_mm: chapa.espessura_mm }
+          : it.laser
+        return { ...it, laser: atualizarValores(base, nova) }
+      }),
+    )
   }
 
   // --- Handlers de Composição Interna do Item ---
@@ -1131,6 +1203,23 @@ export default function PrecificacaoOrcamentoForm() {
       return
     }
 
+    const laserIncompleto = itens.find(
+      (it) =>
+        it.laser &&
+        (!it.modelo_nome.trim() ||
+          canaisSelecionados.some((c) => !(Number(it.precos_canais[c.id]?.preco_final) > 0))),
+    )
+    if (laserIncompleto) {
+      toast({
+        title: 'Peça a laser incompleta',
+        description: laserIncompleto.modelo_nome.trim()
+          ? `"${laserIncompleto.modelo_nome}" está sem preço em algum canal. Complete os valores ou digite o preço.`
+          : 'Dê um nome à peça.',
+        variant: 'destructive',
+      })
+      return
+    }
+
     try {
       setSalvando(true)
 
@@ -1142,7 +1231,9 @@ export default function PrecificacaoOrcamentoForm() {
           .map((i) => i.modelo_nome)
           .filter(Boolean)
           .join(' e ')
-        tituloFinal = `Combo ${qtdTotal} unidades ${nomes || 'Itens'}`
+        tituloFinal = itens.every((i) => i.laser)
+          ? nomes
+          : `Combo ${qtdTotal} unidades ${nomes || 'Itens'}`
         const primeiroTema = itens.find((i) => i.tema_nome)?.tema_nome
         const primeiraCor = itens.find((i) => i.cor)?.cor
         if (primeiroTema) tituloFinal += ` Tema ${primeiroTema.toUpperCase()}`
@@ -1194,6 +1285,7 @@ export default function PrecificacaoOrcamentoForm() {
           fretes_canais: it.fretes_canais,
           produtos_canais: it.produtos_canais,
           composicao_receita: it.composicao_receita,
+          laser: it.laser,
           ordem: idx,
         })),
       }
@@ -1469,7 +1561,7 @@ export default function PrecificacaoOrcamentoForm() {
               expedição (temas cadastrados ou personalizados sem preço).
             </CardDescription>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
               type="button"
@@ -1479,10 +1571,48 @@ export default function PrecificacaoOrcamentoForm() {
             >
               <Plus className="w-3.5 h-3.5 mr-1" />+ Novo Item (Produto)
             </Button>
+            <Button
+              size="sm"
+              type="button"
+              onClick={() => handleAdicionarLaser('corte')}
+              variant="outline"
+              className="text-xs font-bold"
+            >
+              <Plus className="w-3.5 h-3.5 mr-1" /> Corte a laser
+            </Button>
+            <Button
+              size="sm"
+              type="button"
+              onClick={() => handleAdicionarLaser('chapa')}
+              variant="outline"
+              className="text-xs font-bold"
+            >
+              <Plus className="w-3.5 h-3.5 mr-1" /> Chapa decorativa
+            </Button>
           </div>
         </CardHeader>
         <CardContent className="pt-4 space-y-6">
           {itens.map((item, index) => {
+            if (item.laser) {
+              return (
+                <ItemLaserCampos
+                  key={index}
+                  numero={index + 1}
+                  nome={item.modelo_nome}
+                  quantidade={item.quantidade}
+                  dados={item.laser}
+                  config={configLaser}
+                  canais={canaisSelecionados}
+                  imagem={item.preview_imagem}
+                  onNome={(v) => handleAtualizarItem(index, 'modelo_nome', v)}
+                  onQuantidade={(v) => handleAtualizarItem(index, 'quantidade', v)}
+                  onDados={(d) => handleAtualizarItem(index, 'laser', d)}
+                  onImagem={(f) => handleImagemLaser(index, f)}
+                  onRemover={() => handleRemoverItem(index)}
+                  onAbrirConfig={() => setConfigLaserAberta(true)}
+                />
+              )
+            }
             const composicao = item.composicao || []
             const somaComposicao = composicao.reduce(
               (acc, c) => acc + (Number(c.quantidade) || 0),
@@ -2462,6 +2592,13 @@ export default function PrecificacaoOrcamentoForm() {
         initialNome={clienteNome}
         initialWhatsapp={clienteWhatsapp}
         onSaved={handleClienteCriadoInline}
+      />
+
+      <ConfigLaserDialog
+        aberto={configLaserAberta}
+        config={configLaser}
+        onFechar={() => setConfigLaserAberta(false)}
+        onSalvo={handleConfigLaserSalva}
       />
     </div>
   )

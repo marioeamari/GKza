@@ -461,6 +461,18 @@ export function calcularTotaisPorCanal(
   return totais
 }
 
+/** Frete no resumo do cliente: só é "Grátis" quando alguém marcou frete grátis. */
+export function rotuloFreteCanal(
+  canalId: string,
+  totalFretes: number,
+  itens: Array<{ fretes_canais?: Record<string, OrcamentoFreteCanalItem> }>,
+): string {
+  if (totalFretes > 0) return `${formatarMoedaBR(totalFretes)} (pago pelo cliente)`
+  return itens.some((it) => it.fretes_canais?.[canalId]?.modo_frete === 'frete_gratis')
+    ? 'Grátis'
+    : 'A combinar'
+}
+
 /**
  * Calcula a soma dos produtos (subtotais dos itens com descontos) de um canal específico.
  * Se o canal não possuir precificação específica para algum item, utiliza o preço base.
@@ -587,6 +599,9 @@ export function calcularMontanteConsolidadoPorCanal(params: {
     precos_canais?: Record<string, OrcamentoPrecoCanalItem>
     fretes_canais?: Record<string, OrcamentoFreteCanalItem>
     produtos_canais?: Record<string, any>
+    /** custo de item sem produto vinculado (corte a laser) */
+    custo_unitario_interno?: number
+    laser?: { valores: { imposto_pct: number | null } }
   }>
   mapaPrecificacoesAprovadas?: Record<string, any>
   aliquotaDas?: number
@@ -651,6 +666,7 @@ export function calcularMontanteConsolidadoPorCanal(params: {
         Number(precRec?.custo_snapshot?.custo_total) ||
         Number(precRec?.premissas?.sobrescrita_custo_total) ||
         Number(precRec?.expand?.produto?.custo_aquisicao_unitario) ||
+        Number(it.custo_unitario_interno) ||
         0
       const custoItemBase = Math.round(custoUnitario * qtd * 100) / 100
       const freteGratisItem = modoFrete === 'frete_gratis' ? frete : 0
@@ -672,8 +688,9 @@ export function calcularMontanteConsolidadoPorCanal(params: {
 
       // Tributos (DAS + ICMS) sobre precoCheio
       const aliqEfetiva =
+        it.laser?.valores.imposto_pct ??
         (typeof aliquotaDas === 'number' && aliquotaDas > 0 ? aliquotaDas : 4) +
-        (typeof aliquotaIcms === 'number' ? aliquotaIcms : 0)
+          (typeof aliquotaIcms === 'number' ? aliquotaIcms : 0)
       const tributoItem = Math.round(precoCheio * (aliqEfetiva / 100) * 100) / 100
       totalTributos += tributoItem
     }
@@ -819,7 +836,7 @@ export function gerarTextoWhatsappOrcamento(params: {
       const frete = item.fretes_canais?.[canal.id]?.valor_frete || 0
 
       // Linha do item: * 25 unidades Banho R$ 622,50
-      let linhaItem = `* ${qtd} unidades ${item.modelo_nome} ${formatarMoedaBR(subtotalItem)}`
+      let linhaItem = `* ${qtd} ${qtd === 1 ? 'unidade' : 'unidades'} ${item.modelo_nome} ${formatarMoedaBR(subtotalItem)}`
       if (item.descricao) {
         linhaItem += ` (${item.descricao})`
       }

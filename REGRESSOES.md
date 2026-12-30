@@ -122,3 +122,9 @@ que reproduz o bug: falha com o código antigo, passa com a correção).
 ## Saldo a partir de uma data (24/12/2026)
 
 - Conta com "Saldo a partir de": o saldo inicial vale no começo daquele dia e lançamentos anteriores não contam. Sem data, soma tudo como antes. Migration 0162. Testes: `src/lib/saldo-desde.test.ts`, `pocketbase/tests/saldo-desde.test.ts`.
+
+## Corte a laser e chapas nos orçamentos (30/12/2026)
+
+- Conta da peça (peso da chapa, tempo ou metro de corte, extras), leitura de DXF, preço por canal com a margem pedida. Custos ficam em `orcamento_itens_laser`, fora do que o link público lê. Migration 0163. Testes: `src/lib/laser/laser.test.ts`, `pocketbase/tests/orcamento-laser.test.ts`.
+- regressão: o link público do orçamento entregava a receita de custo e o vínculo dos produtos a quem abrisse sem login. Correção: hook `orcamento_publico.js`. Teste: `pocketbase/tests/orcamento-laser.test.ts`.
+- regressão: a página do cliente dizia "Frete: Grátis" quando ninguém informou frete; agora "A combinar". Teste: `src/lib/laser/laser.test.ts`.

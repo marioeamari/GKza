@@ -1,6 +1,7 @@
 import pb from '@/lib/pocketbase/client'
 import { OrcamentoRecord, OrcamentoItemRecord, CreateOrcamentoInput } from '@/types/orcamento'
 import { PrecCanalRecord } from '@/types/precificacao'
+import { laserService } from '@/services/laser'
 import {
   calcularTotaisPorCanal,
   normalizarOrcamentoRecord,
@@ -59,6 +60,12 @@ export const orcamentosService = {
       expand: 'modelo,tema',
     })
 
+    // Item de laser não tem modelo nem tema: só consulta os custos quando pode haver algum.
+    // Falha aqui sobe para a tela: abrir sem os dados e salvar apagaria a conta do item.
+    const laserPorItem = (itensRaw || []).some((it) => it.tipo_item === 'personalizado')
+      ? await laserService.listarPorOrcamento(id)
+      : {}
+
     const itensComposicao = (itensRaw || []).map((it: any) => {
       let composicaoArray: any[] = []
       if (Array.isArray(it.composicao)) {
@@ -88,6 +95,8 @@ export const orcamentosService = {
         ...it,
         composicao: composicaoArray,
         composicao_receita: composicaoReceitaArray,
+        laser: laserPorItem[it.id]?.dados,
+        custo_unitario_interno: laserPorItem[it.id]?.custo_unitario,
       }
     })
 
@@ -320,6 +329,7 @@ export const orcamentosService = {
       const itemRecord = await pb
         .collection('orcamento_itens')
         .create<OrcamentoItemRecord>(formData)
+      if (it.laser) await laserService.salvarItem(itemRecord.id, it.laser, it.quantidade)
       itensCriados.push(itemRecord)
     }
 
@@ -423,12 +433,16 @@ export const orcamentosService = {
           formData.append('imagem_anexo', it.imagem_anexo)
         } else if (typeof it.imagem_anexo === 'string' && it.imagem_anexo) {
           formData.append('imagem_anexo', it.imagem_anexo)
+        } else if (it.laser) {
+          formData.append('imagem_anexo', '') // imagem retirada na tela
         }
 
         if (it.id && itensExistentes.some((ex) => ex.id === it.id)) {
           await pb.collection('orcamento_itens').update(it.id, formData)
+          if (it.laser) await laserService.salvarItem(it.id, it.laser, it.quantidade)
         } else {
-          await pb.collection('orcamento_itens').create(formData)
+          const novo = await pb.collection('orcamento_itens').create(formData)
+          if (it.laser) await laserService.salvarItem(novo.id, it.laser, it.quantidade)
         }
       }
     }

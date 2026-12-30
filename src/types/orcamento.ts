@@ -1,6 +1,7 @@
 import { PrecCanalRecord } from './precificacao'
 import { KitTema, KitModelo } from './separacaoKits'
 import { Pessoa } from './domain'
+import type { DadosLaser } from '@/lib/laser/calculoLaser'
 
 export type StatusOrcamento = 'rascunho' | 'enviado' | 'aceito' | 'recusado'
 
@@ -116,6 +117,9 @@ export interface OrcamentoItemRecord {
   produtos_canais?: Record<string, OrcamentoProdutoVinculadoCanal>
   composicao?: ItemComposicaoOrcamento[]
   composicao_receita?: any[]
+  /** corte a laser: vem de orcamento_itens_laser, só com login */
+  laser?: DadosLaser
+  custo_unitario_interno?: number
   ordem?: number
   created?: string
   updated?: string
@@ -200,6 +204,7 @@ export interface CreateOrcamentoInput {
     produtos_canais?: Record<string, OrcamentoProdutoVinculadoCanal>
     composicao?: ItemComposicaoOrcamento[]
     composicao_receita?: any[]
+    laser?: DadosLaser
     ordem?: number
   }>
 }

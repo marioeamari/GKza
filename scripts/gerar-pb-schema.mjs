@@ -91,6 +91,8 @@ const COLECOES_OBRIGATORIAS_TESTES = [
   'prod_quantidades',
   'lucro_vendas',
   'integracao_chaves',
+  'laser_config',
+  'orcamento_itens_laser',
 ]
 
 // Campos de sistema de coleção auth que o espelho não registra, mas o
@@ -507,6 +509,50 @@ const COLECOES_NOVAS_COMPLEMENTO = [
       ...AUTODATES_PADRAO,
     ],
     indexes: ['CREATE UNIQUE INDEX idx_integracao_chaves_hash ON integracao_chaves (chave_hash)'],
+  },
+  // migration 0163: corte a laser nos orçamentos (custos só com login).
+  {
+    name: 'laser_config',
+    type: 'base',
+    apiRules: {
+      list: "@request.auth.id != ''",
+      view: "@request.auth.id != ''",
+      create: "@request.auth.id != '' && @request.auth.role != 'visualizador'",
+      update: "@request.auth.id != '' && @request.auth.role != 'visualizador'",
+      delete: null,
+    },
+    fields: [
+      { name: 'chave', type: 'text', required: true, max: 40 },
+      { name: 'valores', type: 'json', maxSize: 200000 },
+      ...AUTODATES_PADRAO,
+    ],
+    indexes: ['CREATE UNIQUE INDEX idx_laser_config_chave ON laser_config (chave)'],
+  },
+  {
+    name: 'orcamento_itens_laser',
+    type: 'base',
+    apiRules: {
+      list: "@request.auth.id != ''",
+      view: "@request.auth.id != ''",
+      create: "@request.auth.id != '' && @request.auth.role != 'visualizador'",
+      update: "@request.auth.id != '' && @request.auth.role != 'visualizador'",
+      delete: "@request.auth.id != '' && @request.auth.role != 'visualizador'",
+    },
+    fields: [
+      {
+        name: 'item',
+        type: 'relation',
+        required: true,
+        collectionRef: 'orcamento_itens',
+        cascadeDelete: true,
+      },
+      { name: 'dados', type: 'json', maxSize: 200000 },
+      { name: 'custo_unitario', type: 'number', min: 0 },
+      ...AUTODATES_PADRAO,
+    ],
+    indexes: [
+      'CREATE UNIQUE INDEX idx_orcamento_itens_laser_item ON orcamento_itens_laser (item)',
+    ],
   },
 ]
 const CAMPOS_NOVOS_COMPLEMENTO = {

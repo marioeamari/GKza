@@ -29,6 +29,7 @@ import {
 import { imprimirOuBaixarOrcamentoPDF } from '@/lib/precificacao/orcamentoPdf'
 import { OrcamentoSaidasPanel } from '@/components/precificacao/OrcamentoSaidasPanel'
 import { DecisaoAprovacaoItemPanel } from '@/components/precificacao/DecisaoAprovacaoItemPanel'
+import { ResumoCustoLaser } from '@/components/laser/ResumoCustoLaser'
 import { MontanteOrcamentoPanel } from '@/components/precificacao/MontanteOrcamentoPanel'
 import { calcularMontanteConsolidadoPorCanal } from '@/lib/precificacao/orcamentoCalculo'
 import { getFileUrl } from '@/lib/pocketbase/files'
@@ -136,10 +137,15 @@ export default function PrecificacaoOrcamentoDetalhes() {
 
   const montantesPorCanal = useMemo(() => {
     return calcularMontanteConsolidadoPorCanal({
-      canais: canais.map((c) => ({ id: c.id, nome: c.nome || c.id, tipo: (c as any).tipo })),
+      canais: canais.map((c) => ({
+        id: c.id,
+        nome: c.nome || c.id,
+        // a lista normalizada só traz id e nome; sem o tipo, o site pagaria comissão de marketplace
+        tipo: orcamentoNormalizado?.expand?.canais_comparados?.find((x) => x.id === c.id)?.tipo,
+      })),
       itens,
     })
-  }, [canais, itens])
+  }, [canais, itens, orcamentoNormalizado])
 
   const stInfo = orcamentoNormalizado
     ? STATUS_CONFIG[orcamentoNormalizado.status] || STATUS_CONFIG.rascunho
@@ -756,6 +762,28 @@ export default function PrecificacaoOrcamentoDetalhes() {
         </CardContent>
       </Card>
 
+      {itens.some((it) => it.laser) && (
+        <Card className="shadow-xs border-border/80">
+          <CardHeader className="pb-3 border-b border-border/60">
+            <CardTitle className="text-base font-bold">Custo das peças a laser</CardTitle>
+            <CardDescription className="text-xs">Só vocês veem.</CardDescription>
+          </CardHeader>
+          <CardContent className="pt-4 grid grid-cols-1 md:grid-cols-2 gap-6">
+            {itens.map(
+              (it) =>
+                it.laser && (
+                  <div key={it.id}>
+                    <p className="text-sm font-bold mb-2">
+                      {it.modelo_nome} ({it.quantidade} un)
+                    </p>
+                    <ResumoCustoLaser dados={it.laser} quantidade={it.quantidade} />
+                  </div>
+                ),
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       {/* PAINEL DE DECISÃO DE APROVAÇÃO (ITEM POR CANAL) */}
       {itens.length > 0 && canais.length > 0 && itemAtual && canalAtual && (
         <Card className="shadow-xs border-border/80">
@@ -950,7 +978,16 @@ export default function PrecificacaoOrcamentoDetalhes() {
                   simModoFrete ??
                   (itemAtual.fretes_canais?.[canalAtual.id]?.modo_frete || 'pago_pelo_cliente')
                 }
-                precificacaoAprovadaRecord={precificacaoAprovadaCarregada}
+                precificacaoAprovadaRecord={
+                  itemAtual.laser
+                    ? {
+                        resultado: { custo_total_produto: itemAtual.custo_unitario_interno },
+                        premissas: {
+                          aliquota_das_pct: itemAtual.laser.valores.imposto_pct ?? undefined,
+                        },
+                      }
+                    : precificacaoAprovadaCarregada
+                }
                 produtoVinculado={itemAtual.produtos_canais?.[canalAtual.id]}
               />
             )}

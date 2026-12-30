@@ -9625,6 +9625,99 @@
       "indexes": [
         "CREATE UNIQUE INDEX idx_integracao_chaves_hash ON integracao_chaves (chave_hash)"
       ]
+    },
+    {
+      "name": "laser_config",
+      "type": "base",
+      "listRule": "@request.auth.id != ''",
+      "viewRule": "@request.auth.id != ''",
+      "createRule": "@request.auth.id != '' && @request.auth.role != 'visualizador'",
+      "updateRule": "@request.auth.id != '' && @request.auth.role != 'visualizador'",
+      "deleteRule": null,
+      "id": "amle801lneqjunn",
+      "fields": [
+        {
+          "name": "chave",
+          "type": "text",
+          "required": true,
+          "max": 40,
+          "id": "a7zan7t73j"
+        },
+        {
+          "name": "valores",
+          "type": "json",
+          "maxSize": 200000,
+          "id": "antu1741d2"
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "onCreate": true,
+          "onUpdate": false,
+          "id": "aplbf166l9"
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "onCreate": true,
+          "onUpdate": true,
+          "id": "lccrde4wy3"
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_laser_config_chave ON laser_config (chave)"
+      ]
+    },
+    {
+      "name": "orcamento_itens_laser",
+      "type": "base",
+      "listRule": "@request.auth.id != ''",
+      "viewRule": "@request.auth.id != ''",
+      "createRule": "@request.auth.id != '' && @request.auth.role != 'visualizador'",
+      "updateRule": "@request.auth.id != '' && @request.auth.role != 'visualizador'",
+      "deleteRule": "@request.auth.id != '' && @request.auth.role != 'visualizador'",
+      "id": "lh0g7gxm8cws9fw",
+      "fields": [
+        {
+          "name": "item",
+          "type": "relation",
+          "required": true,
+          "cascadeDelete": true,
+          "collectionId": "htkxo81dql9401y",
+          "maxSelect": 1,
+          "minSelect": 1,
+          "id": "xfng6x1v2l"
+        },
+        {
+          "name": "dados",
+          "type": "json",
+          "maxSize": 200000,
+          "id": "m9vvup1njy"
+        },
+        {
+          "name": "custo_unitario",
+          "type": "number",
+          "min": 0,
+          "id": "ap80su1szy"
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "onCreate": true,
+          "onUpdate": false,
+          "id": "a2qbeup3qa"
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "onCreate": true,
+          "onUpdate": true,
+          "id": "epwnnh1h9e"
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_orcamento_itens_laser_item ON orcamento_itens_laser (item)"
+      ]
     }
   ]
 }
