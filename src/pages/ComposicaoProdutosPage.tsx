@@ -39,6 +39,7 @@ import { insumosService, formatarDimensaoInsumo } from '@/services/insumos'
 import { formatCurrency } from '@/lib/format'
 import pb from '@/lib/pocketbase/client'
 import { ProdutoCompostoDialog } from '@/components/produtos/ProdutoCompostoDialog'
+import { AvisoCustosDefasados } from '@/components/produtos/AvisoCustosDefasados'
 import { ProdutoBaseDialog } from '@/components/produtos/ProdutoBaseDialog'
 import { CategoriasInsumoDialog } from '@/components/insumos/CategoriasInsumoDialog'
 import { TiposInsumoDialog } from '@/components/insumos/TiposInsumoDialog'
@@ -205,6 +206,7 @@ export default function ComposicaoProdutosPage() {
 
   return (
     <div className="container mx-auto p-4 md:p-6 space-y-6">
+      <AvisoCustosDefasados onAtualizado={carregarDados} />
       {/* Header com identidade visual */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b pb-4">
         <div>

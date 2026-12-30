@@ -37,10 +37,11 @@ export const fornecedoresService = {
       expand: 'fornecedor',
     }),
 
-  listTodosProdutos: () =>
-    pb.collection<FornecedorProduto>('fornecedores_produtos').getFullList({
-      sort: 'descricao',
-      expand: 'fornecedor',
+  /** Itens ativos de todos os fornecedores, do cadastro atual (Produtos Base / Insumos). */
+  listTodosProdutos: async (): Promise<Array<{ id: string; fornecedor: string }>> =>
+    pb.collection('produtos_base').getFullList<{ id: string; fornecedor: string }>({
+      filter: 'ativo = true',
+      fields: 'id,fornecedor',
     }),
 
   saveProduto: (data: Partial<FornecedorProduto> | FormData, id?: string) =>

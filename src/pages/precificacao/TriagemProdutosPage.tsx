@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { RefreshCw, Trash2 } from 'lucide-react'
+import { BookOpen, RefreshCw } from 'lucide-react'
+import { Link } from 'react-router-dom'
 
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/PageHeader'
@@ -200,20 +201,28 @@ export default function TriagemProdutosPage() {
           textoResumo || 'Painel de integração das 7 etapas por produto/SKU (somente leitura)'
         }
       >
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            // O botão relê o banco; sem isto devolvia o cache de até 60 s.
-            invalidarCacheTriagem()
-            void carregar()
-          }}
-          disabled={carregando}
-          aria-label="Recarregar triagem"
-        >
-          <RefreshCw className={`mr-2 h-4 w-4 ${carregando ? 'animate-spin' : ''}`} />
-          Recarregar
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button asChild variant="outline" size="sm">
+            <Link to="/precificacao/triagem/roteiro" title="Passo a passo para quem está começando">
+              <BookOpen className="mr-2 h-4 w-4" />
+              Roteiro
+            </Link>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              // O botão relê o banco; sem isto devolvia o cache de até 60 s.
+              invalidarCacheTriagem()
+              void carregar()
+            }}
+            disabled={carregando}
+            aria-label="Recarregar triagem"
+          >
+            <RefreshCw className={`mr-2 h-4 w-4 ${carregando ? 'animate-spin' : ''}`} />
+            Recarregar
+          </Button>
+        </div>
       </PageHeader>
 
       {linhaSemCenarios && (

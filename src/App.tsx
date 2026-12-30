@@ -36,6 +36,7 @@ const PrecificacaoCanais = lazy(() => import('@/pages/precificacao/PrecificacaoC
 const PrecificacaoProdutos = lazy(() => import('@/pages/precificacao/PrecificacaoProdutos'))
 const PrecificacaoAprovados = lazy(() => import('@/pages/precificacao/PrecificacaoAprovados'))
 const TriagemProdutosPage = lazy(() => import('@/pages/precificacao/TriagemProdutosPage'))
+const RoteiroTriagemPage = lazy(() => import('@/pages/precificacao/RoteiroTriagemPage'))
 const CodigosSkuPage = lazy(() => import('@/pages/precificacao/CodigosSkuPage'))
 const ComposicaoProdutosPage = lazy(() => import('@/pages/ComposicaoProdutosPage'))
 const PrecificacaoOrcamentos = lazy(() => import('@/pages/precificacao/PrecificacaoOrcamentos'))
@@ -152,6 +153,7 @@ export default function App() {
             <Route path="/precificacao/canais" element={<PrecificacaoCanais />} />
             <Route path="/precificacao/produtos" element={<PrecificacaoProdutos />} />
             <Route path="/precificacao/triagem" element={<TriagemProdutosPage />} />
+            <Route path="/precificacao/triagem/roteiro" element={<RoteiroTriagemPage />} />
             <Route path="/precificacao/codigos-sku" element={<CodigosSkuPage />} />
             <Route path="/composicao-produtos" element={<ComposicaoProdutosPage />} />
             <Route path="/produtos" element={<ComposicaoProdutosPage />} />

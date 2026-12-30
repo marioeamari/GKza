@@ -508,34 +508,31 @@ export const producaoService = {
   },
 
   /**
-   * Lista os produtos do catálogo de um determinado fornecedor (somente leitura)
+   * Itens do fornecedor com o custo ATUAL do cadastro (Produtos Base / Insumos).
+   * Antes lia `fornecedores_produtos`, lista antiga que nenhuma tela atualiza
+   * mais: o preço vinha sempre congelado. O custo escolhido fica gravado no
+   * registro da semana; mudar o cadastro depois não altera registros passados.
    */
   async listarProdutosDoFornecedor(fornecedorId: string): Promise<FornecedorProdutoReferencia[]> {
     if (!fornecedorId) return []
-    try {
-      const records = await pb.collection('fornecedores_produtos').getFullList<{
-        id: string
-        fornecedor: string
-        descricao: string
-        sku_fornecedor?: string
-        preco_custo_unitario?: number
-        ativo?: boolean
-      }>({
-        filter: pb.filter('fornecedor = {:fid} && ativo = true', { fid: fornecedorId }),
-        sort: 'descricao',
-        fields: 'id,fornecedor,descricao,sku_fornecedor,preco_custo_unitario',
-      })
-
-      return records.map((p) => ({
-        id: p.id,
-        fornecedor_id: p.fornecedor,
-        descricao: p.descricao,
-        sku_fornecedor: p.sku_fornecedor,
-        preco_custo_unitario: Number(p.preco_custo_unitario) || 0,
-      }))
-    } catch {
-      return []
-    }
+    const records = await pb.collection('produtos_base').getFullList<{
+      id: string
+      fornecedor: string
+      nome: string
+      sku?: string
+      custo_unitario?: number
+    }>({
+      filter: pb.filter('fornecedor = {:fid} && ativo = true', { fid: fornecedorId }),
+      sort: 'nome',
+      fields: 'id,fornecedor,nome,sku,custo_unitario',
+    })
+    return records.map((p) => ({
+      id: p.id,
+      fornecedor_id: p.fornecedor,
+      descricao: p.nome,
+      sku_fornecedor: p.sku,
+      preco_custo_unitario: Number(p.custo_unitario) || 0,
+    }))
   },
 
   /**

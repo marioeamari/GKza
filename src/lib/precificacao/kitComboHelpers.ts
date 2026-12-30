@@ -80,6 +80,7 @@ export function buildItensPrincipaisOpcoes(params: {
           produto_id: it.produto_id,
           nome: it.nome,
           qtd_efetiva: it.qtd_efetiva,
+          perda_pct: it.perda_pct,
           custo_unitario: it.custo_unitario,
         })),
         kit_custos_adicionais: kRec.custos_adicionais,

@@ -378,6 +378,7 @@ export default function PrecificacaoComparar() {
       kitInfoAtual && kitInfoAtual.produto_pai === produtoAtual.id ? kitInfoAtual : null
     const itensKitConfig = kitValido?.itens?.map((it) => ({
       qtd_efetiva: it.qtd_efetiva,
+      perda_pct: it.perda_pct,
     }))
 
     return calcularTotalUnidadesProduto({
@@ -398,6 +399,7 @@ export default function PrecificacaoComparar() {
       produto_id: it.produto_id,
       nome: it.nome,
       qtd_efetiva: it.qtd_efetiva,
+      perda_pct: it.perda_pct,
       custo_unitario: it.custo_unitario,
     }))
 
@@ -850,6 +852,7 @@ export default function PrecificacaoComparar() {
         produto_id: it.produto_id,
         nome: it.nome,
         qtd_efetiva: it.qtd_efetiva,
+        perda_pct: it.perda_pct,
         custo_unitario: it.custo_unitario,
       }))
 

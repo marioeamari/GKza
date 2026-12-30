@@ -146,3 +146,10 @@ Testes: `pocketbase/tests/caminho-produto.test.ts` (servidor, com os serviços d
 - regressão: excluir pela tela Composição dava "Produto não encontrado"; excluir kit pela Precificação não guardava backup; a exclusão não tirava o vínculo dos orçamentos.
 - regressão: na Triagem, kit, revenda sem composição e fabricação própria nunca saíam de Base/Composição; "Retomar daqui" abria telas erradas; "Recarregar" devolvia dados de até 60 s. O teste "composição só fica amarela…" foi ajustado: comparava embalagens com a quantidade do kit.
 - regressão: na expedição, o modelo do SKU (-M12) era lido como 12 unidades e podia puxar o tema errado.
+
+## Custo único e roteiro de triagem (30/12/2026)
+
+- O custo do item de base (`produtos_base`) chega a produtos, kits, combos e às próximas produções; o preço aprovado de quem mudou fica desatualizado. Vendas, produções e orçamentos já feitos não mudam. Hook `custo_unico.js`. Teste: `pocketbase/tests/custo-unico.test.ts` (compara o cálculo do servidor com o das telas).
+- regressão: a Produção Semanal sugeria o custo da lista antiga `fornecedores_produtos`, que nenhuma tela atualiza. Agora lê `produtos_base`. Teste: o mesmo arquivo.
+- regressão: a perda (%) do item do kit não entrava no custo usado no Comparador.
+- Roteiro de triagem em `/precificacao/triagem/roteiro`. Teste: `src/lib/roteiroTriagem.test.ts`.

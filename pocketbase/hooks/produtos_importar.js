@@ -344,6 +344,7 @@ routerAdd(
         falha('Informe o item de base (coluna base).')
         continue
       }
+      const custoDaBase = custo === null && !!base
       if (custo === null) custo = base ? Number(base.getFloat('custo_unitario')) || 0 : 0
 
       const apelidos = []
@@ -382,6 +383,7 @@ routerAdd(
         foraPadrao: !!skuFora,
         base: base,
         custo: custo,
+        custoDaBase: custoDaBase,
         apelidos: apelidos,
       })
     }
@@ -415,6 +417,8 @@ routerAdd(
                     unidade: 'un',
                     custo_unitario: p.custo,
                     categoria_custo: 'insumo',
+                    // Custo veio do item de base: acompanha as mudanças dele.
+                    insumo_id: p.custoDaBase ? p.base.id : '',
                   },
                 ]
               : []
