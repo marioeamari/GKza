@@ -153,3 +153,8 @@ Testes: `pocketbase/tests/caminho-produto.test.ts` (servidor, com os serviços d
 - regressão: a Produção Semanal sugeria o custo da lista antiga `fornecedores_produtos`, que nenhuma tela atualiza. Agora lê `produtos_base`. Teste: o mesmo arquivo.
 - regressão: a perda (%) do item do kit não entrava no custo usado no Comparador.
 - Roteiro de triagem em `/precificacao/triagem/roteiro`. Teste: `src/lib/roteiroTriagem.test.ts`.
+
+## Pagamento da folha sem conferência do colaborador (31/12/2026)
+
+- O admin registra o pagamento ("Registrar pagamento") sem esperar o colaborador confirmar dias ou conferir a folha. Saíram os avisos "Aguardando confirmação do colaborador" e, na tela de ponto, "Confirmações de dia" e "Conferir folha". No lugar, o colaborador vê "Pagamento realizado" (período, valor, data). Teste: `src/lib/pontoPagamentos.test.ts`.
+- regressão: a folha paga nunca aparecia para o colaborador conferir (a tela filtrava só folhas NÃO quitadas, e toda folha é gravada já quitada). Teste: o mesmo arquivo.

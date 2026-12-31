@@ -3,8 +3,9 @@
  *
  * REGRA NOVA (aparelho autorizado): todas as rotas exigem X-Estacao-Chave
  * (localStorage) + X-Ponto-Token (sessão em memória). Estado local: batidas do
- * dia (pontos-dia), checklists de hoje e suas execuções, folhas pendentes de
- * conferência e dívidas. Toda leitura/gravação vai pelas funções do serviço
+ * dia (pontos-dia), checklists de hoje e suas execuções, pagamentos
+ * realizados (só aviso, sem conferência do colaborador — decisão de 31/12/2026)
+ * e dívidas. Toda leitura/gravação vai pelas funções do serviço
  * pontoApi (POST /backend/v1/ponto/*) — nenhum acesso direto a coleções
  * funcionarios_* via SDK PocketBase nesta tela.
  *
@@ -13,9 +14,9 @@
  * (chamando /logout). Em qualquer tela logada, 60 s sem toque também voltam.
  * Botão "Sair" grande e sempre visível.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  CalendarCheck,
+  CheckCircle2,
   Coffee,
   ListChecks,
   Loader2,
@@ -28,24 +29,12 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { useToast } from '@/hooks/use-toast'
 import { BadgeEstadoBatida, BadgeTipoPonto } from '@/pages/ponto/BadgesEStatus'
 import { ConfirmacaoGrandeOverlay, useInatividadeSessao } from '@/pages/ponto/useInatividadeSessao'
 import {
-  conferirFolha,
   iniciarPausa,
   listarChecklistsDoDia,
-  listarConfirmacoes,
   listarDividas,
   listarExecucoesDoDia,
   listarFolhas,
@@ -55,18 +44,17 @@ import {
   registrarEntrada,
   registrarSaida,
   retomarPausa,
-  salvarConfirmacao,
 } from '@/services/pontoApi'
 import type {
   ChecklistItemExecucao,
   PontoChecklistApi,
-  PontoConfirmacaoApi,
   PontoDiaItem,
   PontoDividaApi,
   PontoFolhaApi,
 } from '@/services/pontoApi'
 import { cn } from '@/lib/utils'
 import { formatCurrency } from '@/lib/format'
+import { pagamentosParaAviso } from '@/lib/pontoPagamentos'
 
 export interface PontoTelaPrincipalProps {
   nomeColaborador: string
@@ -78,7 +66,6 @@ export interface PontoTelaPrincipalProps {
 interface ErroCarregamento {
   pontos: string | null
   checklists: string | null
-  confirmacoes: string | null
   folhas: string | null
   dividas: string | null
 }
@@ -86,7 +73,6 @@ interface ErroCarregamento {
 const ERROS_INICIAIS: ErroCarregamento = {
   pontos: null,
   checklists: null,
-  confirmacoes: null,
   folhas: null,
   dividas: null,
 }
@@ -99,18 +85,6 @@ function mensagemErro(err: unknown, fallback: string): string {
     return err.message
   }
   return fallback
-}
-
-interface DescontoFolha {
-  descricao?: string
-  valor?: number
-}
-
-function descontosDe(folha: PontoFolhaApi): DescontoFolha[] {
-  const raw = Array.isArray(folha.descontos) ? folha.descontos : []
-  return raw.filter(
-    (d): d is DescontoFolha => !!d && typeof d === 'object' && 'valor' in (d as object),
-  )
 }
 
 type AcaoPonto = 'entrada' | 'saida' | 'pausa' | 'retomar'
@@ -129,15 +103,8 @@ export function PontoTelaPrincipal({
   const [pontos, setPontos] = useState<PontoDiaItem[]>([])
   const [checklists, setChecklists] = useState<PontoChecklistApi[]>([])
   const [execucoes, setExecucoes] = useState<Record<string, ChecklistItemExecucao[]>>({})
-  const [confirmacoes, setConfirmacoes] = useState<PontoConfirmacaoApi[]>([])
   const [folhas, setFolhas] = useState<PontoFolhaApi[]>([])
   const [dividas, setDividas] = useState<PontoDividaApi[]>([])
-
-  const [dialogConfirmacao, setDialogConfirmacao] = useState<PontoConfirmacaoApi | null>(null)
-  const [motivoDivergencia, setMotivoDivergencia] = useState('')
-  const [dialogFolha, setDialogFolha] = useState<PontoFolhaApi | null>(null)
-  const [motivoFolha, setMotivoFolha] = useState('')
-  const inputMotivoRef = useRef<HTMLInputElement>(null)
 
   const emTrabalho = useMemo(() => pontos.some((p) => p.entrada && !p.saida), [pontos])
   const emPausa = useMemo(() => {
@@ -178,16 +145,14 @@ export function PontoTelaPrincipal({
         return null
       }
     }
-    const [rPontos, rChecklists, rConfirmacoes, rFolhas, rDividas] = await Promise.all([
+    const [rPontos, rChecklists, rFolhas, rDividas] = await Promise.all([
       pegar(pontosDoDia(), 'pontos'),
       pegar(listarChecklistsDoDia(), 'checklists'),
-      pegar(listarConfirmacoes(), 'confirmacoes'),
       pegar(listarFolhas(), 'folhas'),
       pegar(listarDividas(), 'dividas'),
     ])
     if (rPontos) setPontos(rPontos.pontos ?? [])
     if (rChecklists) setChecklists(rChecklists)
-    if (rConfirmacoes) setConfirmacoes(rConfirmacoes)
     if (rFolhas) setFolhas(rFolhas)
     if (rDividas) setDividas(rDividas)
     // execuções de checklist do dia, casadas pelo id do checklist
@@ -275,81 +240,7 @@ export function PontoTelaPrincipal({
     [toast],
   )
 
-  const salvarConfirmacaoDia = useCallback(
-    async (divergencia: boolean) => {
-      if (!dialogConfirmacao) return
-      if (divergencia && !motivoDivergencia.trim()) {
-        toast({
-          title: 'Informe o motivo da divergência',
-          variant: 'destructive',
-        })
-        return
-      }
-      setEnviando(true)
-      try {
-        await salvarConfirmacao(
-          dialogConfirmacao.data,
-          divergencia,
-          divergencia ? motivoDivergencia.trim() : undefined,
-        )
-        setDialogConfirmacao(null)
-        setMotivoDivergencia('')
-        await carregarTudo()
-        toast({ title: divergencia ? 'Divergência registrada' : 'Dia confirmado' })
-      } catch (err) {
-        toast({
-          title: 'Não foi possível salvar a confirmação',
-          description: mensagemErro(err, 'Tente novamente.'),
-          variant: 'destructive',
-        })
-      } finally {
-        setEnviando(false)
-      }
-    },
-    [dialogConfirmacao, motivoDivergencia, carregarTudo, toast],
-  )
-
-  const salvarConferenciaFolha = useCallback(
-    async (divergente: boolean) => {
-      if (!dialogFolha) return
-      if (divergente && !motivoFolha.trim()) {
-        toast({ title: 'Informe o motivo da divergência', variant: 'destructive' })
-        return
-      }
-      setEnviando(true)
-      try {
-        await conferirFolha(
-          dialogFolha.id,
-          divergente ? 'divergente' : 'confirmado',
-          divergente ? motivoFolha.trim() : undefined,
-        )
-        setDialogFolha(null)
-        setMotivoFolha('')
-        await carregarTudo()
-        toast({ title: divergente ? 'Divergência de folha registrada' : 'Folha conferida' })
-      } catch (err) {
-        toast({
-          title: 'Não foi possível registrar a conferência',
-          description: mensagemErro(err, 'Tente novamente.'),
-          variant: 'destructive',
-        })
-      } finally {
-        setEnviando(false)
-      }
-    },
-    [dialogFolha, motivoFolha, carregarTudo, toast],
-  )
-
-  useEffect(() => {
-    if (dialogConfirmacao || dialogFolha) inputMotivoRef.current?.focus()
-  }, [dialogConfirmacao, dialogFolha])
-
-  const folhasPendentes = useMemo(
-    () => folhas.filter((f) => !f.quitada && f.status_conferencia_colaborador !== 'confirmado'),
-    [folhas],
-  )
-  const folhaPendenteColaborador = folhasPendentes.length > 0 ? folhasPendentes[0] : null
-  const confirmacoesPendentes = confirmacoes.filter((c) => !c.confirmado && !c.divergencia_apontada)
+  const pagamentos = useMemo(() => pagamentosParaAviso(folhas), [folhas])
 
   const renderErroSecao = (msg: string | null) =>
     msg ? <p className="text-xs text-destructive">⚠ {msg}</p> : null
@@ -455,29 +346,6 @@ export function PontoTelaPrincipal({
         )}
       </Card>
 
-      {/* Confirmações pendentes */}
-      <section className="flex flex-col gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-semibold">
-          <CalendarCheck className="h-4 w-4" aria-hidden="true" />
-          Confirmações de dia
-        </h2>
-        {renderErroSecao(erros.confirmacoes)}
-        {confirmacoesPendentes.length === 0 ? (
-          <p className="text-xs text-muted-foreground">Nenhum dia pendente de confirmação.</p>
-        ) : (
-          confirmacoesPendentes.map((c) => (
-            <Card key={c.id}>
-              <CardContent className="flex items-center justify-between gap-2 p-4">
-                <span className="text-sm">{formatarData(c.data)}</span>
-                <Button size="sm" onClick={() => setDialogConfirmacao(c)} disabled={enviando}>
-                  Confirmar
-                </Button>
-              </CardContent>
-            </Card>
-          ))
-        )}
-      </section>
-
       {/* Checklists do dia */}
       <section className="flex flex-col gap-2">
         <h2 className="flex items-center gap-2 text-sm font-semibold">
@@ -528,34 +396,35 @@ export function PontoTelaPrincipal({
       <section className="flex flex-col gap-2">
         <h2 className="flex items-center gap-2 text-sm font-semibold">
           <Receipt className="h-4 w-4" aria-hidden="true" />
-          Folha e dívidas
+          Pagamentos e dívidas
         </h2>
         {renderErroSecao(erros.folhas)}
         {renderErroSecao(erros.dividas)}
-        {folhaPendenteColaborador ? (
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm">
-                Folha {formatarData(folhaPendenteColaborador.periodo_inicio)} –{' '}
-                {formatarData(folhaPendenteColaborador.periodo_fim)}
-              </CardTitle>
-              <CardDescription>
-                A receber: {formatCurrency(folhaPendenteColaborador.a_receber)} · status:{' '}
-                {rotuloConferencia(folhaPendenteColaborador.status_conferencia_colaborador)}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button
-                size="sm"
-                onClick={() => setDialogFolha(folhaPendenteColaborador)}
-                disabled={enviando}
-              >
-                Conferir folha
-              </Button>
-            </CardContent>
-          </Card>
+        {pagamentos.length === 0 ? (
+          <p className="text-xs text-muted-foreground">Nenhum pagamento registrado ainda.</p>
         ) : (
-          <p className="text-xs text-muted-foreground">Nenhuma folha pendente de conferência.</p>
+          pagamentos.map((f) => (
+            <Card key={f.id} className="border-emerald-300 bg-emerald-50/60">
+              <CardContent className="flex items-start gap-3 p-4">
+                <CheckCircle2
+                  className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600"
+                  aria-hidden="true"
+                />
+                <div className="flex flex-col gap-0.5 text-sm">
+                  <span className="font-semibold text-emerald-900">Pagamento realizado</span>
+                  <span>
+                    Período {formatarData(f.periodo_inicio)} a {formatarData(f.periodo_fim)}
+                  </span>
+                  <span className="font-mono font-semibold">{formatCurrency(f.a_receber)}</span>
+                  {f.data_quitacao && (
+                    <span className="text-xs text-muted-foreground">
+                      Pago em {formatarData(f.data_quitacao)}
+                    </span>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          ))
         )}
         {dividas.length > 0 && (
           <Card>
@@ -578,121 +447,6 @@ export function PontoTelaPrincipal({
           </Card>
         )}
       </section>
-
-      {/* Dialog: confirmação de dia */}
-      <Dialog
-        open={!!dialogConfirmacao}
-        onOpenChange={(aberto) => !aberto && setDialogConfirmacao(null)}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              Confirmar dia {dialogConfirmacao ? formatarData(dialogConfirmacao.data) : ''}
-            </DialogTitle>
-            <DialogDescription>
-              Confirme se as batidas deste dia refletem o que você trabalhou. Se houver algo errado,
-              aponte uma divergência com o motivo.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="motivo-divergencia">Motivo (obrigatório em divergência)</Label>
-            <Input
-              id="motivo-divergencia"
-              ref={inputMotivoRef}
-              value={motivoDivergencia}
-              onChange={(e) => setMotivoDivergencia(e.target.value)}
-              autoComplete="off"
-            />
-          </div>
-          <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setDialogConfirmacao(null)}>
-              Cancelar
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => void salvarConfirmacaoDia(true)}
-              disabled={enviando}
-            >
-              Apontar divergência
-            </Button>
-            <Button onClick={() => void salvarConfirmacaoDia(false)} disabled={enviando}>
-              Confirmar dia
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Dialog: conferência de folha */}
-      <Dialog open={!!dialogFolha} onOpenChange={(aberto) => !aberto && setDialogFolha(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              Conferir folha{' '}
-              {dialogFolha
-                ? `${formatarData(dialogFolha.periodo_inicio)} – ${formatarData(dialogFolha.periodo_fim)}`
-                : ''}
-            </DialogTitle>
-            <DialogDescription>
-              Confira os valores e registre se estão corretos. Em caso de divergência, descreva o
-              motivo — o responsável será avisado.
-            </DialogDescription>
-          </DialogHeader>
-          {dialogFolha && (
-            <div className="flex flex-col gap-1 text-sm">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Ganho total</span>
-                <span className="font-mono">{formatCurrency(dialogFolha.ganho_total)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Dívida semanal</span>
-                <span className="font-mono">{formatCurrency(dialogFolha.divida_semanal)}</span>
-              </div>
-              <div className="flex justify-between font-semibold">
-                <span>A receber</span>
-                <span className="font-mono">{formatCurrency(dialogFolha.a_receber)}</span>
-              </div>
-              {descontosDe(dialogFolha).length > 0 && (
-                <div className="mt-2 flex flex-col gap-1">
-                  <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                    Descontos
-                  </span>
-                  {descontosDe(dialogFolha).map((d, i) => (
-                    <div key={i} className="flex justify-between">
-                      <span>{d.descricao ?? 'Desconto'}</span>
-                      <span className="font-mono">{formatCurrency(d.valor ?? 0)}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="motivo-folha">Motivo (obrigatório em divergência)</Label>
-            <Input
-              id="motivo-folha"
-              ref={inputMotivoRef}
-              value={motivoFolha}
-              onChange={(e) => setMotivoFolha(e.target.value)}
-              autoComplete="off"
-            />
-          </div>
-          <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setDialogFolha(null)}>
-              Cancelar
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => void salvarConferenciaFolha(true)}
-              disabled={enviando}
-            >
-              Apontar divergência
-            </Button>
-            <Button onClick={() => void salvarConferenciaFolha(false)} disabled={enviando}>
-              Está correto
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* Rodapé: recarregar */}
       <div className="flex justify-center pt-2">
@@ -719,17 +473,6 @@ function rotuloPeriodo(periodo: string): string {
       return 'Mensal'
     default:
       return periodo
-  }
-}
-
-function rotuloConferencia(status: string | undefined): string {
-  switch (status) {
-    case 'confirmado':
-      return 'Conferido'
-    case 'divergente':
-      return 'Divergente'
-    default:
-      return 'Aguardando conferência'
   }
 }
 

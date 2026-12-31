@@ -63,18 +63,15 @@ import {
   calcularProximoPeriodoAberto,
   obterStatusPontoEspelho,
   type StatusPontoEspelho,
-  validarConfirmacoesFechamento,
   formatarDataDDMMAAAA,
   formatarDataDDMM,
   criarDescontoDivergenciaPassada,
   type EspelhoFolhaCalculado,
   type DescontoAvulsoItem,
-  type ValidacaoFechamentoFolha,
   validarPinFuncionario,
 } from '@/lib/funcionarios'
 import { definirPinFuncionario } from '@/services/pontoApi'
 import { formatCurrency, getLocalDateStr } from '@/lib/format'
-import { type FuncionarioConfirmacaoRecord } from '@/services/funcionarios'
 import { Info, CalendarCheck, Eye, History, ListChecks, Pencil, Briefcase } from 'lucide-react'
 import pb from '@/lib/pocketbase/client'
 import {
@@ -111,7 +108,6 @@ export default function FuncionariosPage() {
   const [estacoes, setEstacoes] = useState<FuncionarioEstacaoRecord[]>([])
   const [pontos, setPontos] = useState<FuncionarioPontoRecord[]>([])
   const [folhas, setFolhas] = useState<FuncionarioFolhaRecord[]>([])
-  const [confirmacoes, setConfirmacoes] = useState<FuncionarioConfirmacaoRecord[]>([])
 
   // Filtros da Folha do Período (personalizado, semanal, quinzenal, etc.)
   const [periodoInicio, setPeriodoInicio] = useState<string>('')
@@ -263,17 +259,15 @@ export default function FuncionariosPage() {
   const carregarDadosDoFuncionario = useCallback(async (funcId: string) => {
     if (!funcId) return
     try {
-      const [pontosList, dividasList, folhasList, ultimaFolha, confsList] = await Promise.all([
+      const [pontosList, dividasList, folhasList, ultimaFolha] = await Promise.all([
         funcionariosService.listarPontos({ funcionarioId: funcId }),
         funcionariosService.listarDividas(funcId),
         funcionariosService.listarFolhas(funcId),
         funcionariosService.buscarUltimaFolhaQuitada(funcId),
-        funcionariosService.listarConfirmacoes({ funcionarioId: funcId }),
       ])
       setPontos(pontosList)
       setDividas(dividasList)
       setFolhas(folhasList)
-      setConfirmacoes(confsList)
 
       // Ajuste automático do seletor para período ABERTO válido
       const folhasQuitadas = folhasList.filter((f) => f.quitada)
@@ -340,26 +334,6 @@ export default function FuncionariosPage() {
     }
     return mapa
   }, [pontos, folhasQuitadas])
-
-  // Mapa de confirmações por data
-  const mapConfirmacoes = useMemo(() => {
-    const mapa: Record<string, { confirmado: boolean; divergenciaApontada?: boolean }> = {}
-    for (const c of confirmacoes) {
-      mapa[normalizarDataPonto(c.data)] = {
-        confirmado: c.confirmado,
-        divergenciaApontada: c.divergencia_apontada,
-      }
-    }
-    return mapa
-  }, [confirmacoes])
-
-  // REGRA (4): Validação de confirmações para liberação do fechamento da folha
-  const validacaoFechamento: ValidacaoFechamentoFolha = useMemo(() => {
-    return validarConfirmacoesFechamento({
-      pontosTrabalhados: pontosFiltradosPeriodo,
-      confirmacoesPorData: mapConfirmacoes,
-    })
-  }, [pontosFiltradosPeriodo, mapConfirmacoes])
 
   // 3. Cálculo do Espelho da Folha (Regras Aritméticas da Planilha Oficial)
   const espelhoFolha: EspelhoFolhaCalculado | null = useMemo(() => {
@@ -900,7 +874,8 @@ export default function FuncionariosPage() {
         dividaSemanal: espelhoFolha.totalDescontos,
         aReceber: espelhoFolha.aReceber,
         quitada: true,
-        diasPendentes: validacaoFechamento.diasPendentes,
+        // 31/12/2026: o pagamento não depende da conferência do colaborador.
+        diasPendentes: [],
         gerarLancamentoFinanceiro,
         contaId: selectedContaId,
         usuarioNome,
@@ -908,7 +883,7 @@ export default function FuncionariosPage() {
 
       toast({
         title: 'Pagamento realizado com sucesso!',
-        description: `Folha quitada para ${funcionarioAtual.nome}. Notificação de "Pagamento realizado" enviada ao colaborador para conferência dos valores e dias trabalhados.`,
+        description: `Folha quitada para ${funcionarioAtual.nome}. O aviso "Pagamento realizado" já aparece para o colaborador na tela de ponto.`,
       })
       setIsFecharFolhaModalOpen(false)
       setDescontosAvulsos([])
@@ -1184,9 +1159,7 @@ export default function FuncionariosPage() {
                     title={
                       periodoTentativaQuitado
                         ? 'Período já quitado'
-                        : validacaoFechamento.temPendencias
-                          ? 'Realizar pagamento (colaborador confirmará depois)'
-                          : 'Fechar e pagar folha'
+                        : 'Registrar o pagamento (o colaborador é avisado na tela de ponto)'
                     }
                     className={`h-10 text-white font-bold gap-1.5 text-xs shadow-xs flex-1 ${
                       !periodoTentativaQuitado
@@ -1195,7 +1168,7 @@ export default function FuncionariosPage() {
                     }`}
                   >
                     <CheckCircle2 className="h-4 w-4" />
-                    {validacaoFechamento.temPendencias ? 'Pagar & Notificar' : 'Fechar Folha'}
+                    Registrar pagamento
                   </Button>{' '}
                 </div>
               </div>
@@ -1234,38 +1207,6 @@ export default function FuncionariosPage() {
                       {funcionarioAtual.ciclo_pagamento}
                     </Badge>
                   </div>
-                </div>
-              )}
-
-              {/* AVISO DE CONFERÊNCIA DO FUNCIONÁRIO (REGRA 4 INVERTIDA) */}
-              {espelhoFolha && (
-                <div className="mt-3 pt-3 border-t border-border/50 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    {!validacaoFechamento.temPendencias ? (
-                      <Badge className="bg-emerald-100 text-emerald-800 border-emerald-300 gap-1 text-xs py-1">
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                        Todas as {validacaoFechamento.totalDiasTrabalhados} datas trabalhadas
-                        confirmadas pelo funcionário
-                      </Badge>
-                    ) : (
-                      <Badge
-                        variant="outline"
-                        className="bg-amber-50 text-amber-900 border-amber-300 gap-1.5 text-xs py-1"
-                      >
-                        <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
-                        Aguardando confirmação do colaborador (
-                        {validacaoFechamento.totalDiasConfirmados} de{' '}
-                        {validacaoFechamento.totalDiasTrabalhados} confirmados)
-                      </Badge>
-                    )}
-                  </div>
-
-                  {validacaoFechamento.temPendencias && (
-                    <span className="text-[11px] text-muted-foreground">
-                      O pagamento pode ser realizado agora sem bloqueio; a notificação será enviada
-                      ao colaborador para conferência posterior.
-                    </span>
-                  )}
                 </div>
               )}
 
@@ -1914,29 +1855,14 @@ export default function FuncionariosPage() {
                               </Badge>
                             )}
 
-                            {f.quitada &&
-                              (f.status_conferencia_colaborador === 'confirmado' ? (
-                                <Badge
-                                  variant="outline"
-                                  className="text-[9px] bg-emerald-50 text-emerald-800 border-emerald-300"
-                                >
-                                  Conferido pelo colaborador
-                                </Badge>
-                              ) : f.status_conferencia_colaborador === 'divergente' ? (
-                                <Badge
-                                  variant="outline"
-                                  className="text-[9px] bg-red-50 text-red-800 border-red-300"
-                                >
-                                  Divergência apontada
-                                </Badge>
-                              ) : (
-                                <Badge
-                                  variant="outline"
-                                  className="text-[9px] bg-amber-50 text-amber-800 border-amber-300"
-                                >
-                                  Aguardando confirmação do colaborador
-                                </Badge>
-                              ))}
+                            {f.quitada && (
+                              <Badge
+                                variant="outline"
+                                className="text-[9px] bg-emerald-50 text-emerald-800 border-emerald-300"
+                              >
+                                Colaborador avisado
+                              </Badge>
+                            )}
                           </div>
                         </td>
                         <td className="py-2.5 px-4 text-center">
@@ -2966,23 +2892,10 @@ export default function FuncionariosPage() {
                 Fechar & Quitar Folha de Pagamento
               </DialogTitle>
               <DialogDescription>
-                Realize o pagamento da folha calculada. O colaborador receberá notificação imediata
-                para conferir valor x dias trabalhados.
+                Registre o pagamento da folha calculada. O colaborador verá o aviso &quot;Pagamento
+                realizado&quot; na tela de ponto, sem precisar conferir nada.
               </DialogDescription>
             </DialogHeader>
-
-            {validacaoFechamento.temPendencias && (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900 text-xs flex items-start gap-2">
-                <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-bold">Dias pendentes de confirmação pelo colaborador</p>
-                  <p className="text-[11px] text-amber-800 mt-0.5">
-                    O pagamento não é bloqueado: você pode quitar agora. O colaborador será
-                    notificado para conferir se o valor recebido condiz com os dias trabalhados.
-                  </p>
-                </div>
-              </div>
-            )}
 
             <div className="space-y-3 text-xs">
               <div className="rounded-xl border border-border/80 bg-gray-50/80 p-3.5 space-y-2">
