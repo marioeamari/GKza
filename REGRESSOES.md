@@ -160,3 +160,7 @@ Testes: `pocketbase/tests/caminho-produto.test.ts` (servidor, com os serviços d
 - regressão: a folha paga nunca aparecia para o colaborador conferir (a tela filtrava só folhas NÃO quitadas, e toda folha é gravada já quitada). Teste: o mesmo arquivo.
 | 2027-01-01 | claude/servidor-proprio | regressão: Triagem em "Pagamento único" criava a despesa sem ocorrência quando o servidor recusava o lançamento (ex.: sem categoria) e, a cada nova tentativa, outra; o Destino (tag) não era gravado; Pix numa conta que também é cartão (Sicred) ia para a fatura. Agora desfaz o que criou, grava a tag e usa a seção decidida pela tela (método + conta). Triagem passou a criar só despesa e abre com Casa, Pessoal/CPF, Mario, Pagamento único, Valor fixo, À vista | `src/services/telegramPendentes.triagem.test.ts`, `src/lib/triagemPadroes.test.ts`, `src/lib/despesas-pipeline.test.ts` |
 | 2027-01-01 | claude/servidor-proprio | Triagem abre com Destino Eu e Pessoa responsável Mario (vazia com titular Empresa). Junto: trocar o tipo do titular esvaziava o campo do titular (os dois seletores eram reaproveitados; agora têm `key` própria) — esta parte conferida no navegador, sem teste automatizado | `src/lib/triagemPadroes.test.ts` |
+
+## Menu: grupo Financeiro (01/01/2027)
+
+- Clicar em "Financeiro" abria o erro 404: o grupo apontava para `/financeiro`, rota que não existe. Agora abre a primeira página do grupo (Despesas), e `/financeiro` redireciona para lá. Teste cobra que todo item do menu aponte para uma rota do `App.tsx`: `src/lib/menuNav.test.ts`.

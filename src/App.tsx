@@ -119,6 +119,7 @@ export default function App() {
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/pendentes" element={<Pendentes />} />
             <Route path="/despesas" element={<Despesas />} />
+            <Route path="/financeiro" element={<Navigate to="/despesas" replace />} />
             <Route path="/funcionarios" element={<FuncionariosPage />} />
             <Route path="/producao" element={<ProducaoPage />} />
             {/* ETAPA 6: lucro por venda (integração com o Bling). A tela mensal antiga fica em /lucro/antigo. */}

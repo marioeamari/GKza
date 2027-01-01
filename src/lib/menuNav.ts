@@ -142,7 +142,8 @@ export const NAV_TREE: NavItemConfig[] = [
   { to: '/funcionarios', label: 'Equipe', icon: Users },
   { to: '/dividas', label: 'Dívidas & Máquinas', icon: Coins },
   {
-    to: '/financeiro',
+    // Primeira página do grupo (antes: /financeiro, que não existe e dava 404)
+    to: FINANCEIRO_CHILDREN[0].to,
     label: 'Financeiro',
     icon: BadgeDollarSign,
     children: FINANCEIRO_CHILDREN,
@@ -178,7 +179,11 @@ export const NAV_TREE: NavItemConfig[] = [
 // (aba Insumos) antes de '/produtos' e '/composicao-produtos' marcarem
 // Precificação.
 export const NAV_GROUP_PREFIXES: Array<{ key: string; itemTo: string; prefixes: string[] }> = [
-  { key: 'financeiro', itemTo: '/financeiro', prefixes: ['/financeiro'] },
+  {
+    key: 'financeiro',
+    itemTo: FINANCEIRO_CHILDREN[0].to,
+    prefixes: ['/financeiro', ...FINANCEIRO_CHILDREN.map((s) => s.to)],
+  },
   {
     key: 'precificacao',
     itemTo: '/precificacao',

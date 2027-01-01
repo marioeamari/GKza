@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import appSource from '@/App.tsx?raw'
 import {
   CADASTROS_CHILDREN,
+  FINANCEIRO_CHILDREN,
   isSubItemActive,
   menuGroupForUrl,
   NAV_TREE,
@@ -131,12 +133,37 @@ describe('menuNav — detecção de grupo ativo e item ativo', () => {
   })
 
   it('rotas antigas continuam abrindo os grupos corretos (nenhum item existente regrediu)', () => {
-    expect(menuGroupForUrl('/financeiro', '')).toBe('/financeiro')
+    expect(menuGroupForUrl('/financeiro', '')).toBe('/despesas')
     expect(menuGroupForUrl('/expedicao/separacao', '')).toBe('/expedicao/separacao')
     expect(menuGroupForUrl('/producao', '')).toBe('/expedicao/separacao')
     expect(menuGroupForUrl('/agenda', '')).toBe('/agenda')
     expect(menuGroupForUrl('/empresas', '')).toBe('/empresas')
     expect(menuGroupForUrl('/pessoas', '')).toBe('/empresas')
     expect(menuGroupForUrl('/fornecedores', '')).toBe('/empresas')
+  })
+})
+
+describe('menuNav — clicar no grupo abre uma página que existe (01/01/2027)', () => {
+  const rotas = new Set([...appSource.matchAll(/path="([^"]+)"/g)].map((m) => m[1]))
+
+  it('regressão: Financeiro abre a primeira página do grupo (Despesas), não o erro 404', () => {
+    const financeiro = NAV_TREE.find((g) => g.label === 'Financeiro')!
+    expect(financeiro.to).toBe('/despesas')
+    expect(financeiro.to).toBe(financeiro.children![0].to)
+  })
+
+  it('todo item e subitem do menu aponta para uma rota cadastrada no App', () => {
+    for (const item of NAV_TREE) {
+      // '/' é a rota index
+      if (item.to !== '/') expect(rotas, item.label).toContain(item.to)
+      for (const sub of item.children ?? []) expect(rotas, sub.label).toContain(sub.to)
+    }
+  })
+
+  it('o grupo Financeiro fica aberto e destacado em todas as páginas dele', () => {
+    for (const sub of FINANCEIRO_CHILDREN) {
+      expect(menuGroupForUrl(sub.to, ''), sub.label).toBe('/despesas')
+    }
+    expect(menuGroupForUrl('/despesa-rapida', '')).toBeUndefined()
   })
 })
