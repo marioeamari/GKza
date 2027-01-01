@@ -6,6 +6,7 @@ import {
   faltaCategoriaNoPagamentoUnico,
   normalizarNome,
   padroesTriagemDespesa,
+  responsavelPadrao,
 } from './triagemPadroes'
 
 const tags = [
@@ -13,6 +14,7 @@ const tags = [
   { id: 't2', nome: 'Rafa' },
   { id: 't3', nome: 'Casa' },
   { id: 't4', nome: 'WeeKids' },
+  { id: 't5', nome: 'Eu' },
 ]
 const pessoas = [
   { id: 'p1', nome: 'Fernanda' },
@@ -20,12 +22,13 @@ const pessoas = [
 ]
 
 describe('padroesTriagemDespesa (Triagem abre já preenchida — pedido de 01/01/2027)', () => {
-  it('Casa, Pessoal/CPF, Mario, Pagamento único, Valor fixo, À vista', () => {
+  it('Eu, Pessoal/CPF, Mario (titular e responsável), Pagamento único, Valor fixo, À vista', () => {
     expect(padroesTriagemDespesa({ tags, pessoas })).toEqual({
-      tag: 't3',
+      tag: 't5',
       titular_tipo: 'cpf',
       titular_pessoa: 'p2',
       titular_empresa: '',
+      pessoa_responsavel: 'p2',
       regra_repeticao: 'avulso',
       tipo_valor: 'fixo',
       modalidade_parcelamento: 'a_vista',
@@ -49,23 +52,35 @@ describe('padroesTriagemDespesa (Triagem abre já preenchida — pedido de 01/01
 })
 
 describe('acharDestinoPadrao', () => {
-  it('nome igual a Casa (sem diferença de maiúsculas/espaços) ganha de quem só contém', () => {
-    expect(
-      acharDestinoPadrao([
-        { id: 'a', nome: 'Eu/Casa' },
-        { id: 'b', nome: ' CASA ' },
-      ]),
-    ).toBe('b')
+  it('"Eu" exato ganha de "Eu/Casa" e de Casa', () => {
+    const lista = [
+      { id: 'c', nome: 'Casa' },
+      { id: 'a', nome: 'Eu/Casa' },
+      { id: 'b', nome: ' EU ' },
+    ]
+    expect(acharDestinoPadrao(lista)).toBe('b')
+    expect(acharDestinoPadrao(lista.slice(0, 2))).toBe('a')
   })
-  it('sem "Casa" exato usa o que contém; sem nenhum, o primeiro; lista vazia, nenhum', () => {
+  it('não confunde "eu" no meio de outra palavra; sem nenhum, o primeiro; vazia, nenhum', () => {
     expect(
       acharDestinoPadrao([
         { id: 'x', nome: 'Rafa' },
-        { id: 'a', nome: 'Eu/Casa' },
+        { id: 'p', nome: 'Pneus' },
       ]),
-    ).toBe('a')
-    expect(acharDestinoPadrao([{ id: 'x', nome: 'Rafa' }])).toBe('x')
+    ).toBe('x')
     expect(acharDestinoPadrao([])).toBe('')
+  })
+})
+
+describe('responsavelPadrao', () => {
+  it('Mario no Pessoal/CPF, mesmo se a compra veio do celular de outra pessoa', () => {
+    expect(responsavelPadrao('cpf', pessoas)).toBe('p2')
+    expect(padroesTriagemDespesa({ tags, pessoas, pessoaDoCelular: 'p1' }).pessoa_responsavel).toBe(
+      'p2',
+    )
+  })
+  it('titular Empresa fica sem responsável (não aparece na visão pessoal)', () => {
+    expect(responsavelPadrao('cnpj', pessoas)).toBe('')
   })
 })
 

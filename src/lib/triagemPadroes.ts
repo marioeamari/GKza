@@ -1,10 +1,11 @@
 // Valores que a Triagem (/pendentes → Definir destino) já traz preenchidos.
 // Pedido do Mario em 01/01/2027: a Triagem só cria DESPESA (lançamentos de caixa
 // ficam em /lancamentos) e abre com:
-//   Destino da despesa / Centro de custo = Casa
+//   Destino da despesa / Centro de custo = Eu (antes Casa; trocado a pedido no mesmo dia)
 //   Tipo do titular = Pessoal / CPF
 //   Pessoa titular = Mario Eduardo (a não ser que o celular tenha mandado outra)
 //   Repetição = Pagamento único · Previsibilidade = Valor fixo · Parcelamento = À vista
+//   Pessoa responsável = Mario Eduardo (só com titular Pessoal/CPF)
 
 import type {
   ModalidadeParcelamento,
@@ -13,7 +14,7 @@ import type {
   TitularTipo,
 } from '@/types/domain'
 
-export const NOME_DESTINO_PADRAO = 'casa'
+export const NOME_DESTINO_PADRAO = 'eu'
 export const NOME_TITULAR_PADRAO = 'mario eduardo'
 
 interface ComNome {
@@ -26,6 +27,7 @@ export interface PadroesTriagemDespesa {
   titular_tipo: TitularTipo
   titular_pessoa: string
   titular_empresa: string
+  pessoa_responsavel: string
   regra_repeticao: RegraRepeticao
   tipo_valor: TipoValorDespesa
   modalidade_parcelamento: ModalidadeParcelamento
@@ -41,11 +43,15 @@ export function normalizarNome(nome: string | null | undefined): string {
     .trim()
 }
 
-/** Destino "Casa": nome igual; senão o primeiro que contém "casa"; senão o primeiro da lista. */
+/** Destino "Eu": nome igual; senão o que tem a palavra "eu" (ex.: "Eu/Casa"); senão o primeiro. */
 export function acharDestinoPadrao(tags: ComNome[]): string {
   const igual = tags.find((t) => normalizarNome(t.nome) === NOME_DESTINO_PADRAO)
   if (igual) return igual.id
-  const contem = tags.find((t) => normalizarNome(t.nome).includes(NOME_DESTINO_PADRAO))
+  const contem = tags.find((t) =>
+    normalizarNome(t.nome)
+      .split(/[^a-z0-9]+/)
+      .includes(NOME_DESTINO_PADRAO),
+  )
   return contem?.id || tags[0]?.id || ''
 }
 
@@ -55,6 +61,14 @@ export function acharTitularPadrao(pessoas: ComNome[]): string {
   if (comeca) return comeca.id
   const contem = pessoas.find((p) => normalizarNome(p.nome).includes('mario'))
   return contem?.id || pessoas[0]?.id || ''
+}
+
+/**
+ * Pessoa responsável já marcada: Mario. Com titular Empresa fica vazia, porque ela é
+ * gravada em `pessoa` e faria a despesa da empresa aparecer também na visão pessoal.
+ */
+export function responsavelPadrao(titularTipo: TitularTipo, pessoas: ComNome[]): string {
+  return titularTipo === 'cpf' ? acharTitularPadrao(pessoas) : ''
 }
 
 export function padroesTriagemDespesa(params: {
@@ -72,6 +86,7 @@ export function padroesTriagemDespesa(params: {
     titular_tipo: 'cpf',
     titular_pessoa: pessoaValida || acharTitularPadrao(pessoas),
     titular_empresa: empresaPadrao,
+    pessoa_responsavel: responsavelPadrao('cpf', pessoas),
     regra_repeticao: 'avulso',
     tipo_valor: 'fixo',
     modalidade_parcelamento: 'a_vista',

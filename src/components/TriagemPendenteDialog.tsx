@@ -45,7 +45,12 @@ import { calcularDataFimParceladoCartao, calcularFaturaCartao } from '@/lib/cart
 import { dateOnly, formatCurrency, formatDate } from '@/lib/format'
 import { getFileUrl } from '@/lib/pocketbase/files'
 import { contaAceitaCredito, isMetodoCredito, despesasService } from '@/services/despesas'
-import { faltaCategoriaNoPagamentoUnico, padroesTriagemDespesa } from '@/lib/triagemPadroes'
+import {
+  acharTitularPadrao,
+  faltaCategoriaNoPagamentoUnico,
+  padroesTriagemDespesa,
+  responsavelPadrao,
+} from '@/lib/triagemPadroes'
 import { telegramPendentesService, type TriagemDespesaInput } from '@/services/telegramPendentes'
 import type {
   Categoria,
@@ -156,7 +161,7 @@ export function TriagemPendenteDialog({
     const catInit = item.categoria || ''
     const descInit = item.descricao && item.descricao !== '-' ? item.descricao : ''
 
-    // Padrões pedidos pelo Mario (src/lib/triagemPadroes.ts): Casa, Pessoal/CPF, Mario,
+    // Padrões pedidos pelo Mario (src/lib/triagemPadroes.ts): Eu, Pessoal/CPF, Mario,
     // Pagamento único, Valor fixo, À vista
     const defaultEmpresaId =
       item.empresa ||
@@ -231,7 +236,7 @@ export function TriagemPendenteDialog({
 
       conta_padrao: contaInit,
       metodo_pagamento: metodoPagamentoInit,
-      pessoa_responsavel: '',
+      pessoa_responsavel: padroes.pessoa_responsavel,
       link_pagamento: '',
       dizimo: false,
       tipo_dizimo: defaultDizimoTipo,
@@ -955,8 +960,9 @@ export function TriagemPendenteDialog({
                       setDespForm((prev) => ({
                         ...prev,
                         titular_tipo: t,
-                        titular_pessoa: t === 'cpf' ? pessoas[0]?.id || '' : '',
+                        titular_pessoa: t === 'cpf' ? acharTitularPadrao(pessoas) : '',
                         titular_empresa: t === 'cnpj' ? empresas[0]?.id || '' : '',
+                        pessoa_responsavel: responsavelPadrao(t, pessoas),
                       }))
                     }}
                   >
