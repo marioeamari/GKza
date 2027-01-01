@@ -1230,3 +1230,19 @@ describe('despesas-pipeline - Cobertura dos 8 Fluxos do Usuário', () => {
     })
   })
 })
+
+describe('buildDespesaAvulsaCanonica — Destino da despesa (tag)', () => {
+  it('leva o Destino / Centro de custo para o compromisso; sem tag fica vazio', () => {
+    const base = {
+      descricao: 'Sorvete',
+      valor: 10,
+      dataCompra: '2026-12-31',
+      contaId: 'c1',
+      categoriaId: 'cat1',
+    }
+    expect(buildDespesaAvulsaCanonica({ ...base, tag: 'tag_casa' }).compromisso.tag).toBe(
+      'tag_casa',
+    )
+    expect(buildDespesaAvulsaCanonica(base).compromisso.tag).toBe('')
+  })
+})

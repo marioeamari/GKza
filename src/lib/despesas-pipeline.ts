@@ -18,6 +18,8 @@ export interface BuildDespesaCanonicaParams {
   metodoEhCredito?: boolean
   metodo_pagamento?: string
   categoriaId?: string
+  /** Destino da despesa / Centro de custo (coleção tags) */
+  tag?: string
   fornecedor?: string
   titularTipo?: TitularTipo
   titularEmpresaId?: string
@@ -121,6 +123,7 @@ export function buildDespesaAvulsaCanonica(
     descricao: params.descricao.trim(),
     fornecedor: params.fornecedor?.trim() || '',
     categoria: params.categoriaId || '',
+    tag: params.tag || '',
     secao,
     regra_repeticao: 'avulso',
     tipo_valor: 'fixo',

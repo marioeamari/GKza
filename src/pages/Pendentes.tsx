@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   AlertCircle,
   ArrowRight,
-  BadgeDollarSign,
   CheckCircle2,
   ExternalLink,
   Eye,
@@ -221,14 +220,13 @@ export default function Pendentes() {
           <div className="space-y-1">
             <h3 className="text-sm font-extrabold text-foreground flex items-center gap-1.5">
               <Sparkles className="h-4 w-4 text-primary" />
-              Destino flexível definido por você na plataforma
+              Despesas do celular esperando triagem
             </h3>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              As despesas lançadas pelo celular esperam aqui. Nada entra direto no caixa: você
-              escolhe se o item vira um{' '}
-              <strong className="text-foreground">Lançamento de Caixa</strong> (/lancamentos), uma{' '}
-              <strong className="text-foreground">Despesa Recorrente</strong> (/despesas) ou{' '}
-              <strong className="text-foreground">Ambos</strong>. Receitas do celular ficam em{' '}
+              As despesas lançadas pelo celular esperam aqui. Em{' '}
+              <strong className="text-foreground">Definir Destino</strong> você confere os dados e
+              a compra vira uma <strong className="text-foreground">despesa</strong> em /despesas.
+              Receitas do celular ficam em{' '}
               <Link to="/receitas" className="font-bold text-primary underline">
                 Receitas
               </Link>
@@ -236,12 +234,6 @@ export default function Pendentes() {
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <Button variant="outline" size="sm" asChild className="h-8 text-xs font-bold">
-              <Link to="/lancamentos">
-                <BadgeDollarSign className="mr-1 h-3.5 w-3.5 text-primary" />
-                Ir ao Caixa
-              </Link>
-            </Button>
             <Button variant="outline" size="sm" asChild className="h-8 text-xs font-bold">
               <Link to="/despesas">
                 <Receipt className="mr-1 h-3.5 w-3.5 text-primary" />
@@ -283,9 +275,9 @@ export default function Pendentes() {
           action={
             pendentes.length === 0 ? (
               <Button variant="outline" asChild className="font-bold">
-                <Link to="/lancamentos">
+                <Link to="/despesas">
                   <Inbox className="mr-2 h-4 w-4" />
-                  Ver lançamentos do caixa
+                  Ver despesas
                 </Link>
               </Button>
             ) : undefined
