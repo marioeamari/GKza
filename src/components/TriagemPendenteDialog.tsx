@@ -994,6 +994,7 @@ export function TriagemPendenteDialog({
                   </Label>
                   {despForm.titular_tipo === 'cnpj' ? (
                     <Select
+                      key="titular-cnpj"
                       value={despForm.titular_empresa || 'none'}
                       onValueChange={(v) =>
                         setDespForm((prev) => ({
@@ -1016,6 +1017,7 @@ export function TriagemPendenteDialog({
                     </Select>
                   ) : (
                     <Select
+                      key="titular-cpf"
                       value={despForm.titular_pessoa || 'none'}
                       onValueChange={(v) =>
                         setDespForm((prev) => ({
