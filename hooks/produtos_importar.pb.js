@@ -191,6 +191,10 @@ routerAdd(
       const curva = normalizar(l.curva)
       const classifInformada = texto(l.classificacao).toLowerCase()
       const baseNome = texto(l.base)
+      // Só as telas mandam: id exato do item de base, ou o fornecedor de um
+      // produto de revenda novo (o item de compra é criado junto com a venda).
+      const baseId = texto(l.base_id)
+      const fornecedorId = texto(l.base_fornecedor)
       const custoTxt = texto(l.custo)
 
       if (!nome) {
@@ -334,7 +338,30 @@ routerAdd(
 
       // ---- base ----
       let base = null
-      if (baseNome) {
+      if (fornecedorId) {
+        if (!primeiro('fornecedores', 'id = {:id}', { id: fornecedorId })) {
+          falha('Escolha o fornecedor.')
+          continue
+        }
+        if (!(custo > 0)) {
+          falha('Informe o custo por unidade.')
+          continue
+        }
+        if (basePorNome(nome)) {
+          falha(
+            'Já existe um item de compra com o nome "' +
+              nome +
+              '". Na lista de Produtos de Revenda, use "Criar SKU de venda" nele.',
+          )
+          continue
+        }
+      } else if (baseId) {
+        base = primeiro('produtos_base', 'id = {:id}', { id: baseId })
+        if (!base) {
+          falha('Item de base não encontrado no catálogo.')
+          continue
+        }
+      } else if (baseNome) {
         base = basePorNome(baseNome)
         if (!base) {
           falha('Item de base "' + baseNome + '" não encontrado no catálogo.')
@@ -382,6 +409,7 @@ routerAdd(
         curva: curva,
         foraPadrao: !!skuFora,
         base: base,
+        fornecedorId: fornecedorId,
         custo: custo,
         custoDaBase: custoDaBase,
         apelidos: apelidos,
@@ -404,6 +432,24 @@ routerAdd(
         const colKits = txApp.findCollectionByNameOrId('prec_kits')
         for (let i = 0; i < planos.length; i++) {
           const p = planos[i]
+          if (p.fornecedorId) {
+            const nova = new Record(txApp.findCollectionByNameOrId('produtos_base'))
+            nova.set('nome', p.nome)
+            nova.set('tipo', 'revenda')
+            nova.set('fornecedor', p.fornecedorId)
+            nova.set('custo_unitario', p.custo)
+            nova.set('unidade', 'un')
+            nova.set('dimensao_tipo', 'nenhuma')
+            nova.set('ativo', true)
+            try {
+              const t = txApp.findFirstRecordByFilter('insumos_tipos', "codigo = 'revenda'")
+              nova.set('tipo_ref', t.id)
+            } catch (_) {
+              // sem o tipo cadastrado: vale o campo tipo
+            }
+            txApp.save(nova)
+            p.base = nova
+          }
           // Fabricação própria tira o custo da composição: o custo informado
           // vira uma linha dela (senão a precificação calcularia custo zero).
           const composicao =
