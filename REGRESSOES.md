@@ -182,3 +182,6 @@ Testes: `pocketbase/tests/caminho-produto.test.ts` (servidor, com os serviços d
 - regressão: a cópia de segurança (`backup_remocoes.dados_json`) tinha limite de letras; preço aprovado em canal com muitas taxas passava dele e o produto não era excluído. Migration 0165. Teste: `pocketbase/tests/excluir-produto-vendido.test.ts`.
 - regressão: excluir o produto apagava junto o item de compra usado por kits e composições (só olhava `base_origem`). Mesmo teste.
 - Venda já calculada continua com o lucro dela depois que o produto é excluído. Mesmo teste.
+## Cenários: lucro igual ao do Lucro por Canais (01/01/2027)
+
+- A tela Cenários & Repositório descontava a guia do MEI (76,50 ÷ 3000 = R$ 0,03) de toda loja, também do Simples Nacional, e mostrava 4,97 onde o Comparador gravou 5,00. Agora os impostos vêm só da modalidade. Teste: `src/lib/precificacao/demonstrativoCenario.test.ts`.

@@ -53,9 +53,9 @@ import {
   PrecCanalRecord,
   PrecCanalModalidadeRecord,
   PrecTaxaRecord,
-  PrecPerfilTributarioRecord,
 } from '@/types/precificacao'
-import { calcularDemonstrativo, DemonstrativoResultado } from '@/lib/precificacao/calculo'
+import type { DemonstrativoResultado } from '@/lib/precificacao/calculo'
+import { demonstrativoDoCenario } from '@/lib/precificacao/demonstrativoCenario'
 import { formatCurrency } from '@/lib/format'
 
 type TabFiltroStatus = 'todos' | 'aprovados' | 'salvos'
@@ -68,7 +68,6 @@ export default function PrecificacaoAprovados() {
   const [canais, setCanais] = useState<PrecCanalRecord[]>([])
   const [modalidades, setModalidades] = useState<PrecCanalModalidadeRecord[]>([])
   const [taxas, setTaxas] = useState<PrecTaxaRecord[]>([])
-  const [perfisTributarios, setPerfisTributarios] = useState<PrecPerfilTributarioRecord[]>([])
 
   // Filtros
   const { toast } = useToast()
@@ -158,13 +157,12 @@ export default function PrecificacaoAprovados() {
     async function carregarDados() {
       try {
         setLoading(true)
-        const [prods, precs, chans, mods, txs, tribs] = await Promise.all([
+        const [prods, precs, chans, mods, txs] = await Promise.all([
           precificacaoService.listProdutos(),
           precificacaoService.listPrecificacoes(),
           precificacaoService.listCanais(true),
           precificacaoService.listModalidades(),
           precificacaoService.listTaxas(),
-          precificacaoService.listPerfisTributarios(),
         ])
 
         if (active) {
@@ -173,7 +171,6 @@ export default function PrecificacaoAprovados() {
           setCanais(chans || [])
           setModalidades(mods || [])
           setTaxas(txs || [])
-          setPerfisTributarios(tribs || [])
         }
       } catch (err) {
         console.error('Erro ao carregar dados do repositório de precificações:', err)
@@ -243,109 +240,28 @@ export default function PrecificacaoAprovados() {
     const mapa = new Map<string, DemonstrativoResultado>()
     const produtosMap = new Map(produtos.map((p) => [p.id, p]))
 
-    // Helper para perfil tributário vigente
-    const isPerfilVigente = (perfil: PrecPerfilTributarioRecord): boolean => {
-      if (!perfil.vigencia) return true
-      const vig = perfil.vigencia.trim()
-      if (!vig) return true
-      if (/^\d{4}-\d{2}-\d{2}/.test(vig)) {
-        const vigDate = new Date(vig)
-        if (!isNaN(vigDate.getTime())) {
-          return new Date() <= vigDate
-        }
-      }
-      return true
-    }
-    const perfisValidos = perfisTributarios.filter(isPerfilVigente)
-
     for (const cenario of precificacoes) {
       const prod = produtosMap.get(cenario.produto)
       if (!prod) continue
 
-      const preco = cenario.preco_aprovado || cenario.premissas?.preco_venda || 0
-
-      // Modalidade e canal
-      const modalidade = cenario.modalidade ? modalidadesMap.get(cenario.modalidade) : null
-
-      // Taxas do canal/modalidade vigentes
-      const taxasDoCanal = taxas.filter(
-        (t) => t.canal === cenario.canal && (!t.modalidade || t.modalidade === cenario.modalidade),
-      )
-
-      // Perfil tributário
-      const perfilProduto = perfisValidos.find(
-        (p) => p.escopo === 'produto' && p.produto === prod.id,
-      )
-      const perfilEmpresa = prod.empresa
-        ? perfisValidos.find((p) => p.escopo === 'empresa' && p.empresa === prod.empresa)
-        : null
-      const perfilOperacao = perfisValidos.find((p) => p.escopo === 'operacao')
-      const perfil = perfilProduto || perfilEmpresa || perfilOperacao
-
-      const aliquotaDas = cenario.premissas?.aliquota_das_pct ?? perfil?.aliquota_das_pct ?? 6.95
-      const aliquotaIcms = cenario.premissas?.aliquota_icms_pct ?? perfil?.aliquota_icms_pct ?? 2.23
-      const dasImpostoMes = perfil?.outros?.das_imposto_total_mes ?? 76.5
-      const pedidosMes = perfil?.outros?.pedidos_estimados_mes ?? 3000
-      const prazoRecebimentoDias = modalidade?.prazo_recebimento_dias || 0
-
-      // Descontos salvos no cenário se houver
-      const descontosInput = Array.isArray(cenario.premissas?.descontos)
-        ? cenario.premissas.descontos.map((d) => ({
-            nome: d.nome || 'Desconto',
-            tipo: d.tipo || ('percentual' as const),
-            valor: d.valor || 0,
-            financiado_por: d.financiado_por || ('vendedor' as const),
-          }))
-        : []
-
       try {
-        const dem = calcularDemonstrativo({
-          produto: {
-            sku: prod.sku,
-            nome: prod.nome,
-            tipo: prod.tipo,
-            categoria: prod.categoria,
-            peso_g: prod.peso_g,
-            dimensao_comprimento_cm: prod.dimensao_comprimento_cm,
-            dimensao_largura_cm: prod.dimensao_largura_cm,
-            dimensao_altura_cm: prod.dimensao_altura_cm,
-            composicao: prod.composicao,
-            perda_pct: prod.perda_pct,
-            custo_aquisicao_unitario: prod.custo_aquisicao_unitario,
-            despesas_compra: prod.despesas_compra,
-            custo_etiqueta: prod.custo_etiqueta,
-            custo_adicional_embalagem: prod.custo_adicional_embalagem,
-          },
-          preco_anunciado: preco,
-          descontos: descontosInput,
-          taxas: taxasDoCanal.map((t) => ({
-            id: t.id,
-            nome: t.nome,
-            base_calculo: t.base_calculo,
-            tipo_valor: t.tipo_valor,
-            valor: t.valor,
-            condicao: t.condicao,
-            responsavel: t.responsavel,
-            tipo_regra: t.tipo_regra,
-            financiado_por: t.financiado_por,
-            status_conferencia: t.status_conferencia,
-          })),
-          tributos: {
-            aliquota_das_pct: aliquotaDas,
-            aliquota_icms_pct: aliquotaIcms,
-            das_imposto_total_mes: dasImpostoMes,
-            pedidos_estimados_mes: pedidosMes,
-          },
-          prazo_recebimento_dias: prazoRecebimentoDias,
-        })
-        mapa.set(cenario.id, dem)
+        mapa.set(
+          cenario.id,
+          demonstrativoDoCenario({
+            cenario,
+            produto: prod,
+            canal: canaisMap.get(cenario.canal),
+            modalidade: cenario.modalidade ? modalidadesMap.get(cenario.modalidade) : null,
+            taxas,
+          }),
+        )
       } catch (err) {
         console.warn(`Erro ao calcular demonstrativo para o cenário ${cenario.id}:`, err)
       }
     }
 
     return mapa
-  }, [precificacoes, produtos, modalidadesMap, taxas, perfisTributarios])
+  }, [precificacoes, produtos, modalidadesMap, canaisMap, taxas])
 
   // Agrupamento por produto
   const gruposPorProduto = useMemo(() => {
@@ -832,7 +748,10 @@ export default function PrecificacaoAprovados() {
                                             variant="ghost"
                                             size="sm"
                                             onClick={() =>
-                                              setCenarioParaRetirar({ cenario, produto })
+                                              setCenarioParaRetirar({
+                                                cenario,
+                                                produto,
+                                              })
                                             }
                                             className="h-6 w-6 p-0 text-muted-foreground hover:text-amber-700 hover:bg-amber-100/60 transition-colors"
                                             aria-label="Retirar aprovação"
@@ -860,7 +779,10 @@ export default function PrecificacaoAprovados() {
                                             variant="ghost"
                                             size="sm"
                                             onClick={() =>
-                                              setCenarioParaExcluir({ cenario, produto })
+                                              setCenarioParaExcluir({
+                                                cenario,
+                                                produto,
+                                              })
                                             }
                                             className="h-6 w-6 p-0 text-muted-foreground hover:text-red-700 hover:bg-red-100/60 transition-colors"
                                             aria-label="Remover cenário salvo"
