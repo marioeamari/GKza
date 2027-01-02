@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -18,6 +19,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { useAuth } from '@/contexts/AuthContext'
 import pb from '@/lib/pocketbase/client'
 import { montarSku, TEMA_LIVRE } from '@/lib/skuProduto'
 import { carregarCodigosSku, type CodigosSku } from '@/services/codigosSku'
@@ -30,11 +32,20 @@ import { invalidarCacheTriagem } from '@/services/triagem'
  * servidor monta o SKU, confere tema/tipo/modelo/quantidade/base e grava
  * produtos + espelho (unidade) ou prec_produtos + prec_kits (kit).
  * Só admin e gestor (a rota devolve 403 para os demais).
+ *
+ * Três usos: produto em geral (escolhe o item de base); `base` informada (SKU de
+ * venda para um item que já se compra); `revenda` com `fornecedores` (produto
+ * pronto de fornecedor: cria o item de compra e o de venda de uma vez).
  */
 interface Props {
   open: boolean
   onOpenChange: (aberto: boolean) => void
   onSuccess?: (sku: string) => void
+  /** Item de compra já cadastrado: só falta o SKU de venda. */
+  base?: BaseLite | null
+  /** Produto de revenda novo: pede fornecedor e custo. */
+  revenda?: boolean
+  fornecedores?: Array<{ id: string; nome_fantasia?: string; razao_social?: string }>
 }
 
 interface BaseLite {
@@ -55,12 +66,23 @@ const FORM_VAZIO = {
   nome: '',
   classificacao: 'revenda',
   base: '',
+  fornecedor: '',
   custo: '',
   curva: '',
   apelidos: '',
 }
 
-export function NovoProdutoSkuDialog({ open, onOpenChange, onSuccess }: Props) {
+export function NovoProdutoSkuDialog({
+  open,
+  onOpenChange,
+  onSuccess,
+  base = null,
+  revenda = false,
+  fornecedores = [],
+}: Props) {
+  const { user } = useAuth()
+  const podeCriar = user?.role === 'admin' || user?.role === 'gestor'
+  const novaRevenda = revenda && !base
   const [codigos, setCodigos] = useState<CodigosSku | null>(null)
   const [bases, setBases] = useState<BaseLite[]>([])
   const [form, setForm] = useState(FORM_VAZIO)
@@ -70,16 +92,18 @@ export function NovoProdutoSkuDialog({ open, onOpenChange, onSuccess }: Props) {
   // Dados só carregam quando o diálogo abre.
   useEffect(() => {
     if (!open) return
-    setForm(FORM_VAZIO)
+    setForm({ ...FORM_VAZIO, nome: base?.nome ?? '', base: base?.id ?? '' })
     setErro('')
-    carregarCodigosSku()
+    carregarCodigosSku(true)
       .then(setCodigos)
       .catch(() => setCodigos(null))
+    if (base || revenda) return
     pb.collection('produtos_base')
       .getFullList<BaseLite>({ sort: 'nome', fields: 'id,nome,custo_unitario' })
       .then(setBases)
       .catch(() => setBases([]))
-  }, [open])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, base?.id, revenda])
 
   const set = (patch: Partial<typeof FORM_VAZIO>) => setForm((f) => ({ ...f, ...patch }))
 
@@ -120,7 +144,14 @@ export function NovoProdutoSkuDialog({ open, onOpenChange, onSuccess }: Props) {
       setErro(previa.erro)
       return
     }
-    const baseNome = bases.find((b) => b.id === form.base)?.nome ?? ''
+    if (novaRevenda && !form.fornecedor) {
+      setErro('Escolha o fornecedor.')
+      return
+    }
+    if (novaRevenda && !form.custo.trim()) {
+      setErro('Informe o custo por unidade.')
+      return
+    }
     setSalvando(true)
     try {
       const r = await gravarImportacao([
@@ -134,7 +165,9 @@ export function NovoProdutoSkuDialog({ open, onOpenChange, onSuccess }: Props) {
           nome: form.nome.trim(),
           classificacao:
             ehKit || (form.foraPadrao && Number(form.quantidade) > 1) ? 'kit' : form.classificacao,
-          base: baseNome,
+          base: '',
+          base_id: form.base,
+          base_fornecedor: novaRevenda ? form.fornecedor : '',
           custo: form.custo,
           curva: form.curva,
           apelidos: form.apelidos,
@@ -155,17 +188,30 @@ export function NovoProdutoSkuDialog({ open, onOpenChange, onSuccess }: Props) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Novo produto</DialogTitle>
+          <DialogTitle>
+            {base ? 'Criar SKU de venda' : novaRevenda ? 'Novo produto de revenda' : 'Novo produto'}
+          </DialogTitle>
           <DialogDescription>
-            O SKU é montado pelo sistema a partir dos Códigos do SKU.
+            {base
+              ? `Item comprado: ${base.nome}. Ao salvar, o produto aparece na Triagem.`
+              : novaRevenda
+                ? 'Produto que você compra pronto do fornecedor. Ao salvar, ele aparece na Triagem.'
+                : 'O SKU é montado pelo sistema a partir dos Códigos do SKU.'}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3">
-          <label className="flex items-center justify-between gap-3 text-sm">
-            <span>Fora do padrão (produto que não é toalha, SKU digitado)</span>
-            <Switch checked={form.foraPadrao} onCheckedChange={(v) => set({ foraPadrao: v })} />
-          </label>
+          {!podeCriar && (
+            <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900" role="alert">
+              Só administrador ou gestor pode cadastrar produtos.
+            </p>
+          )}
+          {!novaRevenda && (
+            <label className="flex items-center justify-between gap-3 text-sm">
+              <span>Fora do padrão (produto que não é toalha, SKU digitado)</span>
+              <Switch checked={form.foraPadrao} onCheckedChange={(v) => set({ foraPadrao: v })} />
+            </label>
+          )}
 
           {form.foraPadrao ? (
             <div className="grid grid-cols-[1fr_110px] gap-3">
@@ -269,6 +315,19 @@ export function NovoProdutoSkuDialog({ open, onOpenChange, onSuccess }: Props) {
           <div className="rounded-md bg-muted px-3 py-2 text-sm">
             SKU:{' '}
             <span className="font-mono font-semibold">{'sku' in previa ? previa.sku : '—'}</span>
+            {!form.foraPadrao && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Não achou o tema, o tipo ou o modelo?{' '}
+                <Link
+                  to="/precificacao/codigos-sku"
+                  className="font-medium text-primary hover:underline"
+                  onClick={() => onOpenChange(false)}
+                >
+                  Cadastre em Códigos do SKU
+                </Link>{' '}
+                e volte aqui.
+              </p>
+            )}
           </div>
 
           <div className="space-y-1">
@@ -277,48 +336,77 @@ export function NovoProdutoSkuDialog({ open, onOpenChange, onSuccess }: Props) {
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <Label>Item de base {ehKit ? '(do kit)' : ''}</Label>
-              <Select
-                value={form.base || NENHUM}
-                onValueChange={(v) => set({ base: v === NENHUM ? '' : v })}
-              >
-                <SelectTrigger className="h-9">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NENHUM}>Nenhum (só fabricação própria)</SelectItem>
-                  {bases.map((b) => (
-                    <SelectItem key={b.id} value={b.id}>
-                      {b.nome}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            {!ehKit && !(form.foraPadrao && Number(form.quantidade) > 1) && (
+            {novaRevenda && (
               <div className="space-y-1">
-                <Label>Classificação</Label>
-                <Select value={form.classificacao} onValueChange={(v) => set({ classificacao: v })}>
-                  <SelectTrigger className="h-9">
-                    <SelectValue />
+                <Label>Fornecedor</Label>
+                <Select value={form.fornecedor} onValueChange={(v) => set({ fornecedor: v })}>
+                  <SelectTrigger className="h-9" aria-label="Fornecedor">
+                    <SelectValue placeholder="Escolha" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="revenda">Revenda</SelectItem>
-                    <SelectItem value="fabricacao_propria">Fabricação própria</SelectItem>
+                    {fornecedores.map((f) => (
+                      <SelectItem key={f.id} value={f.id}>
+                        {f.nome_fantasia || f.razao_social}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
             )}
-            <div className="space-y-1">
-              <Label htmlFor="np-custo">Custo (vazio = custo do item de base)</Label>
-              <Input
-                id="np-custo"
-                inputMode="decimal"
-                value={form.custo}
-                onChange={(e) => set({ custo: e.target.value })}
-              />
-            </div>
+            {!base && !novaRevenda && (
+              <div className="space-y-1">
+                <Label>Item de base {ehKit ? '(do kit)' : ''}</Label>
+                <Select
+                  value={form.base || NENHUM}
+                  onValueChange={(v) => set({ base: v === NENHUM ? '' : v })}
+                >
+                  <SelectTrigger className="h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NENHUM}>Nenhum (só fabricação própria)</SelectItem>
+                    {bases.map((b) => (
+                      <SelectItem key={b.id} value={b.id}>
+                        {b.nome}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            {!base &&
+              !novaRevenda &&
+              !ehKit &&
+              !(form.foraPadrao && Number(form.quantidade) > 1) && (
+                <div className="space-y-1">
+                  <Label>Classificação</Label>
+                  <Select
+                    value={form.classificacao}
+                    onValueChange={(v) => set({ classificacao: v })}
+                  >
+                    <SelectTrigger className="h-9">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="revenda">Revenda</SelectItem>
+                      <SelectItem value="fabricacao_propria">Fabricação própria</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+            {!base && (
+              <div className="space-y-1">
+                <Label htmlFor="np-custo">
+                  {novaRevenda ? 'Custo por unidade (R$)' : 'Custo (vazio = custo do item de base)'}
+                </Label>
+                <Input
+                  id="np-custo"
+                  inputMode="decimal"
+                  value={form.custo}
+                  onChange={(e) => set({ custo: e.target.value })}
+                />
+              </div>
+            )}
             <div className="space-y-1">
               <Label>Curva</Label>
               <Select
@@ -360,7 +448,7 @@ export function NovoProdutoSkuDialog({ open, onOpenChange, onSuccess }: Props) {
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={salvando}>
             Cancelar
           </Button>
-          <Button onClick={salvar} disabled={salvando}>
+          <Button onClick={salvar} disabled={salvando || !podeCriar}>
             {salvando ? 'Salvando…' : 'Salvar'}
           </Button>
         </DialogFooter>

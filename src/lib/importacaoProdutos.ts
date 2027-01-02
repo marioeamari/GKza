@@ -23,7 +23,12 @@ export const COLUNAS_IMPORTACAO = [
 
 export type ColunaImportacao = (typeof COLUNAS_IMPORTACAO)[number]
 
-export type LinhaImportacao = { linha: number } & Record<ColunaImportacao, string>
+export type LinhaImportacao = { linha: number } & Record<ColunaImportacao, string> & {
+    /** Só nas telas: id exato do item de base (em vez do nome). */
+    base_id?: string
+    /** Só nas telas: fornecedor do produto de revenda novo; cria o item de compra junto. */
+    base_fornecedor?: string
+  }
 
 export const TAMANHO_LOTE_IMPORTACAO = 100
 

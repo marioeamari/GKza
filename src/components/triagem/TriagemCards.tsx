@@ -379,7 +379,7 @@ export function destinoEtapa(
       return avaliacao.nomeBase
         ? {
             rota: `/composicao-produtos?aba=base&busca=${encodeURIComponent(avaliacao.nomeBase)}`,
-            tela: 'Produtos Base',
+            tela: 'item comprado',
           }
         : ficha
     case 'composicao':

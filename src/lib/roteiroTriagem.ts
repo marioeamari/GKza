@@ -21,18 +21,19 @@ export interface PassoRoteiro {
 
 export const PREPARACAO: PassoRoteiro[] = [
   {
-    titulo: 'Item de base e custo',
+    titulo: 'Insumos e custo',
     explicacao:
-      'É a peça que você compra ou usa para montar o produto: a toalha lisa, a embalagem, a etiqueta. O custo mora aqui, num lugar só.',
+      'Insumo é o que você usa para montar o produto: a toalha lisa, a embalagem, a etiqueta. O custo mora aqui, num lugar só.',
     fazer: [
-      'Abra a aba "Produtos Base / Insumos" e procure o item antes de criar, para não repetir.',
+      'Abra a aba "Insumos" e procure o item antes de criar, para não repetir.',
       'Se não existir, cadastre com o nome, o fornecedor e o custo por unidade.',
-      'Quando o fornecedor mudar o preço, altere o custo aqui.',
+      'Compra o produto pronto só para revender? Não é insumo: vá direto para a etapa 1.',
+      'Quando o fornecedor mudar o preço, altere o custo.',
     ],
     pronto: 'O item aparece na lista com o custo de hoje.',
     atencao:
       'Mudar o custo aqui atualiza os produtos, os kits e as próximas produções. O que já foi pago ou vendido não muda.',
-    tela: 'Produtos Base / Insumos',
+    tela: 'Insumos',
     rota: '/composicao-produtos?aba=base',
   },
   {
@@ -56,9 +57,10 @@ export const ETAPAS_ROTEIRO: PassoRoteiro[] = [
     titulo: 'Base: cadastrar o produto',
     explicacao: 'É o nascimento do produto no sistema, já ligado ao item de base.',
     fazer: [
-      'Clique em "+ Novo produto (SKU)".',
+      'Compra pronto do fornecedor? Em Composição de Produtos, aba "Comprados para revenda", clique em "Novo produto de revenda".',
+      'É montado ou personalizado por você? Aqui, clique em "+ Novo produto (SKU)".',
       'Escolha tema, tipo e modelo. O SKU aparece pronto na tela.',
-      'Escreva o nome e escolha o item de base. Deixe o custo vazio para usar o do item.',
+      'Escreva o nome. Na revenda, informe fornecedor e custo; nos demais, escolha o item de base e deixe o custo vazio para usar o dele.',
       'Em "Apelidos", coloque os códigos que os canais já usam para esse produto, separados por ponto e vírgula.',
     ],
     pronto:

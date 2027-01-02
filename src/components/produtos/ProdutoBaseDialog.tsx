@@ -40,6 +40,8 @@ export interface ProdutoBaseDialogProps {
   onSuccess: () => void
   onOpenCategorias?: () => void
   onOpenTipos?: () => void
+  /** Item comprado pronto para revender: sem tipo nem código digitado. */
+  revenda?: boolean
 }
 
 export function ProdutoBaseDialog({
@@ -53,6 +55,7 @@ export function ProdutoBaseDialog({
   onSuccess,
   onOpenCategorias,
   onOpenTipos,
+  revenda = false,
 }: ProdutoBaseDialogProps) {
   const { toast } = useToast()
   const [salvando, setSalvando] = useState(false)
@@ -177,8 +180,8 @@ export function ProdutoBaseDialog({
       }
 
       toast({
-        title: 'Produto Base salvo',
-        description: `"${payload.nome}" foi salvo no catálogo unificado de Produtos Base.`,
+        title: revenda ? 'Compra atualizada' : 'Insumo salvo',
+        description: `"${payload.nome}" foi salvo.`,
       })
       onOpenChange(false)
       onSuccess()
@@ -193,6 +196,10 @@ export function ProdutoBaseDialog({
       setSalvando(false)
     }
   }
+
+  // Insumo novo não pode ser de revenda (tem cadastro próprio). Na edição o tipo
+  // continua na lista, para mover um item que foi cadastrado no lugar errado.
+  const tiposVisiveis = record ? tipos : tipos.filter((t) => t.codigo !== 'revenda')
 
   // Preview formatado usando o helper padrão
   const previewDimensao = formatarDimensaoInsumo({
@@ -216,11 +223,16 @@ export function ProdutoBaseDialog({
             </div>
             <div>
               <DialogTitle className="text-lg">
-                {record ? 'Editar Produto Base / Insumo' : 'Novo Produto Base / Insumo'}
+                {revenda
+                  ? 'Editar compra do produto de revenda'
+                  : record
+                    ? 'Editar insumo'
+                    : 'Novo insumo'}
               </DialogTitle>
               <p className="text-xs text-muted-foreground">
-                Item elementar de custo (insumo, embalagem, etiqueta, tecido, revenda ou serviço
-                terceirizado).
+                {revenda
+                  ? 'Fornecedor e custo de compra. Mudar o custo atualiza os produtos de venda.'
+                  : 'O que entra no custo de um produto: matéria-prima, embalagem, etiqueta, tecido ou serviço.'}
               </p>
             </div>
           </div>
@@ -241,51 +253,53 @@ export function ProdutoBaseDialog({
 
           {/* Tipo e Categoria */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="baseTipo" className="text-xs flex items-center gap-1">
-                  Tipo de Custo / Insumo *
-                </Label>
-                {onOpenTipos && (
-                  <button
-                    type="button"
-                    onClick={onOpenTipos}
-                    className="text-[11px] text-[#DF5830] hover:underline font-semibold flex items-center gap-0.5"
-                  >
-                    <Plus className="h-3 w-3" /> Gerenciar
-                  </button>
-                )}
-              </div>
-              <Select
-                value={tipoRefId || '__none__'}
-                onValueChange={(v) => {
-                  if (v === '__none__') {
-                    setTipoRefId('')
-                  } else {
-                    setTipoRefId(v)
-                    const selecionado = tipos.find((t) => t.id === v)
-                    if (selecionado?.codigo) {
-                      setTipo(selecionado.codigo as ProdutoBaseTipo)
-                    }
-                  }
-                }}
-              >
-                <SelectTrigger id="baseTipo" className="text-xs">
-                  <SelectValue placeholder="Selecione o tipo..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {tipos.length === 0 ? (
-                    <SelectItem value="insumo">Insumo Geral</SelectItem>
-                  ) : (
-                    tipos.map((t) => (
-                      <SelectItem key={t.id} value={t.id}>
-                        {t.nome}
-                      </SelectItem>
-                    ))
+            {!revenda && (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="baseTipo" className="text-xs flex items-center gap-1">
+                    Tipo de Custo / Insumo *
+                  </Label>
+                  {onOpenTipos && (
+                    <button
+                      type="button"
+                      onClick={onOpenTipos}
+                      className="text-[11px] text-[#DF5830] hover:underline font-semibold flex items-center gap-0.5"
+                    >
+                      <Plus className="h-3 w-3" /> Gerenciar
+                    </button>
                   )}
-                </SelectContent>
-              </Select>
-            </div>
+                </div>
+                <Select
+                  value={tipoRefId || '__none__'}
+                  onValueChange={(v) => {
+                    if (v === '__none__') {
+                      setTipoRefId('')
+                    } else {
+                      setTipoRefId(v)
+                      const selecionado = tipos.find((t) => t.id === v)
+                      if (selecionado?.codigo) {
+                        setTipo(selecionado.codigo as ProdutoBaseTipo)
+                      }
+                    }
+                  }}
+                >
+                  <SelectTrigger id="baseTipo" className="text-xs">
+                    <SelectValue placeholder="Selecione o tipo..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {tipos.length === 0 ? (
+                      <SelectItem value="insumo">Insumo Geral</SelectItem>
+                    ) : (
+                      tiposVisiveis.map((t) => (
+                        <SelectItem key={t.id} value={t.id}>
+                          {t.nome}
+                        </SelectItem>
+                      ))
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
 
             <div className="space-y-1">
               <div className="flex items-center justify-between">
@@ -371,18 +385,20 @@ export function ProdutoBaseDialog({
                 className="text-xs"
               />
             </div>
-            <div className="space-y-1">
-              <Label htmlFor="baseSku" className="text-xs">
-                SKU / Cód. Ref.
-              </Label>
-              <Input
-                id="baseSku"
-                value={sku}
-                onChange={(e) => setSku(e.target.value)}
-                placeholder="Ex: ETIQ-101"
-                className="text-xs uppercase"
-              />
-            </div>
+            {!revenda && (
+              <div className="space-y-1">
+                <Label htmlFor="baseSku" className="text-xs">
+                  Código de referência
+                </Label>
+                <Input
+                  id="baseSku"
+                  value={sku}
+                  onChange={(e) => setSku(e.target.value)}
+                  placeholder="Ex: ETIQ-101"
+                  className="text-xs uppercase"
+                />
+              </div>
+            )}
           </div>
 
           {/* Dimensões & Formato (2D / 3D) */}

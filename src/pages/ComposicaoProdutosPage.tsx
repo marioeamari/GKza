@@ -9,6 +9,7 @@ import {
   Trash2,
   Edit,
   Tag,
+  Truck,
   Scissors,
   Sparkles,
 } from 'lucide-react'
@@ -40,9 +41,14 @@ import { formatCurrency } from '@/lib/format'
 import pb from '@/lib/pocketbase/client'
 import { ProdutoCompostoDialog } from '@/components/produtos/ProdutoCompostoDialog'
 import { AvisoCustosDefasados } from '@/components/produtos/AvisoCustosDefasados'
+import { NovoProdutoSkuDialog } from '@/components/produtos/NovoProdutoSkuDialog'
+import { TabelaRevenda } from '@/components/produtos/TabelaRevenda'
+import { ehItemRevenda } from '@/lib/itensRevenda'
 import { ProdutoBaseDialog } from '@/components/produtos/ProdutoBaseDialog'
 import { CategoriasInsumoDialog } from '@/components/insumos/CategoriasInsumoDialog'
 import { TiposInsumoDialog } from '@/components/insumos/TiposInsumoDialog'
+
+type Aba = 'compostos' | 'revenda' | 'base'
 
 export default function ComposicaoProdutosPage() {
   const { toast } = useToast()
@@ -50,8 +56,12 @@ export default function ComposicaoProdutosPage() {
 
   // Aba inicial: lê do query param 'aba' (ex: /composicao-produtos?aba=base)
   const paramAba = searchParams.get('aba')
-  const [abaAtiva, setAbaAtiva] = useState<'compostos' | 'base'>(
-    paramAba === 'base' || paramAba === 'insumos' ? 'base' : 'compostos',
+  const [abaAtiva, setAbaAtiva] = useState<Aba>(
+    paramAba === 'revenda'
+      ? 'revenda'
+      : paramAba === 'base' || paramAba === 'insumos'
+        ? 'base'
+        : 'compostos',
   )
   const [loading, setLoading] = useState(true)
 
@@ -75,6 +85,12 @@ export default function ComposicaoProdutosPage() {
   const [modalCompostoAberto, setModalCompostoAberto] = useState(false)
   const [compostoEditando, setCompostoEditando] = useState<ProdutoCompostoRecord | null>(null)
 
+  // Cadastro com SKU montado: produto, revenda nova ou SKU para item já comprado
+  const [novoProduto, setNovoProduto] = useState<
+    { modo: 'produto' | 'revenda' } | { modo: 'sku'; base: ProdutoBaseRecord } | null
+  >(null)
+  const [skusPorBase, setSkusPorBase] = useState<Map<string, string[]>>(new Map())
+
   const [modalBaseAberto, setModalBaseAberto] = useState(false)
   const [baseEditando, setBaseEditando] = useState<ProdutoBaseRecord | null>(null)
 
@@ -82,11 +98,13 @@ export default function ComposicaoProdutosPage() {
   const [modalTiposAberto, setModalTiposAberto] = useState(false)
 
   // Sincroniza query param ao mudar a aba
-  const handleTrocarAba = (novaAba: 'compostos' | 'base') => {
+  const handleTrocarAba = (novaAba: Aba) => {
     setAbaAtiva(novaAba)
     setBusca('')
-    if (novaAba === 'base') {
-      searchParams.set('aba', 'base')
+    searchParams.delete('sku')
+    searchParams.delete('busca')
+    if (novaAba !== 'compostos') {
+      searchParams.set('aba', novaAba)
     } else {
       searchParams.delete('aba')
     }
@@ -96,14 +114,28 @@ export default function ComposicaoProdutosPage() {
   const carregarDados = async () => {
     try {
       setLoading(true)
-      const [listComp, listBase, listForn, listEmp, listCats, listTipos] = await Promise.all([
-        produtosCompostosService.list(),
-        produtosBaseService.list(),
-        fornecedoresService.listFornecedores(),
-        pb.collection('empresas').getFullList<Empresa>({ sort: 'nome_fantasia' }),
-        insumosService.listCategorias(),
-        insumosService.listTipos(),
-      ])
+      const [listComp, listBase, listForn, listEmp, listCats, listTipos, vendas] =
+        await Promise.all([
+          produtosCompostosService.list(),
+          produtosBaseService.list(),
+          fornecedoresService.listFornecedores(),
+          pb.collection('empresas').getFullList<Empresa>({ sort: 'nome_fantasia' }),
+          insumosService.listCategorias(),
+          insumosService.listTipos(),
+          pb.collection('prec_produtos').getFullList<{ sku: string; base_origem: string }>({
+            filter: "base_origem != '' && status != 'inativo'",
+            sort: 'sku',
+            fields: 'sku,base_origem',
+          }),
+        ])
+      const mapa = new Map<string, string[]>()
+      for (const v of vendas) mapa.set(v.base_origem, [...(mapa.get(v.base_origem) ?? []), v.sku])
+      setSkusPorBase(mapa)
+      // O botão da Triagem abre a aba de insumos com o nome do item: se ele é de
+      // revenda, mostra a aba certa.
+      const procurado = searchParams.get('busca')
+      if (procurado && listBase.some((b) => b.nome === procurado && ehItemRevenda(b)))
+        setAbaAtiva('revenda')
 
       setProdutosCompostos(listComp)
       setProdutosBase(listBase)
@@ -143,17 +175,26 @@ export default function ComposicaoProdutosPage() {
   })
 
   // Filtros de Produtos Base
-  const basesFiltradas = produtosBase.filter((b) => {
-    if (filtroTipoBase !== 'todos') {
+  const insumos = produtosBase.filter((b) => !ehItemRevenda(b))
+  const itensRevenda = produtosBase.filter(ehItemRevenda)
+  const basesFiltradas = (abaAtiva === 'revenda' ? itensRevenda : insumos).filter((b) => {
+    if (abaAtiva === 'base' && filtroTipoBase !== 'todos') {
       const matchPorRef = b.tipo_ref === filtroTipoBase || b.expand?.tipo_ref?.id === filtroTipoBase
       const matchPorCodigo = b.tipo === filtroTipoBase
       if (!matchPorRef && !matchPorCodigo) return false
     }
-    if (filtroCategoriaBase !== 'todas' && b.categoria !== filtroCategoriaBase) return false
+    if (
+      abaAtiva === 'base' &&
+      filtroCategoriaBase !== 'todas' &&
+      b.categoria !== filtroCategoriaBase
+    )
+      return false
     if (busca.trim()) {
       const q = busca.toLowerCase()
       const matchNome = (b.nome || '').toLowerCase().includes(q)
-      const matchSku = (b.sku || '').toLowerCase().includes(q)
+      const matchSku = [b.sku || '', ...(skusPorBase.get(b.id) ?? [])].some((s) =>
+        s.toLowerCase().includes(q),
+      )
       const matchForn = (
         b.expand?.fornecedor?.nome_fantasia ||
         b.expand?.fornecedor?.razao_social ||
@@ -219,8 +260,7 @@ export default function ComposicaoProdutosPage() {
                 Composição de Produtos
               </h1>
               <p className="text-sm text-neutral-500">
-                Catálogo consolidado de insumos/serviços (Produtos Base) e formação de produtos
-                compostos para precificação.
+                Produtos que você vende, produtos que compra prontos para revender e insumos.
               </p>
             </div>
           </div>
@@ -229,14 +269,19 @@ export default function ComposicaoProdutosPage() {
         <div className="flex items-center gap-2">
           {abaAtiva === 'compostos' ? (
             <Button
-              onClick={() => {
-                setCompostoEditando(null)
-                setModalCompostoAberto(true)
-              }}
+              onClick={() => setNovoProduto({ modo: 'produto' })}
               className="bg-[#DF5830] hover:bg-[#c94d28] text-white shadow-sm gap-1.5"
             >
               <Plus className="h-4 w-4" />
-              Novo Produto Composto
+              Novo produto
+            </Button>
+          ) : abaAtiva === 'revenda' ? (
+            <Button
+              onClick={() => setNovoProduto({ modo: 'revenda' })}
+              className="bg-[#DF5830] hover:bg-[#c94d28] text-white shadow-sm gap-1.5"
+            >
+              <Plus className="h-4 w-4" />
+              Novo produto de revenda
             </Button>
           ) : (
             <div className="flex items-center gap-2">
@@ -266,7 +311,7 @@ export default function ComposicaoProdutosPage() {
                 className="bg-[#DF5830] hover:bg-[#c94d28] text-white shadow-sm gap-1.5 h-9 text-xs"
               >
                 <Plus className="h-4 w-4" />
-                Novo Produto Base / Insumo
+                Novo insumo
               </Button>
             </div>
           )}
@@ -276,24 +321,31 @@ export default function ComposicaoProdutosPage() {
       {/* Navegação entre Abas */}
       <Tabs
         value={abaAtiva}
-        onValueChange={(v) => handleTrocarAba(v as 'compostos' | 'base')}
+        onValueChange={(v) => handleTrocarAba(v as Aba)}
         className="w-full space-y-4"
       >
         <div className="flex flex-col md:flex-row justify-between items-stretch md:items-center gap-4">
-          <TabsList className="bg-neutral-100 p-1 border">
+          <TabsList className="h-auto flex-wrap justify-start bg-neutral-100 p-1 border">
             <TabsTrigger
               value="compostos"
               className="gap-2 data-[state=active]:bg-white data-[state=active]:text-[#DF5830] data-[state=active]:shadow-sm font-medium"
             >
               <Layers className="h-4 w-4" />
-              Produtos Compostos ({produtosCompostos.length})
+              Produtos à venda ({produtosCompostos.length})
+            </TabsTrigger>
+            <TabsTrigger
+              value="revenda"
+              className="gap-2 data-[state=active]:bg-white data-[state=active]:text-[#DF5830] data-[state=active]:shadow-sm font-medium"
+            >
+              <Truck className="h-4 w-4" />
+              Comprados para revenda ({itensRevenda.length})
             </TabsTrigger>
             <TabsTrigger
               value="base"
               className="gap-2 data-[state=active]:bg-white data-[state=active]:text-[#DF5830] data-[state=active]:shadow-sm font-medium"
             >
               <Package className="h-4 w-4" />
-              Produtos Base / Insumos ({produtosBase.length})
+              Insumos ({insumos.length})
             </TabsTrigger>
           </TabsList>
 
@@ -305,7 +357,9 @@ export default function ComposicaoProdutosPage() {
                 placeholder={
                   abaAtiva === 'compostos'
                     ? 'Buscar produto...'
-                    : 'Buscar insumo, base ou fornecedor...'
+                    : abaAtiva === 'revenda'
+                      ? 'Buscar produto, SKU ou fornecedor...'
+                      : 'Buscar insumo ou fornecedor...'
                 }
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
@@ -350,11 +404,13 @@ export default function ComposicaoProdutosPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="todos">Todos os Tipos</SelectItem>
-                    {tiposInsumo.map((t) => (
-                      <SelectItem key={t.id} value={t.id}>
-                        {t.nome}
-                      </SelectItem>
-                    ))}
+                    {tiposInsumo
+                      .filter((t) => t.codigo !== 'revenda')
+                      .map((t) => (
+                        <SelectItem key={t.id} value={t.id}>
+                          {t.nome}
+                        </SelectItem>
+                      ))}
                   </SelectContent>
                 </Select>
 
@@ -385,19 +441,14 @@ export default function ComposicaoProdutosPage() {
           ) : compostosFiltrados.length === 0 ? (
             <Card className="border-dashed p-8 text-center bg-white">
               <Layers className="h-10 w-10 text-neutral-300 mx-auto mb-2" />
-              <p className="text-sm font-medium text-neutral-600">
-                Nenhum produto composto encontrado.
-              </p>
+              <p className="text-sm font-medium text-neutral-600">Nenhum produto encontrado.</p>
               <p className="text-xs text-muted-foreground mt-1">
-                Cadastre um novo produto composto para compor os custos e alimentar a precificação.
+                Cadastre um produto para compor os custos e definir o preço.
               </p>
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  setCompostoEditando(null)
-                  setModalCompostoAberto(true)
-                }}
+                onClick={() => setNovoProduto({ modo: 'produto' })}
                 className="mt-4 gap-1.5 text-[#DF5830] border-orange-200 hover:bg-orange-50"
               >
                 <Plus className="h-4 w-4" />
@@ -540,6 +591,21 @@ export default function ComposicaoProdutosPage() {
           )}
         </TabsContent>
 
+        {/* ABA: COMPRADOS PARA REVENDA */}
+        <TabsContent value="revenda" className="m-0 space-y-4">
+          <TabelaRevenda
+            carregando={loading}
+            itens={basesFiltradas}
+            skusPorBase={skusPorBase}
+            onCriarSku={(b) => setNovoProduto({ modo: 'sku', base: b })}
+            onEditar={(b) => {
+              setBaseEditando(b)
+              setModalBaseAberto(true)
+            }}
+            onExcluir={handleExcluirBase}
+          />
+        </TabsContent>
+
         {/* ABA: PRODUTOS BASE (Insumos, Embalagens, Etiquetas, Tecidos, Serviços) */}
         <TabsContent value="base" className="m-0 space-y-4">
           {loading ? (
@@ -549,12 +615,10 @@ export default function ComposicaoProdutosPage() {
           ) : basesFiltradas.length === 0 ? (
             <Card className="border-dashed p-8 text-center bg-white">
               <Package className="h-10 w-10 text-neutral-300 mx-auto mb-2" />
-              <p className="text-sm font-medium text-neutral-600">
-                Nenhum produto base ou insumo encontrado.
-              </p>
+              <p className="text-sm font-medium text-neutral-600">Nenhum insumo encontrado.</p>
               <p className="text-xs text-muted-foreground mt-1">
-                Itens de base representam tudo que compõe custo (embalagens, etiquetas, insumos
-                físicos, serviços terceirizados ou produtos de revenda).
+                Insumo é tudo o que entra no custo: embalagem, etiqueta, tecido, matéria-prima ou
+                serviço.
               </p>
               <Button
                 variant="outline"
@@ -566,7 +630,7 @@ export default function ComposicaoProdutosPage() {
                 className="mt-4 gap-1.5 text-[#DF5830] border-orange-200 hover:bg-orange-50"
               >
                 <Plus className="h-4 w-4" />
-                Cadastrar Primeiro Produto Base / Insumo
+                Cadastrar primeiro insumo
               </Button>
             </Card>
           ) : (
@@ -679,6 +743,17 @@ export default function ComposicaoProdutosPage() {
       </Tabs>
 
       {/* Modais */}
+      <NovoProdutoSkuDialog
+        open={novoProduto !== null}
+        onOpenChange={(aberto) => !aberto && setNovoProduto(null)}
+        base={novoProduto?.modo === 'sku' ? novoProduto.base : null}
+        revenda={novoProduto?.modo === 'revenda'}
+        fornecedores={fornecedores}
+        onSuccess={(sku) => {
+          toast({ title: `Produto ${sku} cadastrado`, description: 'Ele já aparece na Triagem.' })
+          void carregarDados()
+        }}
+      />
       {modalCompostoAberto && (
         <ProdutoCompostoDialog
           open={modalCompostoAberto}
@@ -695,6 +770,7 @@ export default function ComposicaoProdutosPage() {
           open={modalBaseAberto}
           onOpenChange={setModalBaseAberto}
           record={baseEditando}
+          revenda={!!baseEditando && ehItemRevenda(baseEditando)}
           fornecedores={fornecedores}
           categorias={categorias}
           tipos={tiposInsumo}

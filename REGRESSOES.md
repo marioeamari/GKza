@@ -169,3 +169,9 @@ Testes: `pocketbase/tests/caminho-produto.test.ts` (servidor, com os serviços d
 
 - Cada etapa abre a tela dela (`destinoEtapa` em `TriagemCards.tsx`), filtrada pelo produto com `?sku=` (ou `?aba=base&busca=` para o item de base). Teste: `src/lib/caminho-produto.test.ts`.
 - regressão: os itens do fornecedor apareciam sem nome em Produtos & Kits. Teste: `pocketbase/tests/custo-unico.test.ts`.
+
+## Revenda separada de insumo e SKU sem digitação livre (02/01/2027)
+
+- "Novo produto de revenda" cria o item de compra e o produto de venda numa transação só (`base_fornecedor` em `produtos_importar.js`); "Criar SKU de venda" usa o item já comprado (`base_id`). Teste: `pocketbase/tests/caminho-produto.test.ts`.
+- regressão: item de revenda cadastrado só como compra não aparecia na Triagem e nada na tela avisava.
+- O SKU da ficha do produto é só leitura; insumo tem "código de referência". Separação em `src/lib/itensRevenda.ts` (teste ao lado).

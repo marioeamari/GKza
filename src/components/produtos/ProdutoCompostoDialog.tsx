@@ -828,14 +828,13 @@ export function ProdutoCompostoDialog({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t">
             <div className="space-y-1">
               <Label htmlFor="sku" className="text-xs">
-                SKU Próprio
+                SKU
               </Label>
               <Input
                 id="sku"
                 value={sku}
-                disabled={readOnly}
-                onChange={(e) => setSku(e.target.value)}
-                placeholder="Ex: PROD-ALLURE"
+                disabled
+                title="O SKU é definido no cadastro do produto e não muda."
                 className="text-xs uppercase"
               />
             </div>

@@ -137,6 +137,42 @@ describe('caminho do produto: cadastro e custo', () => {
   })
 })
 
+describe('produto de revenda: compra e venda num cadastro só', () => {
+  const nova = (dados: object) => linha({ base: '', base_fornecedor: base.fornecedor, custo: '4,5', ...dados })
+  const gravar = (l: object) =>
+    fetch(`${URL_PB}/backend/v1/produtos/importar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: tokenGestor },
+      body: JSON.stringify({ linhas: [l], simular: false }),
+    })
+  const compras = (nome: string) =>
+    pb.collection('produtos_base').getFullList<any>({ filter: pb.filter('nome = {:n}', { n: nome }) })
+
+  it('cria o item de compra e o produto de venda, que já aparece na Triagem', async () => {
+    const r = await (await gravar(nova({ tema: 'CPGTA', tipo: 'CPB', modelo: 16, nome: 'CP Folha' }))).json()
+    expect(r.skus).toEqual(['CPGTA-CPB-M16'])
+    const [item] = await compras('CP Folha')
+    expect(item).toMatchObject({ tipo: 'revenda', fornecedor: base.fornecedor, custo_unitario: 4.5, ativo: true })
+    const p = await pb.collection('prec_produtos').getFirstListItem("sku = 'CPGTA-CPB-M16'")
+    expect(p).toMatchObject({ base_origem: item.id, custo_aquisicao_unitario: 4.5 })
+    const av = await triagem(p.id)
+    expect(av.etapas.base.status).toBe('verde')
+    expect(av.etapas.composicao.status).toBe('verde')
+    // item já comprado ganha outro SKU de venda, pelo id
+    const kit = await (await gravar(linha({ base: '', base_id: item.id, sku_fora_padrao: 'CP-FOLHA-Q05', quantidade: 5, nome: 'CP Folha kit 5' }))).json()
+    expect(kit.skus).toEqual(['CP-FOLHA-Q05'])
+    expect(await compras('CP Folha')).toHaveLength(1)
+  })
+
+  it('recusa nome repetido, falta de custo e SKU repetido, sem deixar item de compra solto', async () => {
+    const erro = async (l: object) => (await (await gravar(l)).json()).linhas[0].erro
+    expect(await erro(nova({ sku_fora_padrao: 'CP-X1', nome: 'cp folha' }))).toMatch(/Criar SKU de venda/)
+    expect(await erro(nova({ sku_fora_padrao: 'CP-X2', nome: 'CP Sem custo', custo: '' }))).toMatch(/custo/)
+    expect(await erro(nova({ tema: 'CPGTA', tipo: 'CPB', modelo: 16, nome: 'CP Outra folha' }))).toMatch(/Já existe/)
+    expect(await compras('CP Outra folha')).toHaveLength(0)
+  })
+})
+
 describe('caminho do produto: Triagem', () => {
   it('revenda com custo de compra e kit com itens não ficam parados na Composição', async () => {
     const un = await cadastrar({ sku_fora_padrao: 'CP-UN', nome: 'CP Unidade' })
