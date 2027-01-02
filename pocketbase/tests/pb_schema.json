@@ -5763,7 +5763,8 @@
           "type": "text",
           "system": false,
           "required": false,
-          "id": "av7q9pq1lq"
+          "id": "av7q9pq1lq",
+          "max": 2000000
         },
         {
           "name": "created",

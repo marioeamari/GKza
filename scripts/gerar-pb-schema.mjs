@@ -323,6 +323,10 @@ const CAMPOS_OCULTOS_COMPLEMENTO = {
 // múltiplos viram simples no retrato e os hooks passam a receber texto em vez
 // de lista. Fonte: migrations 0056, 0129, 0131 e 0146. Ao criar um campo
 // múltiplo novo numa migration, acrescente-o aqui no mesmo pedido.
+// Limites de texto que o espelho não traz (sem eles o PocketBase usa 5.000 letras).
+// backup_remocoes.dados_json: migration 0165.
+const MAX_TEXTO_COMPLEMENTO = { 'backup_remocoes.dados_json': 2000000 }
+
 const MAX_SELECT_COMPLEMENTO = {
   'contas.tipos_pagamento': 5,
   'produtos.empresas': 50,
@@ -654,6 +658,13 @@ function aplicarMaxSelect(colecoesGeradas, erros) {
       continue
     }
     campo.maxSelect = max
+  }
+  for (const [chave, max] of Object.entries(MAX_TEXTO_COMPLEMENTO)) {
+    const [nomeColecao, nomeCampo] = chave.split('.')
+    const colecao = colecoesGeradas.find((c) => c.name === nomeColecao)
+    const campo = colecao && (colecao.fields || []).find((f) => f.name === nomeCampo)
+    if (campo) campo.max = max
+    else erros.push(`ERRO: complemento de limite cita '${chave}', que não existe no espelho.`)
   }
 }
 
