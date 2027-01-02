@@ -32,7 +32,8 @@
 //      prec_produtos, para todo mundo passar pelo backup.
 //   5. Apaga o prec_produtos e o registro de origem em `produtos`.
 //   6. produtos_base só é apagado se NENHUM outro produtos/prec_produtos
-//      apontar para ele em base_origem (com backup antes).
+//      apontar para ele em base_origem, e nenhum kit ou composição o usar
+//      na lista de itens (com backup antes).
 //   7. NUNCA toca em producao_produtos, producao_dias_itens nem vendas.
 // - GET /backend/v1/produtos/excluir/previa?id=... — só leitura: contagem de
 //   cenários, kits (como produto_pai e como item de outros kits) e orçamentos
@@ -412,6 +413,21 @@ routerAdd(
                 )
               } catch (_) {}
               if (outrosPrec.length > 0 || outrosProd.length > 0) continue
+              // Kits e composições guardam o id do item de base dentro da lista, sem
+              // base_origem: apagar o item deixaria o kit sem custo.
+              let usadoEmLista = false
+              const listas = [
+                ['prec_kits', 'itens'],
+                ['prec_produtos', 'composicao'],
+                ['produtos', 'composicao'],
+              ]
+              for (let k = 0; k < listas.length && !usadoEmLista; k++) {
+                usadoEmLista =
+                  tx.findRecordsByFilter(listas[k][0], listas[k][1] + ' ~ {:b}', '', 1, 0, {
+                    b: baseIdAtual,
+                  }).length > 0
+              }
+              if (usadoEmLista) continue
               try {
                 const base = tx.findRecordById('produtos_base', baseIdAtual)
                 gravarBackup(tx, 'produtos_base', base.id, base)
