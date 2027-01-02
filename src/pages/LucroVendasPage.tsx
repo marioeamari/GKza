@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { RefreshCw, Upload } from 'lucide-react'
+import { Link2, RefreshCw, Upload } from 'lucide-react'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -9,6 +9,7 @@ import {
   ModalidadeDialog,
   VincularDialog,
 } from '@/components/lucro/LucroDialogs'
+import { VinculosListaDialog } from '@/components/lucro/VinculosListaDialog'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuth } from '@/contexts/AuthContext'
@@ -77,6 +78,7 @@ export default function LucroVendasPage() {
   const [vinculando, setVinculando] = useState<Pendencia | null>(null)
   const [escolhendo, setEscolhendo] = useState<Pendencia | null>(null)
   const [importando, setImportando] = useState(false)
+  const [vinculandoLista, setVinculandoLista] = useState(false)
   const [recalculando, setRecalculando] = useState(false)
 
   const carregarCadastros = useCallback(async () => {
@@ -204,6 +206,9 @@ export default function LucroVendasPage() {
         <div className="ml-auto flex gap-2">
           {podeResolver && (
             <>
+              <Button variant="outline" size="sm" onClick={() => setVinculandoLista(true)}>
+                <Link2 className="mr-1 h-4 w-4" /> Vincular códigos
+              </Button>
               <Button variant="outline" size="sm" onClick={() => setImportando(true)}>
                 <Upload className="mr-1 h-4 w-4" /> Importar planilha
               </Button>
@@ -430,6 +435,15 @@ export default function LucroVendasPage() {
         onFeito={async (msg) => {
           setEscolhendo(null)
           toast({ title: 'Modalidade em uso definida', description: msg })
+          await carregar()
+        }}
+      />
+      <VinculosListaDialog
+        open={vinculandoLista}
+        canais={canais}
+        onClose={() => setVinculandoLista(false)}
+        onMudou={async (title, description) => {
+          toast({ title, description })
           await carregar()
         }}
       />

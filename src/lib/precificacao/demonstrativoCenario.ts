@@ -1,6 +1,7 @@
 import type {
   PrecCanalModalidadeRecord,
   PrecCanalRecord,
+  PrecKitRecord,
   PrecPrecificacaoRecord,
   PrecProdutoRecord,
   PrecTaxaRecord,
@@ -23,8 +24,10 @@ export function demonstrativoDoCenario(p: {
   canal?: PrecCanalRecord | null
   modalidade?: PrecCanalModalidadeRecord | null
   taxas: PrecTaxaRecord[]
+  /** Obrigatório para kit/combo: sem ele o custo dos itens fica de fora */
+  kit?: Pick<PrecKitRecord, 'itens' | 'custos_adicionais'> | null
 }): DemonstrativoResultado {
-  const { cenario, produto, canal, modalidade, taxas } = p
+  const { cenario, produto, canal, modalidade, taxas, kit } = p
   return calcularDemonstrativo({
     produto: {
       sku: produto.sku,
@@ -41,6 +44,14 @@ export function demonstrativoDoCenario(p: {
       despesas_compra: produto.despesas_compra,
       custo_etiqueta: produto.custo_etiqueta,
       custo_adicional_embalagem: produto.custo_adicional_embalagem,
+      kit_itens: kit?.itens?.map((it) => ({
+        produto_id: it.produto_id,
+        nome: it.nome,
+        qtd_efetiva: it.qtd_efetiva,
+        perda_pct: it.perda_pct,
+        custo_unitario: it.custo_unitario,
+      })),
+      kit_custos_adicionais: kit?.custos_adicionais,
     },
     preco_anunciado: cenario.preco_aprovado || cenario.premissas?.preco_venda || 0,
     descontos: Array.isArray(cenario.premissas?.descontos)

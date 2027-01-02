@@ -7,6 +7,7 @@
 import { ClientResponseError } from 'pocketbase'
 import pb from '@/lib/pocketbase/client'
 import { resolvePocketBaseBaseUrl } from '@/lib/pocketbaseBaseUrl'
+import type { ProdutoVinculo } from '@/lib/vinculosLista'
 import { filtroPeriodo, type Periodo, type VendaLucro, type VendaPlanilha } from '@/lib/lucroVendas'
 
 const CAMPOS_VENDA =
@@ -138,6 +139,50 @@ export function vincularCodigo(dados: {
   todos_canais: boolean
 }): Promise<ResultadoRecalculo & { vinculado: boolean }> {
   return postar('/backend/v1/lucro/vincular', dados)
+}
+
+/** Todos os produtos com os códigos já vinculados (para a conferência em lista). */
+export async function listarProdutosComVinculos(): Promise<ProdutoVinculo[]> {
+  return pb.collection('prec_produtos').getFullList<ProdutoVinculo>({
+    fields: 'id,sku,nome,sku_por_canal',
+    sort: 'sku',
+    batch: 500,
+  })
+}
+
+export interface ResultadoVinculoLista {
+  novos: number
+  ja_existiam: number
+  vendas_reconhecidas: number
+  vendas_com_lucro: number
+}
+
+/** Grava só os vínculos marcados; em lotes de 500, cada lote é tudo ou nada. */
+export async function vincularLista(dados: {
+  canal: string
+  todos_canais: boolean
+  itens: Array<{ sku_canal: string; produto: string }>
+}): Promise<ResultadoVinculoLista> {
+  const total = { novos: 0, ja_existiam: 0, vendas_reconhecidas: 0, vendas_com_lucro: 0 }
+  for (let i = 0; i < dados.itens.length; i += 500) {
+    const r = await postar<ResultadoVinculoLista>('/backend/v1/lucro/vincular-lista', {
+      ...dados,
+      itens: dados.itens.slice(i, i + 500),
+    })
+    total.novos += r.novos
+    total.ja_existiam += r.ja_existiam
+    total.vendas_reconhecidas += r.vendas_reconhecidas
+    total.vendas_com_lucro += r.vendas_com_lucro
+  }
+  return total
+}
+
+export function desvincularCodigo(dados: {
+  produto: string
+  sku_canal: string
+  canal: string
+}): Promise<{ desvinculado: boolean }> {
+  return postar('/backend/v1/lucro/desvincular', dados)
 }
 
 export function marcarModalidadeEmUso(precificacao: string): Promise<ResultadoRecalculo> {

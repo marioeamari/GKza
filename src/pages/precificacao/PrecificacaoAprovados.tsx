@@ -51,6 +51,7 @@ import {
   PrecProdutoRecord,
   PrecPrecificacaoRecord,
   PrecCanalRecord,
+  PrecKitRecord,
   PrecCanalModalidadeRecord,
   PrecTaxaRecord,
 } from '@/types/precificacao'
@@ -68,6 +69,9 @@ export default function PrecificacaoAprovados() {
   const [canais, setCanais] = useState<PrecCanalRecord[]>([])
   const [modalidades, setModalidades] = useState<PrecCanalModalidadeRecord[]>([])
   const [taxas, setTaxas] = useState<PrecTaxaRecord[]>([])
+  const [kitPorProduto, setKitPorProduto] = useState<
+    Map<string, Pick<PrecKitRecord, 'itens' | 'custos_adicionais'>>
+  >(new Map())
 
   // Filtros
   const { toast } = useToast()
@@ -157,12 +161,13 @@ export default function PrecificacaoAprovados() {
     async function carregarDados() {
       try {
         setLoading(true)
-        const [prods, precs, chans, mods, txs] = await Promise.all([
+        const [prods, precs, chans, mods, txs, kits] = await Promise.all([
           precificacaoService.listProdutos(),
           precificacaoService.listPrecificacoes(),
           precificacaoService.listCanais(true),
           precificacaoService.listModalidades(),
           precificacaoService.listTaxas(),
+          precificacaoService.listKitsMinimos(),
         ])
 
         if (active) {
@@ -171,6 +176,7 @@ export default function PrecificacaoAprovados() {
           setCanais(chans || [])
           setModalidades(mods || [])
           setTaxas(txs || [])
+          setKitPorProduto(new Map((kits || []).map((k) => [k.produto_pai, k])))
         }
       } catch (err) {
         console.error('Erro ao carregar dados do repositório de precificações:', err)
@@ -253,6 +259,7 @@ export default function PrecificacaoAprovados() {
             canal: canaisMap.get(cenario.canal),
             modalidade: cenario.modalidade ? modalidadesMap.get(cenario.modalidade) : null,
             taxas,
+            kit: kitPorProduto.get(prod.id),
           }),
         )
       } catch (err) {
@@ -261,7 +268,7 @@ export default function PrecificacaoAprovados() {
     }
 
     return mapa
-  }, [precificacoes, produtos, modalidadesMap, canaisMap, taxas])
+  }, [precificacoes, produtos, modalidadesMap, canaisMap, taxas, kitPorProduto])
 
   // Agrupamento por produto
   const gruposPorProduto = useMemo(() => {

@@ -185,3 +185,8 @@ Testes: `pocketbase/tests/caminho-produto.test.ts` (servidor, com os serviços d
 ## Cenários: lucro igual ao do Lucro por Canais (01/01/2027)
 
 - A tela Cenários & Repositório descontava a guia do MEI (76,50 ÷ 3000 = R$ 0,03) de toda loja, também do Simples Nacional, e mostrava 4,97 onde o Comparador gravou 5,00. Agora os impostos vêm só da modalidade. Teste: `src/lib/precificacao/demonstrativoCenario.test.ts`.
+- regressão: a mesma tela não somava o custo dos itens do kit (FOLHA-ROSTO-M01-Q05 aparecia com lucro de 26,47). Agora usa `prec_kits`, como o Comparador. Mesmo teste.
+
+## Vincular códigos dos canais em lista (02/01/2027)
+
+- Botão "Vincular códigos" no Lucro por Canais: cola código + SKU, confere linha a linha (nada vem marcado) e grava só o que foi marcado; "Já vinculados" permite desfazer. Rotas em `lucro_vinculos.js`. Testes: `src/lib/vinculosLista.test.ts` e `pocketbase/tests/lucro-vinculos.test.ts`.

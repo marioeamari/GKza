@@ -85,6 +85,21 @@ describe('demonstrativoDoCenario (tela Cenários = lucro gravado na aprovação)
     expect(d.rateio_fixo_imposto_mes).toBe(0.03)
   })
 
+  it('kit: soma o custo dos itens (regressão: kit mostrava lucro sem o custo das toalhas)', () => {
+    const d = demonstrativoDoCenario({
+      cenario: { ...cenario, preco_aprovado: 44.8 },
+      produto: { ...produto, tipo: 'kit', custo_aquisicao_unitario: 0 },
+      modalidade: modalidade(null),
+      taxas,
+      kit: {
+        itens: [{ produto_id: 'f', nome: 'Folha', qtd_efetiva: 5, custo_unitario: 4.3 }],
+        custos_adicionais: [],
+      } as unknown as Parameters<typeof demonstrativoDoCenario>[0]['kit'],
+    })
+    // 44,80 - (20% + 5,00 de taxas) - 21,50 das toalhas
+    expect(d.lucro_liquido).toBe(9.34)
+  })
+
   it('usa só as taxas do canal e da modalidade do cenário', () => {
     const d = demonstrativoDoCenario({
       cenario,
