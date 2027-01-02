@@ -308,7 +308,7 @@ routerAdd(
           )
           continue
         }
-        if (ehLivre) {
+        if (ehLivre || ehKit) {
           const q = primeiro('prod_quantidades', 'numero = {:numero}', { numero: qtd })
           if (!q) {
             falha('A quantidade ' + qtd + ' não está cadastrada.')
@@ -319,9 +319,6 @@ routerAdd(
             continue
           }
           sku += '-Q' + doisDigitos(qtd)
-        } else if (ehKit) {
-          falha('Kit com tema precisa ser do tema LIVRE (ou fora do padrão).')
-          continue
         }
       }
       res.sku = sku

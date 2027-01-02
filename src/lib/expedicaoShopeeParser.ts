@@ -123,8 +123,8 @@ export function buildShopeeOrderUrl(orderId: string): string {
   return `https://seller.shopee.com.br/portal/sale/order/list?list_type=1&search=${encodeURIComponent(clean)}`
 }
 
-/** SKU do sistema com modelo: TEMA-TIPO-M07. */
-const SKU_COM_MODELO = /^[A-Z0-9]+-[A-Z0-9]+-M\d{2}$/i
+/** SKU do sistema com modelo: TEMA-TIPO-M07, com -Q05 quando é kit. */
+const SKU_COM_MODELO = /^[A-Z0-9]+-[A-Z0-9]+-M\d{2}(-Q\d{2})?$/i
 
 /**
  * Tenta fazer o match de um item contra o catálogo prec_produtos:

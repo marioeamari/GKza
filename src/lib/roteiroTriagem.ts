@@ -43,7 +43,7 @@ export const PREPARACAO: PassoRoteiro[] = [
     fazer: [
       'Confira se o tema do produto está na aba Temas. Se não estiver, cadastre.',
       'Se o tipo usa modelo, cadastre o número do modelo na aba Modelos.',
-      'Para pacotes sem tema, use o tema LIVRE com a quantidade. Exemplo: LIVRE-RPERS-Q10 é um pacote de 10.',
+      'Kit leva a quantidade no fim. Exemplo: FOLHA-ROSTO-M01-Q05 é um kit de 5. Sem tema, use o LIVRE: LIVRE-RPERS-Q10.',
     ],
     pronto: 'Tema, tipo e modelo aparecem como ativos.',
     tela: 'Códigos do SKU',
@@ -59,7 +59,7 @@ export const ETAPAS_ROTEIRO: PassoRoteiro[] = [
     fazer: [
       'Compra pronto do fornecedor? Em Composição de Produtos, aba "Comprados para revenda", clique em "Novo produto de revenda".',
       'É montado ou personalizado por você? Aqui, clique em "+ Novo produto (SKU)".',
-      'Escolha tema, tipo e modelo. O SKU aparece pronto na tela.',
+      'Escolha tema, tipo e modelo. Se for kit, marque "É um kit" e diga quantas unidades tem. O SKU aparece pronto na tela.',
       'Escreva o nome. Na revenda, informe fornecedor e custo; nos demais, escolha o item de base e deixe o custo vazio para usar o dele.',
       'Em "Apelidos", coloque os códigos que os canais já usam para esse produto, separados por ponto e vírgula.',
     ],

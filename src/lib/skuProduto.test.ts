@@ -54,8 +54,20 @@ describe('montarSku — produtos no padrão', () => {
     )
   })
 
-  it('tema comum não leva quantidade', () => {
-    expect(sku({ temaCodigo: 'GTA', tipoCodigo: 'BPERS', quantidade: 10 })).toBe('GTA-BPERS')
+  it('tema comum só leva quantidade quando é kit', () => {
+    // Regra do Mario (02/01/2027); antes kit só existia no LIVRE.
+    expect(sku({ temaCodigo: 'GTA', tipoCodigo: 'BPERS', quantidade: 1 })).toBe('GTA-BPERS')
+    expect(sku({ temaCodigo: 'GTA', tipoCodigo: 'BPERS', quantidade: 10 })).toBe('GTA-BPERS-Q10')
+    expect(
+      sku({
+        temaCodigo: 'FOLHA',
+        tipoCodigo: 'ROSTO',
+        tipoTemModelo: true,
+        modeloNum: 1,
+        quantidade: 5,
+      }),
+    ).toBe('FOLHA-ROSTO-M01-Q05')
+    expect(erro({ temaCodigo: 'GTA', tipoCodigo: 'BPERS', quantidade: 100 })).toMatch(/1 a 99/)
   })
 
   it('tipo criado pelo usuário funciona igual (RQUAD)', () => {

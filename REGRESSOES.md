@@ -175,3 +175,4 @@ Testes: `pocketbase/tests/caminho-produto.test.ts` (servidor, com os serviços d
 - "Novo produto de revenda" cria o item de compra e o produto de venda numa transação só (`base_fornecedor` em `produtos_importar.js`); "Criar SKU de venda" usa o item já comprado (`base_id`). Teste: `pocketbase/tests/caminho-produto.test.ts`.
 - regressão: item de revenda cadastrado só como compra não aparecia na Triagem e nada na tela avisava.
 - O SKU da ficha do produto é só leitura; insumo tem "código de referência". Separação em `src/lib/itensRevenda.ts` (teste ao lado).
+- Kit com tema: `-Qnn` entra em qualquer tema quando há mais de uma unidade (FOLHA-ROSTO-M01-Q05); unidade com tema segue sem quantidade. O teste "tema comum não leva quantidade" mudou junto com a regra. Testes: `src/lib/skuProduto.test.ts` e `pocketbase/tests/caminho-produto.test.ts`.

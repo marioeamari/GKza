@@ -91,6 +91,7 @@ describe('expedição com o SKU do sistema', () => {
     expect(deduzirQuantidadeKit('GTA-BPESA-M12', '', null).quantidade).toBe(0)
     expect(deduzirQuantidadeKit('LIVRE-RPERS-Q10', '', null).quantidade).toBe(10)
     expect(deduzirQuantidadeKit('LIVRE-RPERS-Q05', '', null).quantidade).toBe(5)
+    expect(deduzirQuantidadeKit('FOLHA-ROSTO-M01-Q05', '', null).quantidade).toBe(5)
     // códigos antigos continuam iguais
     expect(deduzirQuantidadeKit('RMickeyMinnie-20', '', null).quantidade).toBe(20)
     expect(deduzirQuantidadeKit('Rosto20', '', null).quantidade).toBe(20)

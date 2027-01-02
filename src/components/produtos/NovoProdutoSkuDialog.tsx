@@ -62,6 +62,7 @@ const FORM_VAZIO = {
   tema: '',
   tipo: '',
   modelo: '',
+  kit: false,
   quantidade: '1',
   nome: '',
   classificacao: 'revenda',
@@ -115,7 +116,7 @@ export function NovoProdutoSkuDialog({
   const usaModelo = !!tipo?.tem_modelo && !!tema && !ehLivre
   const modelos = (codigos?.modelos ?? []).filter((m) => m.tema === form.tema && m.ativo)
   const quantidades = (codigos?.quantidades ?? []).filter((q) => q.ativo)
-  const qtd = ehLivre ? Number(form.quantidade) || 1 : 1
+  const qtd = form.kit ? Number(form.quantidade) || 1 : 1
   const ehKit = qtd > 1
 
   const previa = useMemo(
@@ -128,10 +129,10 @@ export function NovoProdutoSkuDialog({
               tipoCodigo: tipo?.codigo,
               tipoTemModelo: tipo?.tem_modelo,
               modeloNum: usaModelo ? Number(form.modelo) || null : null,
-              quantidade: ehLivre ? qtd : null,
+              quantidade: qtd,
             },
       ),
-    [form, tema, tipo, usaModelo, ehLivre, qtd],
+    [form, tema, tipo, usaModelo, qtd],
   )
 
   async function salvar() {
@@ -142,6 +143,10 @@ export function NovoProdutoSkuDialog({
     }
     if ('erro' in previa) {
       setErro(previa.erro)
+      return
+    }
+    if (!form.foraPadrao && form.kit && qtd < 2) {
+      setErro('Escolha quantas unidades tem o kit.')
       return
     }
     if (novaRevenda && !form.fornecedor) {
@@ -209,7 +214,10 @@ export function NovoProdutoSkuDialog({
           {!novaRevenda && (
             <label className="flex items-center justify-between gap-3 text-sm">
               <span>Fora do padrão (produto que não é toalha, SKU digitado)</span>
-              <Switch checked={form.foraPadrao} onCheckedChange={(v) => set({ foraPadrao: v })} />
+              <Switch
+                checked={form.foraPadrao}
+                onCheckedChange={(v) => set({ foraPadrao: v, kit: false, quantidade: '1' })}
+              />
             </label>
           )}
 
@@ -292,21 +300,31 @@ export function NovoProdutoSkuDialog({
                   </Select>
                 </div>
               )}
-              {ehLivre && (
-                <div className="col-span-2 space-y-1">
-                  <Label>Quantidade do pacote</Label>
-                  <Select value={form.quantidade} onValueChange={(v) => set({ quantidade: v })}>
-                    <SelectTrigger className="h-9">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {quantidades.map((q) => (
-                        <SelectItem key={q.id} value={String(q.numero)}>
-                          {q.numero} {q.numero === 1 ? 'unidade' : 'unidades (kit)'}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+              {!novaRevenda && (
+                <div className="col-span-2 space-y-2">
+                  <label className="flex items-center justify-between gap-3 text-sm">
+                    <span>É um kit (pacote com mais de uma unidade)</span>
+                    <Switch
+                      checked={form.kit}
+                      onCheckedChange={(v) => set({ kit: v, quantidade: v ? '' : '1' })}
+                    />
+                  </label>
+                  {form.kit && (
+                    <Select value={form.quantidade} onValueChange={(v) => set({ quantidade: v })}>
+                      <SelectTrigger className="h-9" aria-label="Quantidade do kit">
+                        <SelectValue placeholder="Quantas unidades tem o kit?" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {quantidades
+                          .filter((q) => q.numero > 1)
+                          .map((q) => (
+                            <SelectItem key={q.id} value={String(q.numero)}>
+                              Kit de {q.numero}
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                  )}
                 </div>
               )}
             </div>

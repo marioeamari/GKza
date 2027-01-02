@@ -164,6 +164,32 @@ describe('produto de revenda: compra e venda num cadastro só', () => {
     expect(await compras('CP Folha')).toHaveLength(1)
   })
 
+  it('kit com tema leva a quantidade no fim do SKU e soma o custo das unidades', async () => {
+    const [item] = await compras('CP Folha')
+    const kit = linha({ base: '', base_id: item.id, tema: 'CPGTA', tipo: 'CPB', modelo: 16, quantidade: 5, nome: 'CP Kit 5 folha', apelidos: '5-cp-folha' })
+    if (!(await pb.collection('prod_quantidades').getFullList({ filter: 'numero = 5' })).length) {
+      pb.authStore.save(process.env.PB_TEST_SUPER_TOKEN!)
+      await pb.collection('prod_quantidades').create({ numero: 5, ativo: true })
+      pb.authStore.save(tokenGestor)
+    }
+    expect((await (await gravar(kit)).json()).skus).toEqual(['CPGTA-CPB-M16-Q05'])
+    const p = await pb.collection('prec_produtos').getFirstListItem("sku = 'CPGTA-CPB-M16-Q05'")
+    expect(p).toMatchObject({ tipo: 'kit', qtd_por_kit: 5 })
+    const k = await pb.collection('prec_kits').getFirstListItem<any>(pb.filter('produto_pai = {:p}', { p: p.id }))
+    expect(calcularCustoBaseProduto({ ...p, kit_itens: k.itens } as any).custo_total).toBe(22.5)
+    // salvar o kit de novo não muda o SKU
+    await pb.collection('prec_produtos').update(p.id, { nome: 'CP Kit 5 folha novo' })
+    expect((await pb.collection('prec_produtos').getOne(p.id)).sku).toBe('CPGTA-CPB-M16-Q05')
+    // a venda com o código antigo do canal cai no kit
+    await vender('CP-KIT', '5-CP-FOLHA')
+    expect((await venda('CP-KIT')).produto).toBe(p.id)
+    // quantidade em uso não pode ser excluída
+    pb.authStore.save(process.env.PB_TEST_SUPER_TOKEN!)
+    const q = await pb.collection('prod_quantidades').getFirstListItem('numero = 5')
+    await expect(pb.collection('prod_quantidades').delete(q.id)).rejects.toThrow()
+    pb.authStore.save(tokenGestor)
+  })
+
   it('recusa nome repetido, falta de custo e SKU repetido, sem deixar item de compra solto', async () => {
     const erro = async (l: object) => (await (await gravar(l)).json()).linhas[0].erro
     expect(await erro(nova({ sku_fora_padrao: 'CP-X1', nome: 'cp folha' }))).toMatch(/Criar SKU de venda/)

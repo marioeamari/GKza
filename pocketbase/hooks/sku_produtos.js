@@ -10,8 +10,9 @@
 //     ^[A-Z0-9]+(-[A-Z0-9]+)*$. Só admin ou gestor marcam/desmarcam.
 //   - com tema e tipo     → TEMA-TIPO; "-M" + modelo (2 dígitos) só se o tipo
 //     tem modelo e o tema não é LIVRE (o modelo tem que existir em
-//     prod_modelos daquele tema); "-Q" + qtd_por_kit (2 dígitos) só no tema
-//     LIVRE (a quantidade tem que existir em prod_quantidades; vazio = 1).
+//     prod_modelos daquele tema); "-Q" + qtd_por_kit (2 dígitos) sempre no
+//     tema LIVRE (vazio = 1) e, nos outros temas, só em kit (mais de 1). A
+//     quantidade tem que existir em prod_quantidades.
 //   - sem tema e sem tipo e fora_padrao = false → produto antigo: sku intocado.
 //   - Tema, tipo, modelo e quantidade desativados não podem ser escolhidos;
 //     produtos que já os usam continuam editáveis.
@@ -174,7 +175,8 @@ onRecordCreateRequest((e) => {
             : 'O tipo ' + tipo.getString('codigo') + ' não usa modelo.',
         }
       }
-      if (ehLivre) {
+      // Quantidade: sempre no LIVRE; nos outros temas, só quando é kit (> 1).
+      if (ehLivre || (rec.getString('tipo') === 'kit' && rec.getInt('qtd_por_kit') > 1)) {
         let qtd = rec.getInt('qtd_por_kit')
         if (!qtd) {
           qtd = 1
@@ -359,7 +361,8 @@ onRecordUpdateRequest((e) => {
             : 'O tipo ' + tipo.getString('codigo') + ' não usa modelo.',
         }
       }
-      if (ehLivre) {
+      // Quantidade: sempre no LIVRE; nos outros temas, só quando é kit (> 1).
+      if (ehLivre || (rec.getString('tipo') === 'kit' && rec.getInt('qtd_por_kit') > 1)) {
         let qtd = rec.getInt('qtd_por_kit')
         if (!qtd) {
           qtd = 1
@@ -660,17 +663,12 @@ onRecordUpdateRequest((e) => {
     }
   }
   function usoDoRegistro(colecao, rec) {
-    let livre = null
-    try {
-      livre = $app.findFirstRecordByFilter('prod_temas', "codigo = 'LIVRE'")
-    } catch (_) {
-      livre = null
-    }
-    if (!livre) return 0
     const n = rec.getInt('numero')
-    if (n === 1)
-      return contar('tema = {:tema} && (qtd_por_kit = 1 || qtd_por_kit = 0)', { tema: livre.id })
-    return contar('tema = {:tema} && qtd_por_kit = {:n}', { tema: livre.id, n: n })
+    if (n === 1) return contar("tema.codigo = 'LIVRE' && (qtd_por_kit = 1 || qtd_por_kit = 0)", {})
+    // A quantidade entra no SKU do LIVRE e dos kits de qualquer tema.
+    return contar("(tema.codigo = 'LIVRE' || (tema != '' && tipo = 'kit')) && qtd_por_kit = {:n}", {
+      n: n,
+    })
   }
   function rotulo(colecao, rec) {
     return 'A quantidade ' + rec.getInt('numero')
@@ -707,17 +705,12 @@ onRecordDeleteRequest((e) => {
     }
   }
   function usoDoRegistro(colecao, rec) {
-    let livre = null
-    try {
-      livre = $app.findFirstRecordByFilter('prod_temas', "codigo = 'LIVRE'")
-    } catch (_) {
-      livre = null
-    }
-    if (!livre) return 0
     const n = rec.getInt('numero')
-    if (n === 1)
-      return contar('tema = {:tema} && (qtd_por_kit = 1 || qtd_por_kit = 0)', { tema: livre.id })
-    return contar('tema = {:tema} && qtd_por_kit = {:n}', { tema: livre.id, n: n })
+    if (n === 1) return contar("tema.codigo = 'LIVRE' && (qtd_por_kit = 1 || qtd_por_kit = 0)", {})
+    // A quantidade entra no SKU do LIVRE e dos kits de qualquer tema.
+    return contar("(tema.codigo = 'LIVRE' || (tema != '' && tipo = 'kit')) && qtd_por_kit = {:n}", {
+      n: n,
+    })
   }
   function rotulo(colecao, rec) {
     return 'A quantidade ' + rec.getInt('numero')

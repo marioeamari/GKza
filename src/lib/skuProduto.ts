@@ -8,7 +8,8 @@
  * - Fora do padrão: o SKU digitado vira maiúsculas, sem acento, e tem que
  *   bater com ^[A-Z0-9]+(-[A-Z0-9]+)*$ (ex.: "panoat-q03" → PANOAT-Q03).
  * - No padrão: "-M" + modelo (2 dígitos) só se o tipo tem modelo e o tema não
- *   é LIVRE; "-Q" + quantidade (2 dígitos) só no tema LIVRE (vazio = 1).
+ *   é LIVRE; "-Q" + quantidade (2 dígitos) sempre no tema LIVRE (vazio = 1) e,
+ *   nos outros temas, só em kit (mais de 1). Ex.: FOLHA-ROSTO-M01-Q05.
  */
 
 export interface EntradaSku {
@@ -105,8 +106,8 @@ export function montarSku(entrada: EntradaSku): ResultadoSku {
     }
   }
 
-  if (ehLivre) {
-    const qtd = Math.floor(Number(entrada.quantidade) || 0) || 1
+  const qtd = Math.floor(Number(entrada.quantidade) || 0) || 1
+  if (ehLivre || qtd > 1) {
     if (qtd < 1 || qtd > 99) return { ok: false, erro: 'A quantidade vai de 1 a 99.' }
     sku += `-Q${doisDigitos(qtd)}`
   }

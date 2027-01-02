@@ -501,7 +501,7 @@ export default function CodigosSkuPage() {
 
                 <TabsContent value="quantidades" className="m-0">
                   <p className="border-b p-3 text-xs text-muted-foreground">
-                    Tamanhos de pacote aceitos nos anúncios do tema LIVRE (viram o -Qnn do SKU).
+                    Tamanhos de kit aceitos em qualquer tema (viram o -Qnn do SKU).
                   </p>
                   <table className="w-full text-sm">
                     {cabecalho('Quantidade', 'No SKU', 'Situação')}
