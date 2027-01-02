@@ -1,7 +1,7 @@
 // Regressões do caminho do produto nas telas (30/12/2026). A parte do servidor
 // está em pocketbase/tests/caminho-produto.test.ts.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { destinoRetomar } from '@/components/triagem/TriagemCards'
+import { destinoEtapa, destinoRetomar } from '@/components/triagem/TriagemCards'
 import {
   casarSkuComTemaEModelo,
   deduzirQuantidadeKit,
@@ -9,7 +9,7 @@ import {
 } from '@/lib/expedicaoShopeeParser'
 import pb from '@/lib/pocketbase/client'
 import { calcularCustoBaseProduto } from '@/lib/precificacao/calculo'
-import { avaliarProdutoTriagem, type TriagemFontes } from '@/lib/triagemModelo'
+import { avaliarProdutoTriagem, ETAPAS_TRIAGEM, type TriagemFontes } from '@/lib/triagemModelo'
 import { carregarFontesTriagem, invalidarCacheTriagem } from '@/services/triagem'
 
 afterEach(() => {
@@ -48,8 +48,41 @@ describe('Retomar daqui leva à tela que resolve a etapa', () => {
       '/precificacao/comparar?sku=GTA-BPESA-M07',
     )
     expect(destino(pronto, { cenariosPorProduto: cenario('aprovada') })).toBe(
-      '/precificacao/canais',
+      '/precificacao/canais?sku=GTA-BPESA-M07',
     )
+  })
+
+  it('cada etapa do Ver detalhe tem a sua tela, esteja pendente ou pronta', () => {
+    const rotas = (p: object, f: Partial<TriagemFontes> = {}) => {
+      const av = avaliarProdutoTriagem(
+        { id: 'p1', nome: 'A', sku: 'A&B 1', tipo: 'revenda', created: '', ...p },
+        { ...vazias, ...f },
+      )
+      return ETAPAS_TRIAGEM.map((e) => destinoEtapa(av, e).rota)
+    }
+    const s = '?sku=A%26B%201'
+    expect(
+      rotas(pronto, {
+        basePorOrigem: new Map([['b1', { id: 'b1', nome: 'Toalha Leve' }]]),
+        cenariosPorProduto: cenario('aprovada'),
+      }),
+    ).toEqual([
+      '/composicao-produtos?aba=base&busca=Toalha%20Leve',
+      `/composicao-produtos${s}`,
+      `/precificacao/aprovados${s}`,
+      `/precificacao/aprovados${s}`,
+      `/precificacao/canais${s}`,
+      '/precificacao/orcamentos',
+      `/lucro${s}`,
+    ])
+    // nada feito: base e composição na ficha, preço no Comparador
+    expect(rotas({}).slice(0, 4)).toEqual([
+      `/composicao-produtos${s}`,
+      `/composicao-produtos${s}`,
+      `/precificacao/comparar${s}`,
+      `/precificacao/comparar${s}`,
+    ])
+    expect(rotas({ tipo: 'kit' })[1]).toBe(`/precificacao/produtos${s}`)
   })
 })
 

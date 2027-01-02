@@ -4,6 +4,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import pb from '@/lib/pocketbase/client'
 import { calcularCustoBaseProduto } from '@/lib/precificacao/calculo'
+import { fornecedoresService } from '@/services/fornecedores'
 import { producaoService } from '@/services/producao'
 
 const URL_PB = process.env.PB_TEST_BASE_URL!
@@ -139,6 +140,17 @@ describe('produção semanal', () => {
     await pb.collection('produtos_base').update(b.id, { custo_unitario: 11.5 })
     expect((await lancar((await novo()).registro.id))[0].custo_unitario).toBe(11.5)
     expect((await producaoService.carregarRegistroCompleto(antigo)).produtos[0].custo_unitario).toBe(10)
+  })
+})
+
+describe('cartão do fornecedor em Produtos & Kits', () => {
+  it('regressão: os itens do fornecedor vêm com o nome', async () => {
+    const b = await base('CU Nome no cartao', 3)
+    expect(await fornecedoresService.listTodosProdutos()).toContainEqual({
+      id: b.id,
+      fornecedor: forn.id,
+      descricao: 'CU Nome no cartao',
+    })
   })
 })
 

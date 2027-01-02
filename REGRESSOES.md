@@ -164,3 +164,8 @@ Testes: `pocketbase/tests/caminho-produto.test.ts` (servidor, com os serviços d
 ## Menu: grupo Financeiro (01/01/2027)
 
 - Clicar em "Financeiro" abria o erro 404: o grupo apontava para `/financeiro`, rota que não existe. Agora abre a primeira página do grupo (Despesas), e `/financeiro` redireciona para lá. Teste cobra que todo item do menu aponte para uma rota do `App.tsx`: `src/lib/menuNav.test.ts`.
+
+## Triagem: um botão por etapa no Ver detalhe (01/01/2027)
+
+- Cada etapa abre a tela dela (`destinoEtapa` em `TriagemCards.tsx`), filtrada pelo produto com `?sku=` (ou `?aba=base&busca=` para o item de base). Teste: `src/lib/caminho-produto.test.ts`.
+- regressão: os itens do fornecedor apareciam sem nome em Produtos & Kits. Teste: `pocketbase/tests/custo-unico.test.ts`.

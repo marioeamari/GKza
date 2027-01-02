@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   PrecCanalRecord,
   PrecCategoriaProdutoRecord,
@@ -74,7 +75,9 @@ export function MatrizPresencaPorCanal({
   const { toast } = useToast()
 
   // Estados locais com normalização
-  const [busca, setBusca] = useState('')
+  // ?sku= vem dos botões da Triagem
+  const [searchParams] = useSearchParams()
+  const [busca, setBusca] = useState(searchParams.get('sku') || '')
   const [categoriaFiltro, setCategoriaFiltro] = useState<string>('todas')
   const [classificacoesLocais, setClassificacoesLocais] =
     useState<PrecMatrizClassificacaoRecord[]>(classificacoesIniciais)

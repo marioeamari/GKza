@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { RefreshCw, Upload } from 'lucide-react'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -69,7 +69,9 @@ export default function LucroVendasPage() {
   const [produtos, setProdutos] = useState<ProdutoLite[]>([])
   const [canais, setCanais] = useState<CanalLite[]>([])
   const [carregando, setCarregando] = useState(true)
-  const [buscaProduto, setBuscaProduto] = useState('')
+  // ?sku= vem dos botões da Triagem
+  const [searchParams] = useSearchParams()
+  const [buscaProduto, setBuscaProduto] = useState(searchParams.get('sku') || '')
   const [abaPendencia, setAbaPendencia] = useState<SituacaoPendente>('sem_vinculo')
 
   const [vinculando, setVinculando] = useState<Pendencia | null>(null)

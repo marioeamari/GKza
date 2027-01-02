@@ -356,30 +356,48 @@ export function TriagemCardProduto({
 /** URL da tela certa para retomar a etapa pendente do produto. */
 export function destinoRetomar(avaliacao: TriagemAvaliacao): string | undefined {
   const chave = ETAPAS_TRIAGEM[avaliacao.parouNaEtapaNumero - 1]
+  return chave ? destinoEtapa(avaliacao, chave).rota : undefined
+}
+
+/** Tela onde se vê ou resolve uma etapa, já filtrada pelo produto quando dá. */
+export function destinoEtapa(
+  avaliacao: TriagemAvaliacao,
+  chave: TriagemEtapaChave,
+): { rota: string; tela: string } {
   const sku = encodeURIComponent(avaliacao.produto.sku)
   const ehKit = avaliacao.produto.tipo === 'kit' || avaliacao.produto.tipo === 'combo'
+  // Kit e combo são editados em Produtos & Kits; os demais, na aba
+  // 'compostos' da Composição de Produtos (aba=base é a de Insumos).
+  const ficha = ehKit
+    ? { rota: `/precificacao/produtos?sku=${sku}`, tela: 'Produtos & Kits' }
+    : { rota: `/composicao-produtos?sku=${sku}`, tela: 'Composição' }
+  const comparador = { rota: `/precificacao/comparar?sku=${sku}`, tela: 'Comparador' }
+  const cenarios = { rota: `/precificacao/aprovados?sku=${sku}`, tela: 'Cenários' }
   switch (chave) {
     case 'base':
+      // Com item de base: a ficha dele, onde mora o custo. Sem: a do produto.
+      return avaliacao.nomeBase
+        ? {
+            rota: `/composicao-produtos?aba=base&busca=${encodeURIComponent(avaliacao.nomeBase)}`,
+            tela: 'Produtos Base',
+          }
+        : ficha
     case 'composicao':
-      // Kit e combo são editados em Kits & Combos; os demais, na aba
-      // 'compostos' da Composição de Produtos (aba=base é a de Insumos).
-      return ehKit ? `/precificacao/produtos?sku=${sku}` : `/composicao-produtos?sku=${sku}`
+      return ficha
     case 'cenario':
-      // Sem nenhum cenário: cria no Comparador. Só rascunho: aprova no repositório.
-      return avaliacao.etapas.cenario.status === 'vermelho'
-        ? `/precificacao/comparar?sku=${sku}`
-        : `/precificacao/aprovados?sku=${sku}`
+      // Sem nenhum cenário: cria no Comparador. Com cenário: lista no repositório.
+      return avaliacao.etapas.cenario?.status === 'vermelho' ? comparador : cenarios
     case 'aprovado':
-      // Preço desatualizado (custo ou taxa mudou): recalcula e aprova no Comparador
-      return `/precificacao/comparar?sku=${sku}`
+      // Falta aprovar ou o custo/taxa mudou: Comparador. Já aprovado: repositório.
+      return avaliacao.etapas.aprovado?.status === 'verde' ? cenarios : comparador
     case 'matriz':
       // A matriz de canais fica na tela Canais & Taxas (primeira aba)
-      return `/precificacao/canais`
+      return { rota: `/precificacao/canais?sku=${sku}`, tela: 'Canais & Taxas' }
     case 'comercial':
       // Uso comercial = item de orçamento com produto vinculado
-      return `/precificacao/orcamentos`
+      return { rota: '/precificacao/orcamentos', tela: 'Orçamentos' }
     case 'lucro':
-      return `/lucro`
+      return { rota: `/lucro?sku=${sku}`, tela: 'Lucro por Canais' }
   }
 }
 

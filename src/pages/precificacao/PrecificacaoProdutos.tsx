@@ -25,11 +25,11 @@ import {
 } from '@/components/ui/alert-dialog'
 import { filtrarApenasKitsECombos, precificacaoService } from '@/services/precificacao'
 import { cadastrosService } from '@/services/cadastros'
-import { fornecedoresService } from '@/services/fornecedores'
+import { fornecedoresService, type ItemDoFornecedor } from '@/services/fornecedores'
 import { produtosBaseService } from '@/services/produtos'
 import { PrecCanalRecord, PrecKitRecord, PrecProdutoRecord } from '@/types/precificacao'
 import { SkuApelidosManager } from '@/components/precificacao/SkuApelidosManager'
-import { Empresa, Fornecedor, FornecedorProduto } from '@/types/domain'
+import { Empresa, Fornecedor } from '@/types/domain'
 import { FORNECEDOR_TIPO_CONFIG, normalizarTiposFornecedor } from '@/lib/classificacao-fornecedores'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { EmpresaDialog } from '@/components/cadastros/EmpresaDialog'
@@ -70,7 +70,7 @@ export default function PrecificacaoProdutos() {
   const [canais, setCanais] = useState<PrecCanalRecord[]>([])
   const [empresas, setEmpresas] = useState<Empresa[]>([])
   const [fornecedores, setFornecedores] = useState<Fornecedor[]>([])
-  const [fornecedoresProdutos, setFornecedoresProdutos] = useState<FornecedorProduto[]>([])
+  const [fornecedoresProdutos, setFornecedoresProdutos] = useState<ItemDoFornecedor[]>([])
   const [activeMainTab, setActiveMainTab] = useState<'catalogo' | 'empresas' | 'fornecedores'>(
     'catalogo',
   )
@@ -163,7 +163,7 @@ export default function PrecificacaoProdutos() {
         precificacaoService.listProdutos('status != "inativo"'),
         cadastrosService.listEmpresas(),
         fornecedoresService.listFornecedores(),
-        fornecedoresService.listTodosProdutos().catch(() => [] as FornecedorProduto[]),
+        fornecedoresService.listTodosProdutos().catch(() => [] as ItemDoFornecedor[]),
         precificacaoService.listCanais().catch(() => [] as PrecCanalRecord[]),
         produtosBaseService.list().catch(() => [] as import('@/types/domain').ProdutoBaseRecord[]),
       ])

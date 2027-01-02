@@ -28,7 +28,8 @@ export default function RoteiroTriagemPage() {
         <p className="text-sm text-muted-foreground">
           Cada produto passa por 7 etapas. A Triagem mostra em qual delas ele parou. Clique em "Ver
           detalhe" no cartão do produto e depois em "Retomar daqui": o sistema abre a tela certa
-          para continuar.
+          para continuar. Cada etapa também tem um botão próprio, para abrir a tela dela quando
+          quiser.
         </p>
         <ul className="grid gap-2 text-sm sm:grid-cols-2">
           {CORES_ROTEIRO.map((c) => (

@@ -2,6 +2,12 @@ import pb from '@/lib/pocketbase/client'
 import { withRetry } from '@/lib/pocketbase/retry'
 import type { Fornecedor, FornecedorProduto } from '@/types/domain'
 
+export interface ItemDoFornecedor {
+  id: string
+  fornecedor: string
+  descricao: string
+}
+
 export const fornecedoresService = {
   // Fornecedores
   listFornecedores: () =>
@@ -38,11 +44,16 @@ export const fornecedoresService = {
     }),
 
   /** Itens ativos de todos os fornecedores, do cadastro atual (Produtos Base / Insumos). */
-  listTodosProdutos: async (): Promise<Array<{ id: string; fornecedor: string }>> =>
-    pb.collection('produtos_base').getFullList<{ id: string; fornecedor: string }>({
-      filter: 'ativo = true',
-      fields: 'id,fornecedor',
-    }),
+  listTodosProdutos: async (): Promise<ItemDoFornecedor[]> => {
+    const itens = await pb
+      .collection('produtos_base')
+      .getFullList<{ id: string; fornecedor: string; nome: string }>({
+        filter: 'ativo = true',
+        sort: 'nome',
+        fields: 'id,fornecedor,nome',
+      })
+    return itens.map((p) => ({ id: p.id, fornecedor: p.fornecedor, descricao: p.nome }))
+  },
 
   saveProduto: (data: Partial<FornecedorProduto> | FormData, id?: string) =>
     id

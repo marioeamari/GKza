@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { CheckCircle2, ExternalLink, Trash2, X } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ArrowRight, CheckCircle2, ExternalLink, Trash2, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -17,7 +17,7 @@ import {
   type TriagemEtapaChave,
   type TriagemStatusEtapa,
 } from '@/lib/triagemModelo'
-import { destinoRetomar } from '@/components/triagem/TriagemCards'
+import { destinoEtapa, destinoRetomar } from '@/components/triagem/TriagemCards'
 import type { GetFileUrlFn } from '@/components/triagem/TriagemCards'
 import { TriagemIconesCanais } from '@/components/triagem/TriagemIconesCanais'
 import { TriagemIconesContext } from '@/components/triagem/triagemIconesContext'
@@ -55,8 +55,8 @@ interface TriagemDetalheDialogProps {
 
 /**
  * Painel de detalhe de um produto na Triagem: linha do tempo das 7 etapas,
- * cada uma com o dado real que a qualificou, e botão "Retomar daqui" levando
- * à tela correta da etapa pendente.
+ * cada uma com o dado real que a qualificou e um botão que abre a tela dela, e
+ * "Retomar daqui" levando à tela da etapa pendente.
  */
 export function TriagemDetalheDialog({
   avaliacao,
@@ -70,9 +70,10 @@ export function TriagemDetalheDialog({
   const iconesPorProduto = useContext(TriagemIconesContext)
 
   // Foco no botão "Retomar daqui" quando o painel abre (movimento de foco p/ overlay)
+  // sem rolar: a lista tem de abrir na etapa 1
   useEffect(() => {
     if (avaliacao) {
-      const t = window.setTimeout(() => botaoRetomarRef.current?.focus(), 50)
+      const t = window.setTimeout(() => botaoRetomarRef.current?.focus({ preventScroll: true }), 50)
       return () => window.clearTimeout(t)
     }
   }, [avaliacao])
@@ -131,6 +132,7 @@ export function TriagemDetalheDialog({
                 const cores = CORES_STATUS[info.status]
                 const pendente = chave === chavePendente
                 const dadosRotulo = info.dados?.rotulo
+                const destino = destinoEtapa(avaliacao, chave)
                 return (
                   <li
                     key={chave}
@@ -163,6 +165,23 @@ export function TriagemDetalheDialog({
                         {dadosRotulo}
                       </p>
                     )}
+                    <div className="mt-1.5 flex justify-end">
+                      <Button
+                        asChild
+                        variant="outline"
+                        size="sm"
+                        className="h-8 bg-white px-3 text-xs"
+                      >
+                        <Link
+                          to={destino.rota}
+                          onClick={onClose}
+                          aria-label={`${nomeEtapaTriagem(chave)}: abrir ${destino.tela}`}
+                        >
+                          Abrir {destino.tela}
+                          <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                        </Link>
+                      </Button>
+                    </div>
                   </li>
                 )
               })}

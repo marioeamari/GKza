@@ -48,6 +48,8 @@ export interface TriagemAvaliacao {
   /** "amarelo" quando o bloco da etapa pendente é amarelo (aviso), senão "vermelho". */
   severidadePendencia: 'amarelo' | 'vermelho'
   detalheKitComponentes?: TriagemKitComponente[]
+  /** Nome do item de base vinculado (vazio quando não há). */
+  nomeBase?: string
   /** Etapas cinzas ("não se aplica / ainda sem uso") — só informativo. */
   etapasCinzas: TriagemEtapaChave[]
   /** Etapas amarelas (parciais/desatualizadas) — entram no selo de aviso. */
@@ -467,6 +469,7 @@ export function avaliarProdutoTriagem(
     integrado,
     selo,
     severidadePendencia,
+    nomeBase: base?.nome,
     detalheKitComponentes,
     etapasCinzas: [...etapasCinzas],
     etapasAmarelas: [...etapasAmarelas],
